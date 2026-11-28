@@ -185,6 +185,10 @@ export type StayExtensionPreview = {
   guestOverlap?: { entryId: string; checkIn: string; checkOut: string; acknowledged: boolean } | null;
   /** Each of the guest's rooms another booking holds on the extra nights, and who (2026-11-25, the swap). */
   takenRooms?: StayExtensionTakenRoom[];
+  /** Rooms our guest moves into that another booking holds on those nights, who, and where they could go (2026-11-28). */
+  takenTargets?: Array<StayExtensionTakenRoom & { ourRoomId: string }>;
+  /** Each night another booking holds a candidate room, and whether that booking can make way. */
+  heldNights?: Array<{ roomId: string; date: string; entryId: string; guestName: string | null; stage: string; movable: boolean }>;
 };
 
 export type StayExtensionTakenRoom = {

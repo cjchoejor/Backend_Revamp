@@ -215,6 +215,8 @@ function NewExtension({ entry, checkOut, onChanged }: { entry: EntryDetail; chec
   // After a swap the house is asked again; the taken rooms wait meanwhile.
   const [rechecking, setRechecking] = useState(false);
   const swapClosedAt = useRef(0);
+  // A booking moved out of a room our guest moves into (2026-11-28): our guest's picks are kept.
+  const keepOursOnMove = useRef(false);
   const qc = useQueryClient();
   const [payAt, setPayAt] = useState<PayAt | null>(null);
   const [payMode, setPayMode] = useState<AdvancePaymentMode | "">("");
@@ -421,7 +423,7 @@ function NewExtension({ entry, checkOut, onChanged }: { entry: EntryDetail; chec
   const rateWord = (m: StayExtensionPreview["moves"][number]) =>
     m.keepRate ? `keeps ${money(m.fromRate ?? 0, p?.currency)} a night` : `${m.toRate != null ? money(m.toRate, p?.currency) : "its own rate"} a night, its own rate`;
   const stillTaken = takenRooms.filter((r) => !ourMoves[r.roomId] && !nightsCover(r, ourNights[r.roomId])).length;
-  const part1Why = extra < 1 ? "Pick a check-out after the current one" : stale ? "Check the rooms first" : !p ? (preview.isError ? "The house could not be asked" : "Asking the house…") : p.blockedReason ? (takenRooms.length ? (stillTaken > 0 ? `Say what happens to ${stillTaken === 1 ? "the taken room" : `the ${stillTaken} taken rooms`} — move our guest, or move their booking` : p.blockedReason) : "A room is not free") : overlapOpen ? "Say whether both bookings are meant" : preview.isFetching ? "Asking the house…" : null;
+  const part1Why = extra < 1 ? "Pick a check-out after the current one" : stale ? "Check the rooms first" : !p ? (preview.isError ? "The house could not be asked" : "Asking the house…") : p.blockedReason ? (p.takenTargets?.length ? `Room ${p.takenTargets[0]!.roomNumber} is reserved on ${nightsListWords(p.takenTargets[0]!.nights)} — move their booking, or pick another room` : takenRooms.length ? (stillTaken > 0 ? `Say what happens to ${stillTaken === 1 ? "the taken room" : `the ${stillTaken} taken rooms`} — move our guest, or move their booking` : p.blockedReason) : "A room is not free") : overlapOpen ? "Say whether both bookings are meant" : preview.isFetching ? "Asking the house…" : null;
   const roomsLine = !p
     ? ""
     : p.moves.length
@@ -572,6 +574,10 @@ function NewExtension({ entry, checkOut, onChanged }: { entry: EntryDetail; chec
                     });
                   }}
                   onSwap={setSwapLegs}
+                  onMakeRoom={(legs) => {
+                    keepOursOnMove.current = true;
+                    setSwapLegs(legs);
+                  }}
                 />
               ) : null}
               {p?.blockedReason && takenRooms.length === 0 ? (
@@ -779,10 +785,13 @@ function NewExtension({ entry, checkOut, onChanged }: { entry: EntryDetail; chec
         onClose={() => {
           // Whether it ran or not, ask the house again: the room may be free for our guest now.
           setSwapLegs(null);
-          setChoice({});
-          setOurMoves({});
-          setOurNights({});
-          setRateChoice({});
+          if (!keepOursOnMove.current) {
+            setChoice({});
+            setOurMoves({});
+            setOurNights({});
+            setRateChoice({});
+          }
+          keepOursOnMove.current = false;
           swapClosedAt.current = Date.now();
           setRechecking(true);
           // Every answer read before the swap is old now, the one about to be asked included.
@@ -1082,6 +1091,7 @@ function TakenRooms({
   ourNights?: Record<string, Record<string, string>>;
   onKeepOursNights?: (fromRoomId: string, byNight: Record<string, string> | null) => void;
   onSwap: (legs: RoomMoveLegInput[]) => void;
+  onMakeRoom?: (legs: RoomMoveLegInput[]) => void;
 }) {
   const [swapTo, setSwapTo] = useState<Record<string, string>>({});
   /** The room picked for our guest on each card, before Move our guest keeps it. */
@@ -1309,6 +1319,7 @@ function TakenRoomsGrid({
   onKeepOurs,
   onKeepOursNights,
   onSwap,
+  onMakeRoom,
 }: {
   busy?: boolean;
   ourGuest: string;
@@ -1322,6 +1333,8 @@ function TakenRoomsGrid({
   onKeepOurs: (fromRoomId: string, toRoomId: string | null) => void;
   onKeepOursNights?: (fromRoomId: string, byNight: Record<string, string> | null) => void;
   onSwap: (legs: RoomMoveLegInput[]) => void;
+  /** Move the bookings in rooms our guest moves into, keeping our guest's picks (2026-11-28). */
+  onMakeRoom?: (legs: RoomMoveLegInput[]) => void;
 }) {
   type Holder = StayExtensionTakenRoom["heldBy"][number];
   const nights = useMemo(() => [...new Set(p.extraNights.map((n) => String(n).slice(0, 10)))].sort(), [p.extraNights]);
@@ -1380,20 +1393,45 @@ function TakenRoomsGrid({
       delete next[roomId];
       return next;
     });
-  /** A room picked for a night also takes the empty nights after it, while it is free on them. */
-  const pickNight = (r: StayExtensionTakenRoom, n: string, to: string) =>
-    setNightEdit((cur) => {
-      const draft = { ...(cur[r.roomId] ?? {}) };
-      draft[n] = to;
-      if (to && to !== r.roomId) {
-        for (const m of nights.filter((x) => x > n)) {
-          if (draft[m] !== "") break;
-          if (!freeOn(r.roomId, m).some((c) => c.roomId === to)) break;
-          draft[m] = to;
-        }
-      }
-      return { ...cur, [r.roomId]: draft };
-    });
+  /** A pick sets that night alone (2026-11-28, operator: a room filling the nights after it was a bug). */
+  const pickNight = (r: StayExtensionTakenRoom, n: string, to: string) => setNightEdit((cur) => ({ ...cur, [r.roomId]: { ...(cur[r.roomId] ?? {}), [n]: to } }));
+  /**
+   * Rooms another booking holds that night whose booking can make way (not yet arrived): our guest may
+   * take one, and Keep these rooms then asks where that booking goes (2026-11-28).
+   */
+  const heldOn = (roomId: string, n: string) => {
+    const used = usedBy(roomId);
+    const byRoom = new Map<string, string[]>();
+    let stuck = new Set<string>();
+    for (const h of p.heldNights ?? []) {
+      if (String(h.date).slice(0, 10) !== n) continue;
+      if (!h.movable) stuck = new Set([...stuck, h.roomId]);
+      else byRoom.set(h.roomId, [...(byRoom.get(h.roomId) ?? []), h.guestName ?? "another guest"]);
+    }
+    return p.candidates
+      .filter((c) => byRoom.has(c.roomId) && !stuck.has(c.roomId) && !used.has(c.roomId) && !p.currentRooms.some((x) => x.roomId === c.roomId))
+      .map((c) => ({ room: c, who: [...new Set(byRoom.get(c.roomId))].join(" and ") }));
+  };
+  const heldOnNight = (roomId: string, n: string) => (p.heldNights ?? []).some((h) => h.roomId === roomId && String(h.date).slice(0, 10) === n);
+  // Keep these rooms with a reserved room in it: once the house answers with these moves, ask where
+  // the booking in the way goes.
+  const targets = p.takenTargets ?? [];
+  const [askFor, setAskFor] = useState<string | null>(null);
+  const [targetsOpen, setTargetsOpen] = useState(false);
+  const movesSig = (list: Array<{ fromRoomId: string; toRoomId: string; nights?: string[] }>) =>
+    list.map((m) => `${m.toRoomId}:${[...(m.nights ?? [])].map((x) => String(x).slice(0, 10)).sort().join(",")}`).sort().join("|");
+  useEffect(() => {
+    if (!askFor) return;
+    const kept = ourNights[askFor];
+    if (!kept) return;
+    const byTo = new Map<string, string[]>();
+    for (const [n, to] of Object.entries(kept)) if (to && to !== askFor) byTo.set(to, [...(byTo.get(to) ?? []), n]);
+    const want = movesSig([...byTo].map(([toRoomId, ns]) => ({ fromRoomId: askFor, toRoomId, nights: ns })));
+    if (movesSig(p.moves.filter((m) => m.fromRoomId === askFor)) !== want) return;
+    if (targets.some((t) => t.ourRoomId === askFor)) setTargetsOpen(true);
+    setAskFor(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askFor, p, ourNights]);
   const legs: RoomMoveLegInput[] = rooms
     .filter((r) => !decided(r))
     .flatMap((r) => r.heldBy.filter((h) => h.swappable && picks[keyOf(r.roomId, h.entryId)]).map((h) => ({ entryId: h.entryId, fromRoomId: r.roomId, toRoomId: picks[keyOf(r.roomId, h.entryId)]! })));
@@ -1420,7 +1458,7 @@ function TakenRoomsGrid({
               <th className="etg-ours">
                 Or move our guest
                 <Help label="About moving our guest">
-                  Instead of moving their bookings, our guest moves out: into one room free on every extra night, from {fmtDay(p.currentCheckOut)}, or night by night into rooms free those nights, staying in their own room on the nights nobody else holds it. A room picked for a night also takes the empty nights after it. The same type keeps its rate; for another type you choose on Done.
+                  Instead of moving their bookings, our guest moves out: into one room free on every extra night, from {fmtDay(p.currentCheckOut)}, or night by night, staying in their own room on the nights nobody else holds it. A room another booking holds that night can be taken too when that booking has not arrived: Keep these rooms then asks where their booking goes. The same type keeps its rate; for another type you choose on Done.
                 </Help>
               </th>
             </tr>
@@ -1514,9 +1552,13 @@ function TakenRoomsGrid({
                       if (!draft) {
                         const to = kept![n] ?? r.roomId;
                         const stays = to === r.roomId;
+                        const inWay = !stays && targets.some((t) => t.roomId === to && t.nights.includes(n));
                         return (
                           <td key={n} className="etg-cell">
-                            <span className={`etg-np static${stays ? " stays" : ""}`} title={stays ? `Stays in Room ${r.roomNumber} on ${fmtDay(n)}` : `In Room ${roomNo(to)} on ${fmtDay(n)}`}>
+                            <span
+                              className={`etg-np static${stays ? " stays" : ""}${inWay ? " held" : ""}`}
+                              title={stays ? `Stays in Room ${r.roomNumber} on ${fmtDay(n)}` : inWay ? `Room ${roomNo(to)} on ${fmtDay(n)} — another booking is in it; move their booking` : `In Room ${roomNo(to)} on ${fmtDay(n)}`}
+                            >
                               {stays ? r.roomNumber : roomNo(to)}
                             </span>
                           </td>
@@ -1532,6 +1574,7 @@ function TakenRoomsGrid({
                             label={pick === "" ? "Choose" : pick === r.roomId ? r.roomNumber : roomNo(pick)}
                             own={!takenNight ? { roomId: r.roomId, roomNumber: r.roomNumber } : null}
                             options={freeOn(r.roomId, n)}
+                            held={heldOn(r.roomId, n)}
                             onPick={(to) => pickNight(r, n, to)}
                           />
                         </td>
@@ -1549,6 +1592,7 @@ function TakenRoomsGrid({
                               onChoice(r.roomId, "OURS");
                               onKeepOursNights?.(r.roomId, { ...draft });
                               stopNights(r.roomId);
+                              if (Object.entries(draft).some(([n, to]) => to && to !== r.roomId && heldOnNight(to, n))) setAskFor(r.roomId);
                             }}
                           >
                             Keep these rooms
@@ -1582,6 +1626,29 @@ function TakenRoomsGrid({
             Our guest can&rsquo;t move: no room is free on {nightsListWords([...new Set(rooms.flatMap((r) => stuckNights(r)))])}. Move their bookings, or pick an earlier check-out.
           </p>
         )
+      ) : null}
+      {targets.length ? (
+        <div className="etg-targets" role="alert">
+          <span>
+            {targets.map((t) => `Room ${t.roomNumber} on ${nightsListWords(t.nights)} is ${t.heldBy.map((h) => h.guestName ?? h.entryId).join(" and ")}'s`).join(" · ")}. Move their booking so our guest can have it.
+          </span>
+          {onMakeRoom ? (
+            <Button compact className="go" onClick={() => setTargetsOpen(true)}>
+              {targets.reduce((k, t) => k + t.heldBy.length, 0) > 1 ? "Move their bookings" : "Move their booking"}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {targetsOpen && targets.length && onMakeRoom ? (
+        <MakeRoomForOurGuest
+          targets={targets}
+          stepWord={stepWord}
+          onClose={() => setTargetsOpen(false)}
+          onMove={(legs) => {
+            setTargetsOpen(false);
+            onMakeRoom(legs);
+          }}
+        />
       ) : null}
       <div className="etg-legend" role="group" aria-label="Bookings in the way">
         {bookings.map((b, i) => {
@@ -1690,6 +1757,7 @@ function NightPick({
   label,
   own,
   options,
+  held,
   onPick,
 }: {
   night: string;
@@ -1698,11 +1766,14 @@ function NightPick({
   label: string;
   own: { roomId: string; roomNumber: string } | null;
   options: FreeRoom[];
+  /** Rooms another booking holds that night whose booking can make way. */
+  held: Array<{ room: FreeRoom; who: string }>;
   onPick: (roomId: string) => void;
 }) {
   const ref = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
   const stays = !!own && value === own.roomId;
+  const isHeld = held.some((h) => h.room.roomId === value);
   const pick = (roomId: string) => {
     onPick(roomId);
     setOpen(false);
@@ -1713,7 +1784,7 @@ function NightPick({
       <button
         ref={ref}
         type="button"
-        className={`etg-np${value === "" ? " unset" : stays ? " stays" : ""}${open ? " on" : ""}`}
+        className={`etg-np${value === "" ? " unset" : stays ? " stays" : isHeld ? " held" : ""}${open ? " on" : ""}`}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`Our guest on ${fmtDay(night)}: ${value === "" ? "no room chosen" : stays ? `stays in Room ${label}` : `Room ${label}`}`}
@@ -1738,10 +1809,106 @@ function NightPick({
               <span>{c.roomTypeName}</span>
             </button>
           ))}
-          {!own && options.length === 0 ? <p className="meta sm">No room is free that night.</p> : null}
+          {held.length ? <div className="etg-np-sub">Reserved — their booking moves</div> : null}
+          {held.map((h) => (
+            <button key={h.room.roomId} type="button" role="option" aria-selected={value === h.room.roomId} className="etg-np-item held" onClick={() => pick(h.room.roomId)}>
+              Room {h.room.roomNumber}
+              <span>{h.who}&rsquo;s</span>
+            </button>
+          ))}
+          {!own && options.length === 0 && held.length === 0 ? <p className="meta sm">No room is free that night.</p> : null}
         </div>
       </PickPopover>
     </>
+  );
+}
+
+/**
+ * Rooms our guest moves into that another booking holds on those nights (2026-11-28): where each of those
+ * bookings goes for just those nights. The move is the governed room move — their booking walks its own
+ * pass back to its step, the same type keeps its price, its papers are made again and held — and it stays
+ * moved even if this stay is not extended. Our guest's picks are kept.
+ */
+function MakeRoomForOurGuest({
+  targets,
+  stepWord,
+  onClose,
+  onMove,
+}: {
+  targets: NonNullable<StayExtensionPreview["takenTargets"]>;
+  stepWord: (stage: string) => string;
+  onClose: () => void;
+  onMove: (legs: RoomMoveLegInput[]) => void;
+}) {
+  const rows = targets.flatMap((t) => t.heldBy.map((h) => ({ t, h, k: `${t.roomId}|${h.entryId}` })));
+  const [to, setTo] = useState<Record<string, string>>({});
+  const meet = (a: string[], b: string[]) => a.some((n) => b.includes(n));
+  const stuck = rows.find((x) => !x.h.swappable);
+  const missing = rows.find((x) => x.h.swappable && !to[x.k]);
+  const ready = rows.length > 0 && !stuck && !missing;
+  const why = stuck
+    ? `${stuck.h.guestName ?? stuck.h.entryId}'s booking can't move — pick another room for our guest on ${nightsListWords(stuck.t.nights)}`
+    : missing
+      ? `Pick a room for ${missing.h.guestName ?? missing.h.entryId}`
+      : null;
+  return (
+    <DsDialog
+      open
+      closeX
+      onClose={onClose}
+      title={rows.length > 1 ? "Move their bookings for our guest" : "Move their booking for our guest"}
+      footer={
+        <>
+          <span className="meta">{why ?? "Ready"}</span>
+          <Button
+            className={ready ? "go" : undefined}
+            state={ready ? "default" : "inert"}
+            title={why ?? undefined}
+            onClick={() => onMove(rows.map((x) => ({ entryId: x.h.entryId, fromRoomId: x.t.roomId, toRoomId: to[x.k]!, nights: x.h.nightsInRoom })))}
+          >
+            {rows.length > 1 ? `Move ${rows.length} bookings` : "Move their booking"}
+          </Button>
+        </>
+      }
+    >
+      <p className="meta">Our guest takes these rooms on these nights. Each booking moves to another room for just those nights; the rest of its stay stays as it is.</p>
+      <div className="etg-mr">
+        {rows.map((x) => {
+          const taken = new Set(rows.filter((y) => y.k !== x.k && to[y.k] && meet(y.h.nightsInRoom, x.h.nightsInRoom)).map((y) => to[y.k]!));
+          const opts = x.h.rooms.filter((r) => !taken.has(r.roomId));
+          return (
+            <div key={x.k} className="etg-mr-row">
+              <div className="etg-mr-head">
+                <b>Room {x.t.roomNumber}</b> · {nightsListWords(x.h.nightsInRoom.length ? x.h.nightsInRoom : x.t.nights)}
+              </div>
+              <div className="meta sm">
+                {[x.h.guestName ?? x.h.entryId, x.h.partyName, x.h.entryId, stepWord(x.h.stage)].filter(Boolean).join(" · ")}
+              </div>
+              {x.h.swappable ? (
+                <select
+                  className="input"
+                  aria-label={`Move ${x.h.guestName ?? x.h.entryId} to`}
+                  value={to[x.k] ?? ""}
+                  onChange={(e) => setTo((cur) => ({ ...cur, [x.k]: e.target.value }))}
+                >
+                  <option value="">Move them to…</option>
+                  {opts.map((r) => (
+                    <option key={r.roomId} value={r.roomId}>
+                      Room {r.roomNumber} · {r.roomTypeName}
+                      {r.sameType ? "" : " · another type"}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="stop-ink sm" role="alert">
+                  {x.h.why}
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </DsDialog>
   );
 }
 
