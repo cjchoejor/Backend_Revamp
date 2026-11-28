@@ -1503,37 +1503,28 @@ function TakenRoomsGrid({
                   })}
                   <td className="etg-ours">
                     {offered.length || ours || canNights || kept || draft ? (
-                      <select
-                        className={`input${ours || kept ? " set" : ""}`}
-                        aria-label={`Move our guest out of Room ${r.roomNumber}`}
-                        value={value}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          if (v === NIGHTS) {
-                            startNights(r);
-                          } else if (v) {
-                            stopNights(r.roomId);
-                            onChoice(r.roomId, "OURS");
-                            onKeepOurs(r.roomId, v);
-                          } else {
-                            stopNights(r.roomId);
-                            onKeepOurs(r.roomId, null);
-                            onKeepOursNights?.(r.roomId, null);
-                          }
+                      <OursPick
+                        roomNumber={r.roomNumber}
+                        label={draft ? "Night by night" : kept ? `Night by night · ${plural(roomsIn(kept).length, "room")}` : ours ? `To Room ${roomNo(ours)}` : "Move our guest"}
+                        set={!!(ours || kept || draft)}
+                        ours={ours}
+                        nights={value === NIGHTS}
+                        offered={offered}
+                        canNights={canNights || !!kept || !!draft}
+                        onPick={(to) => {
+                          stopNights(r.roomId);
+                          onChoice(r.roomId, "OURS");
+                          onKeepOurs(r.roomId, to);
                         }}
-                      >
-                        <option value="">{ours || kept ? "Don't move our guest" : "Move our guest to…"}</option>
-                        {offered.map((c) => (
-                          <option key={c.roomId} value={c.roomId}>
-                            → Room {c.roomNumber} · {c.roomTypeName}
-                          </option>
-                        ))}
-                        {canNights || kept || draft ? (
-                          <option value={NIGHTS}>
-                            {kept ? `Night by night · ${plural(roomsIn(kept).length, "room")}` : "Night by night…"}
-                          </option>
-                        ) : null}
-                      </select>
+                        onNights={() => {
+                          if (!draft) startNights(r);
+                        }}
+                        onNone={() => {
+                          stopNights(r.roomId);
+                          onKeepOurs(r.roomId, null);
+                          onKeepOursNights?.(r.roomId, null);
+                        }}
+                      />
                     ) : (
                       <span className="etg-nofree" title={`No room is free for our guest on ${nightsListWords(stuck)}`}>
                         No room free on {nightsListWords(stuck)}
@@ -1909,6 +1900,85 @@ function MakeRoomForOurGuest({
         })}
       </div>
     </DsDialog>
+  );
+}
+
+/**
+ * Moving our guest out of a taken room (2026-11-28, operator: "instead of dropdown make it a button"): a
+ * button naming what is chosen, opening a short menu — a room free on every extra night, Night by night,
+ * and Don't move our guest once something is chosen.
+ */
+function OursPick({
+  roomNumber,
+  label,
+  set,
+  ours,
+  nights,
+  offered,
+  canNights,
+  onPick,
+  onNights,
+  onNone,
+}: {
+  roomNumber: string;
+  label: string;
+  set: boolean;
+  ours: string;
+  nights: boolean;
+  offered: FreeRoom[];
+  canNights: boolean;
+  onPick: (roomId: string) => void;
+  onNights: () => void;
+  onNone: () => void;
+}) {
+  const ref = useRef<HTMLButtonElement | null>(null);
+  const [open, setOpen] = useState(false);
+  const act = (fn: () => void) => {
+    fn();
+    setOpen(false);
+    ref.current?.focus();
+  };
+  return (
+    <>
+      <button
+        ref={ref}
+        type="button"
+        className={`etg-ours-btn${set ? " set" : ""}${open ? " on" : ""}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={`Move our guest out of Room ${roomNumber}: ${label}`}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span>{label}</span>
+        <Icon name="chev" className="etg-ours-chev" />
+      </button>
+      <PickPopover anchor={ref} open={open} onCancel={() => setOpen(false)} width={260} label={`Move our guest out of Room ${roomNumber}`}>
+        <div className="etg-np-head">Our guest leaves Room {roomNumber}</div>
+        <div className="etg-np-list" role="listbox" aria-label={`Where our guest goes from Room ${roomNumber}`}>
+          {offered.length ? <div className="etg-np-sub plain">One room for every night</div> : null}
+          {offered.map((c) => (
+            <button key={c.roomId} type="button" role="option" aria-selected={ours === c.roomId} className="etg-np-item" onClick={() => act(() => onPick(c.roomId))}>
+              Room {c.roomNumber}
+              <span>{c.roomTypeName}</span>
+            </button>
+          ))}
+          {canNights ? (
+            <>
+              {offered.length ? <div className="etg-np-sub plain">Or</div> : null}
+              <button type="button" role="option" aria-selected={nights} className="etg-np-item" onClick={() => act(onNights)}>
+                Night by night
+                <span>a room for each night</span>
+              </button>
+            </>
+          ) : null}
+          {set ? (
+            <button type="button" role="option" aria-selected={false} className="etg-np-item none" onClick={() => act(onNone)}>
+              Don&rsquo;t move our guest
+            </button>
+          ) : null}
+        </div>
+      </PickPopover>
+    </>
   );
 }
 

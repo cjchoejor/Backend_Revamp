@@ -3069,6 +3069,15 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .ds .etg-ours { width: 1%; text-align: left !important; white-space: nowrap; border-left: 1px solid var(--line-2); }
 .ds .etg-ours select { height: 30px; font-size: 13px; min-width: 230px; max-width: 260px; }
 .ds .etg-ours select.set { border-color: var(--accent); color: var(--accent-ink, var(--accent)); font-weight: 600; }
+/* Our guest's move is a button opening a short menu (2026-11-28). */
+.ds .etg-ours-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 180px; height: 30px; padding: 0 10px 0 12px; border: 1px solid var(--line-2); border-radius: 4px; background: var(--surface, #fff); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.ds .etg-ours-btn:hover { background: var(--surface-2, #F4F5F2); }
+.ds .etg-ours-btn.set { border-color: var(--accent, #1D4F91); background: var(--accent-soft, #E9F0FA); color: var(--accent-ink, var(--accent)); }
+.ds .etg-ours-btn.on { outline: 2px solid var(--ink); outline-offset: 1px; }
+.ds .etg-ours-chev { width: 14px; height: 14px; flex: none; transform: rotate(90deg); transition: transform 120ms ease; }
+.ds .etg-ours-btn.on .etg-ours-chev { transform: rotate(-90deg); }
+.ds .etg-np-sub.plain { margin-top: 2px; padding-top: 0; border-top: 0; color: var(--ink-3); }
+.ds .etg-np-item.none { margin-top: 4px; border-top: 1px solid var(--line); border-radius: 0 0 4px 4px; color: var(--danger, #B3261E); }
 .ds .etg-nofree { display: inline-block; max-width: 170px; white-space: normal; font-size: 12px; line-height: 1.3; color: var(--ink-2); }
 /* Our guest night by night (2026-11-28): a row of picks under the room, each under its night. */
 .ds .etg-nightrow th.etg-room, .ds .etg-nightrow td { background: var(--accent-soft, #E9F0FA); border-top: 1px dashed var(--accent-line, #9DB6DA); }
