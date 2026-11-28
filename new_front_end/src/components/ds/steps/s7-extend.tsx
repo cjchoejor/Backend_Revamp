@@ -894,7 +894,7 @@ function RoomsAnswer({ p }: { p: StayExtensionPreview }) {
                     .filter((n) => n.status !== "FREE")
                     .map((n) => `${fmtDay(n.date)}${n.claimedBy?.guestName ? ` by ${n.claimedBy.guestName}` : ""}`)
                     .join(", ")}`
-                : `— Rooms ${taken.map((r) => r.roomNumber).join(", ")}, on ${Array.from(new Set(taken.flatMap((r) => r.perNight.filter((n) => n.status !== "FREE").map((n) => fmtDay(n.date))))).join(", ")}. Below, who holds each.`}
+                : `— Rooms ${taken.map((r) => r.roomNumber).join(", ")}, on ${nightsListWords(taken.flatMap((r) => r.perNight.filter((n) => n.status !== "FREE").map((n) => n.date)))}. Below, who holds each.`}
               {free.length ? ` · ${free.map((r) => `Room ${r.roomNumber}`).join(", ")} ${free.length === 1 ? "is" : "are"} free` : ""}
             </span>
           </span>
@@ -935,6 +935,25 @@ function RoomsAnswer({ p }: { p: StayExtensionPreview }) {
       ) : null}
     </div>
   );
+}
+
+/**
+ * Nights in date order, as they are: "28 Nov, 29 Nov and 1 Dec". Three or more nights in a row read
+ * "28 Nov to 1 Dec" (each of those nights). A first-to-last span over nights with gaps is never written —
+ * it read as every night between (2026-11-28).
+ */
+function nightsListWords(nights: string[]): string {
+  const ds = [...new Set(nights.map((n) => String(n).slice(0, 10)))].sort();
+  if (!ds.length) return "";
+  const next = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const runs: string[][] = [];
+  for (const d of ds) {
+    const r = runs[runs.length - 1];
+    if (r && next(r[r.length - 1]!) === d) r.push(d);
+    else runs.push([d]);
+  }
+  const parts = runs.flatMap((r) => (r.length >= 3 ? [`${fmtDay(r[0]!)} to ${fmtDay(r[r.length - 1]!)}`] : r.map((d) => fmtDay(d))));
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]!;
 }
 
 type TakenChoice = "OURS" | "THEIRS";
@@ -979,8 +998,7 @@ function TakenRooms({
   // Free for our guest on the extra nights: none of the guest's own rooms. "Same type" is judged against
   // the room the guest leaves, the rule the server prices the move by (another type at its own rate).
   const free: FreeRoom[] = p.candidates.filter((c) => c.selectable && !p.currentRooms.some((x) => x.roomId === c.roomId));
-  const nightsWords = (nights: string[]) =>
-    nights.length === 0 ? "" : nights.length === 1 ? fmtDay(nights[0]!) : `${fmtDay(nights[0]!)} – ${fmtDay(nights[nights.length - 1]!)}`;
+  const nightsWords = nightsListWords;
   const stepWord = (stage: string) => STEP_NAMES[Number(stage.replace(/\D/g, "")) - 1] ?? stage;
   // Whether a holder's guest is in the hotel yet: until Check-in their booking only holds the room.
   const notArrived = (stage: string) => stage === "S3" || stage === "S4" || stage === "S5";
