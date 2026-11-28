@@ -1280,7 +1280,7 @@ function TakenRoomsGrid({
                 </th>
               ))}
               <th className="etg-ours">
-                Our guest
+                Or move our guest
                 <Help label="About moving our guest">
                   Instead of moving their bookings, our guest moves out of the room on {fmtDay(p.currentCheckOut)} into a room free on every extra night. The same type keeps its rate; for another type you choose on Done.
                 </Help>
@@ -1317,26 +1317,31 @@ function TakenRoomsGrid({
                     );
                   })}
                   <td className="etg-ours">
-                    <select
-                      className={`input${ours ? " set" : ""}`}
-                      aria-label={`Our guest in Room ${r.roomNumber}`}
-                      value={ours}
-                      disabled={!ours && offered.length === 0}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        if (v) {
-                          onChoice(r.roomId, "OURS");
-                          onKeepOurs(r.roomId, v);
-                        } else onKeepOurs(r.roomId, null);
-                      }}
-                    >
-                      <option value="">{offered.length || ours ? "Stays" : "No room free"}</option>
-                      {offered.map((c) => (
-                        <option key={c.roomId} value={c.roomId}>
-                          → Room {c.roomNumber} · {c.roomTypeName}
-                        </option>
-                      ))}
-                    </select>
+                    {offered.length || ours ? (
+                      <select
+                        className={`input${ours ? " set" : ""}`}
+                        aria-label={`Move our guest out of Room ${r.roomNumber}`}
+                        value={ours}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (v) {
+                            onChoice(r.roomId, "OURS");
+                            onKeepOurs(r.roomId, v);
+                          } else onKeepOurs(r.roomId, null);
+                        }}
+                      >
+                        <option value="">{ours ? "Don't move our guest" : "Move our guest to…"}</option>
+                        {offered.map((c) => (
+                          <option key={c.roomId} value={c.roomId}>
+                            → Room {c.roomNumber} · {c.roomTypeName}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="etg-nofree" title={`No room is free on every night from ${fmtDay(nights[0])} to ${fmtDay(nights[nights.length - 1])}`}>
+                        No room free every night
+                      </span>
+                    )}
                   </td>
                 </tr>
               );
@@ -1345,6 +1350,11 @@ function TakenRoomsGrid({
         </table>
       </div>
 
+      {free.length === 0 && nights.length ? (
+        <p className="sm etg-nofree-line">
+          Our guest can&rsquo;t move: no room is free on every night from {fmtDay(nights[0])} to {fmtDay(nights[nights.length - 1])}. Move their bookings, or pick an earlier check-out.
+        </p>
+      ) : null}
       <div className="etg-legend" role="group" aria-label="Bookings in the way">
         {bookings.map((b, i) => {
           const picked = b.rooms.filter((x) => picks[keyOf(x.room.roomId, b.h.entryId)]).length;
@@ -1421,7 +1431,7 @@ function TakenRoomsGrid({
           </div>
         </div>
       ) : (
-        <p className="meta sm etg-hint">Click a numbered box to move that booking.</p>
+        <p className="meta sm etg-hint">Click a numbered box to move that booking, or move our guest out in the last column.</p>
       )}
 
       <div className="etr-swap">
