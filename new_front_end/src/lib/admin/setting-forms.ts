@@ -554,7 +554,7 @@ const COMMERCIAL = page("/admin/commercial", "Limits", [
   {
     key: "writeOff.authority.thresholds",
     title: "The most one write-off can be",
-    about: "The most that can be written off at once, for anyone. A larger amount cannot be written off. At 0 there is no limit.",
+    about: "The most the GM can write off at once. An admin can write off any amount. At 0 there is no limit.",
     form: { kind: "group", label: "", fields: [{ kind: "money", key: "L3", label: "At most" }] },
   },
   {

@@ -459,7 +459,7 @@ function AfterTheStay({ entry, tz, openPane }: { entry: EntryDetail; tz: string;
               label: "Write off",
               sub: "money that won't be collected",
               onClick: gm && folio.state === "OUTSTANDING" ? () => setWriting(true) : undefined,
-              reason: !gm ? "only the GM can write off" : folio.state !== "OUTSTANDING" ? "nothing is owed to write off" : undefined,
+              reason: !gm ? "only the GM or an admin can write off" : folio.state !== "OUTSTANDING" ? "nothing is owed to write off" : undefined,
             },
           ]}
         />
@@ -1175,7 +1175,7 @@ function WriteOff({
       danger
       title="Write off"
       caseLines={[<b key="p">{payer}</b>, outstanding != null ? `${money(outstanding, currency)} still owed` : entry.id]}
-      lead="Only the GM writes off money that won't be collected, up to the limit the hotel has set for one write-off. The amount, the reason, who and when are kept."
+      lead="The GM writes off money that won't be collected, up to the limit the hotel has set for one write-off; an admin writes off any amount. The amount, the reason, who and when are kept."
       reasonLabel="Why"
       placeholder="the agency ceased trading"
       confirmLabel="Write off"
