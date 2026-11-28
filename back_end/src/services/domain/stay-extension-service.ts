@@ -121,6 +121,21 @@ export type StayExtensionPreview = {
    * or THEIR booking is given another room through the governed room move, so our guest keeps it.
    */
   takenRooms: TakenRoom[];
+  /**
+   * The rooms our guest moves into that another booking holds on those nights (2026-11-28, operator:
+   * "suppose say for 30th our guest in 305 is to be shifted to room 501 and that is reserved, when keep
+   * these rooms is clicked it should … ask to swap or move the guest in 501 to some other room"): who
+   * holds each on the nights our guest needs it, and the rooms free for just those nights. `ourRoomId`
+   * is the guest's room that moves in.
+   */
+  takenTargets: Array<TakenRoom & { ourRoomId: string }>;
+  /**
+   * Each night another booking holds one of the candidate rooms, with whether that booking can be moved
+   * from the desk for it (2026-11-28): only a booking not yet arrived (Set up, Reserve, Arrival) and
+   * active. A guest at Check-in or in house keeps their room; one at Inquiry or Negotiation, or parked,
+   * is changed on its own booking.
+   */
+  heldNights: Array<{ roomId: string; date: string; entryId: string; guestName: string | null; stage: string; movable: boolean }>;
 };
 
 /** Who holds a room the extension needs — the shared reading (room-holders-service). */
@@ -519,6 +534,53 @@ export async function previewStayExtension(
     ourRoomIds: new Set([...currentPlanRoomIds, ...plan.map((p) => p.roomId)]),
   });
 
+  // Who holds each candidate room on each extra night, and whether their booking could make way.
+  const heldRoomIds = candidates.filter((c) => c.perNight.some((n) => n.status === "RESERVED" || n.status === "HELD")).map((c) => c.roomId);
+  const heldNights: StayExtensionPreview["heldNights"] = [];
+  if (heldRoomIds.length && extraNights.length) {
+    const held = await findRoomBookingConflicts(prisma, { roomIds: heldRoomIds, checkIn: utcMidnight(extraNights[0]!), checkOut: newCheckOut, excludeEntryId: entryId });
+    const holderRows = await prisma.entry.findMany({
+      where: { id: { in: Array.from(new Set(held.map((h) => h.entryId))) } },
+      select: { id: true, currentStage: true, status: true, useType: true, apartmentPlan: true },
+    });
+    const holderOf = new Map(holderRows.map((h) => [h.id, h]));
+    const seen = new Set<string>();
+    for (const h of held) {
+      const e = holderOf.get(h.entryId);
+      const stage = String(e?.currentStage ?? "");
+      const movable = !!e && String(e.status) === "ACTIVE" && ["S3", "S4", "S5"].includes(stage) && !(String(e.useType) === "APARTMENT" && e.apartmentPlan);
+      for (const d of extraNights) {
+        if (!(isoDay(h.startDate) <= d && d < isoDay(h.endDate))) continue;
+        const k = `${h.roomId}|${d}|${h.entryId}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        heldNights.push({ roomId: h.roomId, date: d, entryId: h.entryId, guestName: h.guestName ?? null, stage, movable });
+      }
+    }
+  }
+
+  // Who holds a room our guest moves into on the nights they need it, and where their booking could go
+  // for just those nights (the room move then moves those nights alone).
+  const takenTargets: StayExtensionPreview["takenTargets"] = [];
+  const avoidForTargets = new Set([...currentPlanRoomIds, ...plan.map((p) => p.roomId)]);
+  for (const m of moveOfTo.values()) {
+    const st = byRoom.get(m.toRoomId);
+    const held = m.nights.filter((d) => {
+      const n = st?.perNight.find((x) => x.date === d);
+      return !!n && (n.status === "RESERVED" || n.status === "HELD");
+    });
+    if (!st || held.length === 0) continue;
+    const holders = await describeRoomHolders(prisma, {
+      roomIds: [m.toRoomId],
+      checkIn: utcMidnight(held[0]!),
+      checkOut: new Date(utcMidnight(held[held.length - 1]!).getTime() + 86_400_000),
+      excludeEntryId: entryId,
+      avoidRoomIds: avoidForTargets,
+      onlyNights: held,
+    });
+    takenTargets.push({ roomId: m.toRoomId, roomNumber: st.roomNumber, roomTypeName: st.roomTypeName, nights: held, heldBy: holders.get(m.toRoomId) ?? [], ourRoomId: m.fromRoomId });
+  }
+
   const ttlForPreview = await holdTtlSeconds(prisma);
   const reminderPolicy = await loadInterimReminderPolicy(prisma);
   const previewNow = new Date();
@@ -554,6 +616,8 @@ export async function previewStayExtension(
     blockedReason,
     guestOverlap,
     takenRooms,
+    takenTargets,
+    heldNights,
   };
 }
 
