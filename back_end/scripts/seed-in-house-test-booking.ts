@@ -157,6 +157,8 @@ async function clean() {
   // Notes, to-dos and requests typed on the fixture (2026-11-26).
   await prisma.bookingNote.deleteMany({ where: { entryId: { in: ids } } });
   await prisma.guestRequest.deleteMany({ where: { entryId: { in: ids } } });
+  // An ID photo's reading (OCR) points at the booking (2026-11-28).
+  await prisma.identityOcrSuggestion.deleteMany({ where: { entryId: { in: ids } } });
   await prisma.entry.deleteMany({ where: { id: { in: ids } } });
   await prisma.inquiry.deleteMany({ where: { id: { startsWith: P } } });
   // An identity check or a guest row typed on the fixture outlives the booking (its entry is set to
