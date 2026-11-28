@@ -3052,6 +3052,49 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .ds .etr-taken { color: var(--danger); font-weight: 700; font-size: var(--t-sm); }
 .ds .ext-taken-room.chosen .etr-taken { color: var(--ink-2); font-weight: 600; }
 .ds .etr-who { font-size: var(--t-sm); }
+/* Extend the stay's taken rooms as a grid (2026-11-28, layout 2): rooms down, extra nights across,
+   each booking in the way a numbered box in its own colour. */
+.ds .etg { display: grid; gap: 8px; }
+.ds .etg.busy { opacity: .55; pointer-events: none; transition: opacity .15s; }
+.ds .etg-scroll { overflow-x: auto; border: 1px solid var(--line-2); border-radius: 6px; background: var(--surface); }
+.ds .etg-table { border-collapse: collapse; width: 100%; }
+.ds .etg-table th, .ds .etg-table td { border-bottom: 1px solid var(--line); padding: 4px 6px; }
+.ds .etg-table tbody tr:last-child th, .ds .etg-table tbody tr:last-child td { border-bottom: 0; }
+.ds .etg-table thead th { background: var(--paper); font-size: 12px; font-weight: 600; color: var(--ink-2); text-align: center; white-space: nowrap; }
+.ds .etg-night span { display: block; font-weight: 500; font-size: 11px; }
+.ds .etg-room { text-align: left !important; white-space: nowrap; font-size: 13.5px; font-weight: 700; color: var(--ink); width: 1%; }
+.ds .etg-room span { display: block; font-size: 11.5px; font-weight: 500; color: var(--ink-2); }
+.ds .etg-cell { text-align: center; min-width: 64px; }
+.ds .etg-cell.free::after { content: "free"; font-size: 11px; color: var(--success, #1E7A4F); }
+.ds .etg-ours { width: 1%; text-align: left !important; white-space: nowrap; border-left: 1px solid var(--line-2); }
+.ds .etg-ours select { height: 30px; font-size: 13px; min-width: 150px; max-width: 220px; }
+.ds .etg-ours select.set { border-color: var(--accent); color: var(--accent-ink, var(--accent)); font-weight: 600; }
+.ds .etg-table tr.is-ours .etg-box { opacity: .35; }
+.ds .etg-box { display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 34px; height: 26px; padding: 0 6px; border: 1px solid; border-radius: 4px; font-size: 13px; cursor: pointer; }
+.ds .etg-box b { font-weight: 800; }
+.ds .etg-box span { font-size: 11px; font-weight: 600; }
+.ds .etg-box.on, .ds .etg-tag.on { outline: 2px solid var(--ink); outline-offset: 1px; }
+.ds .etg-box.picked { border-width: 2px; }
+.ds .etg .c0 { --g-bg: #FCEFD9; --g-line: #D9A13F; --g-ink: #6E4300; }
+.ds .etg .c1 { --g-bg: #EDE7F8; --g-line: #9C84D0; --g-ink: #432E8A; }
+.ds .etg .c2 { --g-bg: #DFF1ED; --g-line: #6FB5A7; --g-ink: #1C5F52; }
+.ds .etg .c3 { --g-bg: #FBE4E9; --g-line: #D9899C; --g-ink: #86263F; }
+.ds .etg .c4 { --g-bg: #E6ECF3; --g-line: #8DA3C0; --g-ink: #2E4B6C; }
+.ds .etg .c5 { --g-bg: #EDF1DC; --g-line: #A9B86C; --g-ink: #4F5C18; }
+.ds .etg-box, .ds .etg-tag { background: var(--g-bg); border-color: var(--g-line); color: var(--g-ink); }
+.ds .etg-legend { display: flex; flex-wrap: wrap; gap: 6px; }
+.ds .etg-tag { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 4px; border: 1px solid; border-radius: 4px; font-size: 13px; cursor: pointer; }
+.ds .etg-tag > b { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 3px; background: var(--g-line); color: #fff; font-size: 12px; }
+.ds .etg-name { font-weight: 700; color: var(--ink); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds .etg-meta { color: var(--ink-2); font-size: 12px; white-space: nowrap; }
+.ds .etg-edit { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--g-line); border-left: 4px solid var(--g-line); border-radius: 6px; background: var(--g-bg); }
+.ds .etg-edit-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.ds .etg-edit-head b { color: var(--ink); }
+.ds .etg-edit-rows { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.ds .etg-pick { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink); }
+.ds .etg-pick select { height: 30px; font-size: 13px; min-width: 200px; max-width: 260px; background: var(--surface); }
+.ds .etg-pick.off { opacity: .6; }
+.ds .etg-hint { margin: 0; }
 /* A guest who has not arrived yet, and their bookings as short rows (2026-11-28). */
 .ds .etr-notin { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border: 1px solid var(--warning-line); border-radius: 3px; background: var(--warning-soft); color: var(--ink); font-size: 11.5px; font-weight: 600; margin-left: 6px; vertical-align: 1px; }
 .ds .etr-ttable { width: 100%; border-collapse: collapse; }
