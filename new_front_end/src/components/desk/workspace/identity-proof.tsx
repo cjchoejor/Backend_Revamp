@@ -1800,7 +1800,9 @@ export function IdentityProofBlock({
                 : needsVerify && detailsIncomplete
                   ? `Every guest's details first${coverage ? ` — ${coverage.filledSlots} of ${coverage.totalSlots} recorded` : ""}`
                   : needsVerify && verifyMissing
-                    ? `${primaryLabel}'s document ${verificationPath === "FIRST_TIME" ? "type and number" : "type"} first — the lead's row`
+                    ? lockedFor(leadKey)
+                      ? `${primaryLabel}'s document ${verificationPath === "FIRST_TIME" ? "number" : "type"} is not on their row, and the row is locked — press Make changes, type it, then confirm`
+                      : `${primaryLabel}'s document ${verificationPath === "FIRST_TIME" ? "type and number" : "type"} first — the lead's row`
                     : !needsVerify && confirmableSlots.length === 0
                       ? "Nothing is recorded for any guest yet"
                       : null;
@@ -1817,9 +1819,11 @@ export function IdentityProofBlock({
                                 verificationPath === "FIRST_TIME" && primaryDraft.num.trim() ? ` ${primaryDraft.num.trim()}` : ""
                               } as verified and locks the rows`
                             : "Records the verification and locks the rows"
-                        : confirmedSlotCount > 0
-                          ? `${confirmedSlotCount} of ${slots.length} confirmed — this locks the rest`
-                          : "Locks every row as recorded")}
+                        : !checkInGate && !inHouse && !primaryDraft.num.trim()
+                          ? `Locks every row as recorded — ${primaryLabel}'s document number is still empty — a first-time guest's check-in needs it`
+                          : confirmedSlotCount > 0
+                            ? `${confirmedSlotCount} of ${slots.length} confirmed — this locks the rest`
+                            : "Locks every row as recorded")}
                   </span>
                   <Help label="About confirming">
                     {checkInGate ? (
@@ -1832,6 +1836,17 @@ export function IdentityProofBlock({
                       <>Locks every guest&rsquo;s row as recorded; &ldquo;Make changes&rdquo; opens them again. The identity is verified at Check-in.</>
                     )}
                   </Help>
+                  {confirmedSlotCount > 0 ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      disabled={confirmM.isPending || confirmAllM.isPending}
+                      onClick={() => confirmM.mutate({ slots, confirmed: false })}
+                      title="Unlock every guest's details so a missing or wrong detail can be put right"
+                    >
+                      Make changes
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="btn btn-primary btn-go"
