@@ -3073,12 +3073,25 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 /* Our guest night by night (2026-11-28): a row of picks under the room, each under its night. */
 .ds .etg-nightrow th.etg-room, .ds .etg-nightrow td { background: var(--accent-soft, #E9F0FA); border-top: 1px dashed var(--accent-line, #9DB6DA); }
 .ds .etg-nightrow th.etg-room { font-size: 12.5px; color: var(--accent-ink, var(--accent)); }
-.ds .etg-night-pick { height: 28px; font-size: 12px; width: 104px; min-width: 0; padding: 0 4px; }
-.ds .etg-night-pick.empty { border-color: var(--danger, #B3261E); color: var(--danger, #B3261E); font-weight: 600; }
-.ds .etg-night-pick.stays { color: var(--ink-2); }
-.ds .etg-night-room { display: inline-block; min-width: 40px; padding: 2px 6px; border-radius: 4px; font-size: 12.5px; font-weight: 700; color: var(--accent-ink, var(--accent)); border: 1px solid var(--accent-line, #9DB6DA); background: var(--surface, #fff); }
-.ds .etg-night-room.stays { color: var(--ink-2); font-weight: 500; border-color: var(--line-2); }
+.ds .etg-np { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; height: 26px; padding: 0 8px; border: 1px solid var(--accent, #1D4F91); border-radius: 4px; background: var(--surface, #fff); color: var(--accent-ink, var(--accent)); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.ds button.etg-np:hover { background: var(--accent-soft, #E9F0FA); }
+.ds .etg-np.stays { color: var(--ink-2); font-weight: 500; border-color: var(--line-2); }
+.ds .etg-np.unset { border: 1px dashed var(--danger, #B3261E); color: var(--danger, #B3261E); font-weight: 600; font-size: 12px; }
+.ds .etg-np.on { outline: 2px solid var(--ink); outline-offset: 1px; }
+.ds .etg-np.static { cursor: default; }
+.ds .etg-np-head { margin: 0 2px 6px; font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.ds .etg-np-list { display: flex; flex-direction: column; gap: 2px; max-height: 280px; overflow-y: auto; }
+.ds .etg-np-item { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; width: 100%; padding: 6px 8px; border: 1px solid transparent; border-radius: 4px; background: none; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--ink); text-align: left; cursor: pointer; }
+.ds .etg-np-item span { font-size: 12px; font-weight: 500; color: var(--ink-3); white-space: nowrap; }
+.ds .etg-np-item:hover { background: var(--surface-2, #F4F5F2); }
+.ds .etg-np-item[aria-selected="true"] { background: var(--accent-soft, #E9F0FA); border-color: var(--accent, #1D4F91); color: var(--accent-ink, var(--accent)); }
 .ds .etg-night-acts { display: inline-flex; gap: 6px; align-items: center; }
+/* Many nights (2026-11-28): the room on the left and our guest's pick on the right stay put while the nights scroll between them. */
+.ds .etg-table .etg-room { position: sticky; left: 0; z-index: 2; background: var(--surface, #fff); box-shadow: inset -1px 0 0 var(--line); }
+.ds .etg-table .etg-ours { position: sticky; right: 0; z-index: 2; background: var(--surface, #fff); border-left: 0; box-shadow: inset 1px 0 0 var(--line-2); }
+.ds .etg-table thead .etg-room, .ds .etg-table thead .etg-ours { background: var(--paper); }
+.ds .etg-table .etg-nightrow .etg-room, .ds .etg-table .etg-nightrow .etg-ours { background: var(--accent-soft, #E9F0FA); }
+.ds .etg-table .etg-night-acts button { height: 30px; padding: 0 10px; font-size: 13px; }
 .ds .etg-nofree-line { margin: 0; color: var(--ink); }
 .ds .etg-table tr.is-ours .etg-box { opacity: .35; }
 .ds .etg-box { display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 34px; height: 26px; padding: 0 6px; border: 1px solid; border-radius: 4px; font-size: 13px; cursor: pointer; }

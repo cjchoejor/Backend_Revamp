@@ -50,6 +50,7 @@ import { countdownTo } from "@/lib/desk/timers";
 import type { EntryDetail, InvoiceSummary } from "@/types/api";
 import { DateInput, DateTimeInput } from "@/components/ds/date-input";
 import { Help } from "@/components/ds/help";
+import { PickPopover } from "@/components/ds/pick-popover";
 import { RoomCompositionPlanner } from "@/components/desk/workspace/room-compositions-board";
 import { RoomMoveDialog } from "@/components/ds/rooms/room-move-dialog";
 import type { RoomMoveLegInput } from "@/lib/api/room-moves";
@@ -1515,30 +1516,24 @@ function TakenRoomsGrid({
                         const stays = to === r.roomId;
                         return (
                           <td key={n} className="etg-cell">
-                            <span className={`etg-night-room${stays ? " stays" : ""}`} title={stays ? `Stays in Room ${r.roomNumber} on ${fmtDay(n)}` : `In Room ${roomNo(to)} on ${fmtDay(n)}`}>
-                              {stays ? r.roomNumber : `→${roomNo(to)}`}
+                            <span className={`etg-np static${stays ? " stays" : ""}`} title={stays ? `Stays in Room ${r.roomNumber} on ${fmtDay(n)}` : `In Room ${roomNo(to)} on ${fmtDay(n)}`}>
+                              {stays ? r.roomNumber : roomNo(to)}
                             </span>
                           </td>
                         );
                       }
-                      const opts = freeOn(r.roomId, n);
                       const pick = draft[n] ?? "";
                       return (
                         <td key={n} className="etg-cell">
-                          <select
-                            className={`input etg-night-pick${pick === "" ? " empty" : pick === r.roomId ? " stays" : ""}`}
-                            aria-label={`Our guest on ${fmtDay(n)}`}
+                          <NightPick
+                            night={n}
+                            weekday={weekday(n)}
                             value={pick}
-                            onChange={(e) => pickNight(r, n, e.target.value)}
-                          >
-                            {pick === "" ? <option value="">Pick…</option> : null}
-                            {!takenNight ? <option value={r.roomId}>Stays in {r.roomNumber}</option> : null}
-                            {opts.map((c) => (
-                              <option key={c.roomId} value={c.roomId}>
-                                → {c.roomNumber} · {c.roomTypeName}
-                              </option>
-                            ))}
-                          </select>
+                            label={pick === "" ? "Choose" : pick === r.roomId ? r.roomNumber : roomNo(pick)}
+                            own={!takenNight ? { roomId: r.roomId, roomNumber: r.roomNumber } : null}
+                            options={freeOn(r.roomId, n)}
+                            onPick={(to) => pickNight(r, n, to)}
+                          />
                         </td>
                       );
                     })}
@@ -1679,6 +1674,74 @@ function TakenRoomsGrid({
         </Help>
       </div>
     </div>
+  );
+}
+
+/**
+ * One night of our guest's move (2026-11-28, operator: "too big box, dropdown has an option called
+ * pick"): a box the size of the grid's own boxes — the room that night, "Choose" in red while a taken
+ * night has none — opening a short list: their own room when nobody holds it, then the rooms free
+ * that night. A click on a room is the choice.
+ */
+function NightPick({
+  night,
+  weekday,
+  value,
+  label,
+  own,
+  options,
+  onPick,
+}: {
+  night: string;
+  weekday: string;
+  value: string;
+  label: string;
+  own: { roomId: string; roomNumber: string } | null;
+  options: FreeRoom[];
+  onPick: (roomId: string) => void;
+}) {
+  const ref = useRef<HTMLButtonElement | null>(null);
+  const [open, setOpen] = useState(false);
+  const stays = !!own && value === own.roomId;
+  const pick = (roomId: string) => {
+    onPick(roomId);
+    setOpen(false);
+    ref.current?.focus();
+  };
+  return (
+    <>
+      <button
+        ref={ref}
+        type="button"
+        className={`etg-np${value === "" ? " unset" : stays ? " stays" : ""}${open ? " on" : ""}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={`Our guest on ${fmtDay(night)}: ${value === "" ? "no room chosen" : stays ? `stays in Room ${label}` : `Room ${label}`}`}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {label}
+      </button>
+      <PickPopover anchor={ref} open={open} onCancel={() => setOpen(false)} width={240} label={`Our guest on ${fmtDay(night)}`}>
+        <div className="etg-np-head">
+          {weekday} {fmtDay(night)}
+        </div>
+        <div className="etg-np-list" role="listbox" aria-label={`Rooms on ${fmtDay(night)}`}>
+          {own ? (
+            <button type="button" role="option" aria-selected={stays} className="etg-np-item" onClick={() => pick(own.roomId)}>
+              Stays in Room {own.roomNumber}
+              <span>their room</span>
+            </button>
+          ) : null}
+          {options.map((c) => (
+            <button key={c.roomId} type="button" role="option" aria-selected={value === c.roomId} className="etg-np-item" onClick={() => pick(c.roomId)}>
+              Room {c.roomNumber}
+              <span>{c.roomTypeName}</span>
+            </button>
+          ))}
+          {!own && options.length === 0 ? <p className="meta sm">No room is free that night.</p> : null}
+        </div>
+      </PickPopover>
+    </>
   );
 }
 
