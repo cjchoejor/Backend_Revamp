@@ -159,6 +159,8 @@ export type StayExtensionPreview = {
     fromRoomNumber: string | null;
     toRoomId: string;
     toRoomNumber: string | null;
+    /** The extra nights of the move (every extra night unless the move was made night by night). */
+    nights?: string[];
     crossType: boolean;
     /** Another type: keeps the guest's rate (fromRate, a night) or takes its own (toRate). */
     keepRate?: boolean;
@@ -212,7 +214,7 @@ export type StayExtensionInput = {
   /** Which current room `perNight` replaces (multi-room bookings) — the desk always names it. */
   replaceRoomId?: string;
   /** Several of our guest's rooms moving on the old check-out day, each to its own free room (2026-11-25). */
-  moves?: Array<{ fromRoomId: string; toRoomId: string; keepRate?: boolean }>;
+  moves?: Array<{ fromRoomId: string; toRoomId: string; keepRate?: boolean; nights?: string[] }>;
   roomCompositions?: RoomCompositionInput[];
   requestedDiscount?: { discountPercent?: number; discountAmount?: number; discountBasis: string } | null;
   askMode?: "PERCENT" | "AMOUNT";

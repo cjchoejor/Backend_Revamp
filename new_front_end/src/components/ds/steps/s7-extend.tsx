@@ -21,7 +21,7 @@
  * Every figure is read from the API; nothing here adds money.
  */
 import { BankFields, useBankEntry } from "@/components/ds/bank-fields";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button, Chip, Icon } from "@/design-system";
@@ -179,25 +179,35 @@ function NewExtension({ entry, checkOut, onChanged }: { entry: EntryDetail; chec
   // leaves, and the free room picked for it. Picking a room is a draft; Move our guest keeps it, and only
   // then is the house asked with it.
   const [ourMoves, setOurMoves] = useState<Record<string, string>>({});
+  // Night by night (2026-11-28, operator: "move our guest can be different rooms per night as well, not
+  // always same room for every date range"): a taken room → each extra night → the room our guest sleeps
+  // in that night, their own room on a night nobody else holds it.
+  const [ourNights, setOurNights] = useState<Record<string, Record<string, string>>>({});
   // The rate for each move to another type, asked on Done (2026-11-25, operator: "the option to choose
   // to charge with the same rate as before or new rate of the new room type for each room when clicking
   // done"): KEEP the rate the guest has, or OWN — the new room's own rate. Until chosen, its own rate.
+  // Keyed by the room left and the room moved into: one room may go to two rooms of other types.
   const [rateChoice, setRateChoice] = useState<Record<string, "KEEP" | "OWN">>({});
   const [askRates, setAskRates] = useState(false);
-  const moves = useMemo(
-    () =>
-      Object.entries(ourMoves)
-        .map(([fromRoomId, toRoomId]) => ({ fromRoomId, toRoomId, ...(rateChoice[fromRoomId] === "KEEP" ? { keepRate: true } : {}) }))
-        .sort((a, b) => a.fromRoomId.localeCompare(b.fromRoomId)),
-    [ourMoves, rateChoice],
-  );
+  const moves = useMemo(() => {
+    const out: Array<{ fromRoomId: string; toRoomId: string; keepRate?: boolean; nights?: string[] }> = [];
+    const keep = (from: string, to: string) => (rateChoice[rateKey(from, to)] === "KEEP" ? { keepRate: true } : {});
+    for (const [from, to] of Object.entries(ourMoves)) out.push({ fromRoomId: from, toRoomId: to, ...keep(from, to) });
+    for (const [from, byNight] of Object.entries(ourNights)) {
+      const byTo = new Map<string, string[]>();
+      for (const [n, to] of Object.entries(byNight)) if (to && to !== from) byTo.set(to, [...(byTo.get(to) ?? []), n]);
+      for (const [to, ns] of byTo) out.push({ fromRoomId: from, toRoomId: to, nights: ns.sort(), ...keep(from, to) });
+    }
+    return out.sort((a, b) => a.fromRoomId.localeCompare(b.fromRoomId) || a.toRoomId.localeCompare(b.toRoomId));
+  }, [ourMoves, ourNights, rateChoice]);
   const movesKey = JSON.stringify(moves);
   /** A move changed or taken back: its rate is asked again. */
   const forgetRate = (fromRoomId: string) =>
     setRateChoice((cur) => {
-      if (!(fromRoomId in cur)) return cur;
+      const gone = Object.keys(cur).filter((k) => k.startsWith(`${fromRoomId}|`));
+      if (!gone.length) return cur;
       const next = { ...cur };
-      delete next[fromRoomId];
+      for (const k of gone) delete next[k];
       return next;
     });
   const [swapLegs, setSwapLegs] = useState<RoomMoveLegInput[] | null>(null);
@@ -223,6 +233,7 @@ function NewExtension({ entry, checkOut, onChanged }: { entry: EntryDetail; chec
   useEffect(() => {
     if (currentOut) setNewOut(addDays(currentOut, 1));
     setOurMoves({});
+    setOurNights({});
     setRateChoice({});
     setChoice({});
     setCheckedOut(null);
@@ -280,6 +291,7 @@ function NewExtension({ entry, checkOut, onChanged }: { entry: EntryDetail; chec
   const checking = !stale && preview.isFetching && !p;
   const check = () => {
     setOurMoves({});
+    setOurNights({});
     setRateChoice({});
     setChoice({});
     // Pressed again on the same date, the house is asked afresh.
@@ -407,12 +419,12 @@ function NewExtension({ entry, checkOut, onChanged }: { entry: EntryDetail; chec
   const gm = atLeast(session?.actorLevel, "L3");
   const rateWord = (m: StayExtensionPreview["moves"][number]) =>
     m.keepRate ? `keeps ${money(m.fromRate ?? 0, p?.currency)} a night` : `${m.toRate != null ? money(m.toRate, p?.currency) : "its own rate"} a night, its own rate`;
-  const stillTaken = takenRooms.filter((r) => !ourMoves[r.roomId]).length;
+  const stillTaken = takenRooms.filter((r) => !ourMoves[r.roomId] && !nightsCover(r, ourNights[r.roomId])).length;
   const part1Why = extra < 1 ? "Pick a check-out after the current one" : stale ? "Check the rooms first" : !p ? (preview.isError ? "The house could not be asked" : "Asking the house…") : p.blockedReason ? (takenRooms.length ? (stillTaken > 0 ? `Say what happens to ${stillTaken === 1 ? "the taken room" : `the ${stillTaken} taken rooms`} — move our guest, or move their booking` : p.blockedReason) : "A room is not free") : overlapOpen ? "Say whether both bookings are meant" : preview.isFetching ? "Asking the house…" : null;
   const roomsLine = !p
     ? ""
     : p.moves.length
-      ? p.moves.map((m) => `Room ${m.fromRoomNumber} → Room ${m.toRoomNumber} from ${fmtDay(p.currentCheckOut)}${m.crossType ? ` (${rateWord(m)})` : ""}`).join(", ")
+      ? movesWords(p.moves, p.extraNights, p.currentCheckOut, (m) => (m.crossType ? ` (${rateWord(m)})` : ""))
       : p.currentRooms.length === 1
         ? "the guest stays in the room"
         : "the guests stay in their rooms";
@@ -518,13 +530,42 @@ function NewExtension({ entry, checkOut, onChanged }: { entry: EntryDetail; chec
                         return next;
                       });
                     }
+                    if (v === "THEIRS" && ourNights[roomId]) {
+                      setOurNights((cur) => {
+                        const next = { ...cur };
+                        delete next[roomId];
+                        return next;
+                      });
+                    }
                   }}
                   ourMoves={ourMoves}
+                  ourNights={ourNights}
                   onKeepOurs={(fromRoomId, toRoomId) => {
                     forgetRate(fromRoomId);
                     setOurMoves((cur) => {
                       const next = { ...cur };
                       if (toRoomId) next[fromRoomId] = toRoomId;
+                      else delete next[fromRoomId];
+                      return next;
+                    });
+                    setOurNights((cur) => {
+                      if (!(fromRoomId in cur)) return cur;
+                      const next = { ...cur };
+                      delete next[fromRoomId];
+                      return next;
+                    });
+                  }}
+                  onKeepOursNights={(fromRoomId, byNight) => {
+                    forgetRate(fromRoomId);
+                    setOurMoves((cur) => {
+                      if (!(fromRoomId in cur)) return cur;
+                      const next = { ...cur };
+                      delete next[fromRoomId];
+                      return next;
+                    });
+                    setOurNights((cur) => {
+                      const next = { ...cur };
+                      if (byNight) next[fromRoomId] = byNight;
                       else delete next[fromRoomId];
                       return next;
                     });
@@ -739,6 +780,7 @@ function NewExtension({ entry, checkOut, onChanged }: { entry: EntryDetail; chec
           setSwapLegs(null);
           setChoice({});
           setOurMoves({});
+          setOurNights({});
           setRateChoice({});
           swapClosedAt.current = Date.now();
           setRechecking(true);
@@ -751,6 +793,7 @@ function NewExtension({ entry, checkOut, onChanged }: { entry: EntryDetail; chec
           moves={crossMoves}
           currency={p.currency}
           initial={rateChoice}
+          extraNights={p.extraNights}
           gm={gm}
           typeNameOf={(roomId) => p.candidates.find((c) => c.roomId === roomId)?.roomTypeName ?? p.currentRooms.find((c) => c.roomId === roomId)?.roomTypeName ?? null}
           onClose={() => setAskRates(false)}
@@ -906,7 +949,7 @@ function RoomsAnswer({ p }: { p: StayExtensionPreview }) {
       )}
       {p.moves.length > 0 ? (
         <p className="ext-moves">
-          From {fmtDay(p.currentCheckOut)}: {p.moves.map((m) => `Room ${m.fromRoomNumber} → Room ${m.toRoomNumber}${m.crossType ? ` (another type, ${m.keepRate ? `keeps ${money(m.fromRate ?? 0, p.currency)} a night` : "at its own rate — or keep the guest's rate, asked on Done"})` : " (same type, same rate)"}`).join(", ")}
+          {movesWords(p.moves, p.extraNights, p.currentCheckOut, (m) => (m.crossType ? ` (another type, ${m.keepRate ? `keeps ${money(m.fromRate ?? 0, p.currency)} a night` : "at its own rate — or keep the guest's rate, asked on Done"})` : " (same type, same rate)"))}
         </p>
       ) : null}
       {p.currentRooms.length > 1 ? (
@@ -960,6 +1003,44 @@ function nightsListWords(nights: string[]): string {
   return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]!;
 }
 
+/** The rate choice of one move: the room our guest leaves and the room they move into. */
+const rateKey = (fromRoomId: string, toRoomId: string) => `${fromRoomId}|${toRoomId}`;
+
+type MoveLike = { fromRoomId: string; fromRoomNumber: string | null; toRoomNumber: string | null; nights?: string[] };
+
+/**
+ * Our guest's moves in words (2026-11-28): "Room 306 → Room 202 on 29 Nov to 4 Dec, Room 306 → Room 204 on
+ * 5 Dec to 9 Dec, Room 306 kept on 28 Nov, 10 Dec and 11 Dec". A move for every extra night reads
+ * "from <the old check-out>", as before.
+ */
+function movesWords<M extends MoveLike>(moves: M[], extraNights: string[], oldCheckOut: string, extra?: (m: M) => string): string {
+  const all = [...new Set(extraNights.map((n) => String(n).slice(0, 10)))].sort();
+  const parts = moves.map((m) => {
+    const ns = (m.nights ?? []).map((n) => String(n).slice(0, 10));
+    const some = ns.length > 0 && ns.length < all.length;
+    return `Room ${m.fromRoomNumber} → Room ${m.toRoomNumber} ${some ? `on ${nightsListWords(ns)}` : `from ${fmtDay(oldCheckOut)}`}${extra ? extra(m) : ""}`;
+  });
+  const left = new Map<string, { no: string | null; nights: Set<string> }>();
+  for (const m of moves) {
+    const v = left.get(m.fromRoomId) ?? { no: m.fromRoomNumber, nights: new Set<string>() };
+    for (const n of m.nights?.length ? m.nights.map((x) => String(x).slice(0, 10)) : all) v.nights.add(n);
+    left.set(m.fromRoomId, v);
+  }
+  for (const v of left.values()) {
+    const kept = all.filter((n) => !v.nights.has(n));
+    if (kept.length && kept.length < all.length) parts.push(`Room ${v.no} kept on ${nightsListWords(kept)}`);
+  }
+  return parts.join(", ");
+}
+
+/** A taken room our guest leaves night by night: every night another booking holds it has a room of its own. */
+function nightsCover(r: StayExtensionTakenRoom, byNight: Record<string, string> | undefined): boolean {
+  if (!byNight) return false;
+  const taken = new Set(r.heldBy.flatMap((h) => h.nightsInRoom.map((n) => String(n).slice(0, 10))));
+  for (const n of r.nights) taken.add(String(n).slice(0, 10));
+  return [...taken].every((n) => !!byNight[n] && byNight[n] !== r.roomId);
+}
+
 type TakenChoice = "OURS" | "THEIRS";
 /** Which way the taken rooms are drawn: 2, the grid; 1, a card per room (kept: the operator may want it back). */
 const TAKEN_LAYOUT: 1 | 2 = 2;
@@ -996,6 +1077,9 @@ function TakenRooms({
   ourMoves: Record<string, string>;
   /** Keep our guest's move out of a room (or, with null, let it go). */
   onKeepOurs: (fromRoomId: string, toRoomId: string | null) => void;
+  /** Night by night (layout 2 only; layout 1 moves a room for every extra night). */
+  ourNights?: Record<string, Record<string, string>>;
+  onKeepOursNights?: (fromRoomId: string, byNight: Record<string, string> | null) => void;
   onSwap: (legs: RoomMoveLegInput[]) => void;
 }) {
   const [swapTo, setSwapTo] = useState<Record<string, string>>({});
@@ -1220,7 +1304,9 @@ function TakenRoomsGrid({
   rooms,
   onChoice,
   ourMoves,
+  ourNights = {},
   onKeepOurs,
+  onKeepOursNights,
   onSwap,
 }: {
   busy?: boolean;
@@ -1230,7 +1316,10 @@ function TakenRoomsGrid({
   choice: Record<string, TakenChoice>;
   onChoice: (roomId: string, v: TakenChoice) => void;
   ourMoves: Record<string, string>;
+  /** Our guest's moves night by night: the taken room → night → the room they sleep in. */
+  ourNights?: Record<string, Record<string, string>>;
   onKeepOurs: (fromRoomId: string, toRoomId: string | null) => void;
+  onKeepOursNights?: (fromRoomId: string, byNight: Record<string, string> | null) => void;
   onSwap: (legs: RoomMoveLegInput[]) => void;
 }) {
   type Holder = StayExtensionTakenRoom["heldBy"][number];
@@ -1256,15 +1345,63 @@ function TakenRoomsGrid({
   const keyOf = (roomId: string, entryId: string) => `${roomId}|${entryId}`;
   const nightsOfKey = new Map<string, string[]>(rooms.flatMap((r) => r.heldBy.map((h) => [keyOf(r.roomId, h.entryId), h.nightsInRoom] as [string, string[]])));
   const nightsMeet = (a: string[] = [], b: string[] = []) => a.some((n) => b.includes(n));
+  // Night by night (2026-11-28): the rooms being set night by night, with the rooms picked so far ("" a
+  // night still to pick; the room itself, our guest stays in it).
+  const [nightEdit, setNightEdit] = useState<Record<string, Record<string, string>>>({});
+  const decided = (r: StayExtensionTakenRoom) => !!ourMoves[r.roomId] || nightsCover(r, ourNights[r.roomId]);
+  const takenOn = (r: StayExtensionTakenRoom, n: string) => r.heldBy.some((h) => h.nightsInRoom.includes(n)) || r.nights.some((x) => String(x).slice(0, 10) === n);
+  /** Rooms another of our guest's rooms moves into — a room moved into holds one room's guests. */
+  const usedBy = (roomId: string) => {
+    const out = new Set<string>();
+    for (const [f, t] of Object.entries(ourMoves)) if (f !== roomId) out.add(t);
+    for (const [f, m] of Object.entries({ ...ourNights, ...nightEdit })) if (f !== roomId) for (const t of Object.values(m)) if (t && t !== f) out.add(t);
+    return out;
+  };
+  const freeOn = (roomId: string, n: string) => {
+    const used = usedBy(roomId);
+    return p.candidates.filter(
+      (c) => !used.has(c.roomId) && !p.currentRooms.some((x) => x.roomId === c.roomId) && (c.perNight ?? []).some((x) => String(x.date).slice(0, 10) === n && x.status === "FREE"),
+    );
+  };
+  /** Nights of a room that nobody else holds and no room is free for our guest on. */
+  const stuckNights = (r: StayExtensionTakenRoom) => nights.filter((n) => takenOn(r, n) && freeOn(r.roomId, n).length === 0);
+  const startNights = (r: StayExtensionTakenRoom) => {
+    const kept = ourNights[r.roomId];
+    const whole = ourMoves[r.roomId];
+    const seed: Record<string, string> = {};
+    for (const n of nights) seed[n] = kept?.[n] ?? whole ?? (takenOn(r, n) ? "" : r.roomId);
+    setNightEdit((cur) => ({ ...cur, [r.roomId]: seed }));
+  };
+  const stopNights = (roomId: string) =>
+    setNightEdit((cur) => {
+      if (!(roomId in cur)) return cur;
+      const next = { ...cur };
+      delete next[roomId];
+      return next;
+    });
+  /** A room picked for a night also takes the empty nights after it, while it is free on them. */
+  const pickNight = (r: StayExtensionTakenRoom, n: string, to: string) =>
+    setNightEdit((cur) => {
+      const draft = { ...(cur[r.roomId] ?? {}) };
+      draft[n] = to;
+      if (to && to !== r.roomId) {
+        for (const m of nights.filter((x) => x > n)) {
+          if (draft[m] !== "") break;
+          if (!freeOn(r.roomId, m).some((c) => c.roomId === to)) break;
+          draft[m] = to;
+        }
+      }
+      return { ...cur, [r.roomId]: draft };
+    });
   const legs: RoomMoveLegInput[] = rooms
-    .filter((r) => !ourMoves[r.roomId])
+    .filter((r) => !decided(r))
     .flatMap((r) => r.heldBy.filter((h) => h.swappable && picks[keyOf(r.roomId, h.entryId)]).map((h) => ({ entryId: h.entryId, fromRoomId: r.roomId, toRoomId: picks[keyOf(r.roomId, h.entryId)]! })));
   const free: FreeRoom[] = p.candidates.filter((c) => c.selectable && !p.currentRooms.some((x) => x.roomId === c.roomId));
   const stepWord = (stage: string) => STEP_NAMES[Number(stage.replace(/\D/g, "")) - 1] ?? stage;
   const notArrived = (stage: string) => stage === "S3" || stage === "S4" || stage === "S5";
   const weekday = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });
-  const roomNo = (id: string) => [...free, ...rooms.flatMap((r) => r.heldBy.flatMap((h) => h.rooms))].find((x) => x.roomId === id)?.roomNumber ?? "";
-  const settled = rooms.filter((r) => ourMoves[r.roomId] || r.heldBy.every((h) => picks[keyOf(r.roomId, h.entryId)])).length;
+  const roomNo = (id: string) => [...p.candidates, ...rooms.flatMap((r) => r.heldBy.flatMap((h) => h.rooms))].find((x) => x.roomId === id)?.roomNumber ?? "";
+  const settled = rooms.filter((r) => decided(r) || r.heldBy.every((h) => picks[keyOf(r.roomId, h.entryId)])).length;
 
   return (
     <div className={`etg${busy ? " busy" : ""}`} aria-busy={busy || undefined}>
@@ -1282,7 +1419,7 @@ function TakenRoomsGrid({
               <th className="etg-ours">
                 Or move our guest
                 <Help label="About moving our guest">
-                  Instead of moving their bookings, our guest moves out of the room on {fmtDay(p.currentCheckOut)} into a room free on every extra night. The same type keeps its rate; for another type you choose on Done.
+                  Instead of moving their bookings, our guest moves out: into one room free on every extra night, from {fmtDay(p.currentCheckOut)}, or night by night into rooms free those nights, staying in their own room on the nights nobody else holds it. A room picked for a night also takes the empty nights after it. The same type keeps its rate; for another type you choose on Done.
                 </Help>
               </th>
             </tr>
@@ -1290,9 +1427,18 @@ function TakenRoomsGrid({
           <tbody>
             {rooms.map((r) => {
               const ours = ourMoves[r.roomId] ?? "";
-              const offered = free.filter((c) => !Object.entries(ourMoves).some(([fromId, toId]) => toId === c.roomId && fromId !== r.roomId));
+              const used = usedBy(r.roomId);
+              const offered = free.filter((c) => !used.has(c.roomId));
+              const draft = nightEdit[r.roomId];
+              const kept = !draft && nightsCover(r, ourNights[r.roomId]) ? ourNights[r.roomId]! : null;
+              const stuck = stuckNights(r);
+              const canNights = !!onKeepOursNights && stuck.length === 0;
+              const value = draft || kept ? NIGHTS : ours;
+              const draftDone = !!draft && nights.every((n) => draft[n] !== "" && (!takenOn(r, n) || draft[n] !== r.roomId));
+              const roomsIn = (m: Record<string, string>) => [...new Set(Object.values(m).filter((t) => t && t !== r.roomId))];
               return (
-                <tr key={r.roomId} className={ours ? "is-ours" : undefined}>
+                <Fragment key={r.roomId}>
+                <tr className={ours || kept ? "is-ours" : undefined}>
                   <th className="etg-room">
                     Room {r.roomNumber}
                     <span>{r.roomTypeName}</span>
@@ -1317,33 +1463,114 @@ function TakenRoomsGrid({
                     );
                   })}
                   <td className="etg-ours">
-                    {offered.length || ours ? (
+                    {offered.length || ours || canNights || kept || draft ? (
                       <select
-                        className={`input${ours ? " set" : ""}`}
+                        className={`input${ours || kept ? " set" : ""}`}
                         aria-label={`Move our guest out of Room ${r.roomNumber}`}
-                        value={ours}
+                        value={value}
                         onChange={(e) => {
                           const v = e.target.value;
-                          if (v) {
+                          if (v === NIGHTS) {
+                            startNights(r);
+                          } else if (v) {
+                            stopNights(r.roomId);
                             onChoice(r.roomId, "OURS");
                             onKeepOurs(r.roomId, v);
-                          } else onKeepOurs(r.roomId, null);
+                          } else {
+                            stopNights(r.roomId);
+                            onKeepOurs(r.roomId, null);
+                            onKeepOursNights?.(r.roomId, null);
+                          }
                         }}
                       >
-                        <option value="">{ours ? "Don't move our guest" : "Move our guest to…"}</option>
+                        <option value="">{ours || kept ? "Don't move our guest" : "Move our guest to…"}</option>
                         {offered.map((c) => (
                           <option key={c.roomId} value={c.roomId}>
                             → Room {c.roomNumber} · {c.roomTypeName}
                           </option>
                         ))}
+                        {canNights || kept || draft ? (
+                          <option value={NIGHTS}>
+                            {kept ? `Night by night · ${plural(roomsIn(kept).length, "room")}` : "Night by night…"}
+                          </option>
+                        ) : null}
                       </select>
                     ) : (
-                      <span className="etg-nofree" title={`No room is free on every night from ${fmtDay(nights[0])} to ${fmtDay(nights[nights.length - 1])}`}>
-                        No room free every night
+                      <span className="etg-nofree" title={`No room is free for our guest on ${nightsListWords(stuck)}`}>
+                        No room free on {nightsListWords(stuck)}
                       </span>
                     )}
                   </td>
                 </tr>
+                {draft || kept ? (
+                  <tr className={`etg-nightrow${draft ? " editing" : ""}`}>
+                    <th className="etg-room">
+                      Our guest
+                      <span>each night</span>
+                    </th>
+                    {nights.map((n) => {
+                      const takenNight = takenOn(r, n);
+                      if (!draft) {
+                        const to = kept![n] ?? r.roomId;
+                        const stays = to === r.roomId;
+                        return (
+                          <td key={n} className="etg-cell">
+                            <span className={`etg-night-room${stays ? " stays" : ""}`} title={stays ? `Stays in Room ${r.roomNumber} on ${fmtDay(n)}` : `In Room ${roomNo(to)} on ${fmtDay(n)}`}>
+                              {stays ? r.roomNumber : `→${roomNo(to)}`}
+                            </span>
+                          </td>
+                        );
+                      }
+                      const opts = freeOn(r.roomId, n);
+                      const pick = draft[n] ?? "";
+                      return (
+                        <td key={n} className="etg-cell">
+                          <select
+                            className={`input etg-night-pick${pick === "" ? " empty" : pick === r.roomId ? " stays" : ""}`}
+                            aria-label={`Our guest on ${fmtDay(n)}`}
+                            value={pick}
+                            onChange={(e) => pickNight(r, n, e.target.value)}
+                          >
+                            {pick === "" ? <option value="">Pick…</option> : null}
+                            {!takenNight ? <option value={r.roomId}>Stays in {r.roomNumber}</option> : null}
+                            {opts.map((c) => (
+                              <option key={c.roomId} value={c.roomId}>
+                                → {c.roomNumber} · {c.roomTypeName}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      );
+                    })}
+                    <td className="etg-ours">
+                      {draft ? (
+                        <span className="etg-night-acts">
+                          <Button
+                            compact
+                            className={draftDone ? "go" : undefined}
+                            state={draftDone ? "default" : "inert"}
+                            title={draftDone ? undefined : "Pick a room for every night that is taken"}
+                            onClick={() => {
+                              onChoice(r.roomId, "OURS");
+                              onKeepOursNights?.(r.roomId, { ...draft });
+                              stopNights(r.roomId);
+                            }}
+                          >
+                            Keep these rooms
+                          </Button>
+                          <Button kind="quiet" compact onClick={() => stopNights(r.roomId)}>
+                            Cancel
+                          </Button>
+                        </span>
+                      ) : (
+                        <Button kind="quiet" compact onClick={() => startNights(r)}>
+                          Change
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                ) : null}
+                </Fragment>
               );
             })}
           </tbody>
@@ -1351,9 +1578,15 @@ function TakenRoomsGrid({
       </div>
 
       {free.length === 0 && nights.length ? (
-        <p className="sm etg-nofree-line">
-          Our guest can&rsquo;t move: no room is free on every night from {fmtDay(nights[0])} to {fmtDay(nights[nights.length - 1])}. Move their bookings, or pick an earlier check-out.
-        </p>
+        rooms.some((r) => stuckNights(r).length === 0) ? (
+          <p className="sm etg-nofree-line">
+            No room is free on every night from {fmtDay(nights[0])} to {fmtDay(nights[nights.length - 1])}. Our guest can move night by night (the last column), or move their bookings.
+          </p>
+        ) : (
+          <p className="sm etg-nofree-line">
+            Our guest can&rsquo;t move: no room is free on {nightsListWords([...new Set(rooms.flatMap((r) => stuckNights(r)))])}. Move their bookings, or pick an earlier check-out.
+          </p>
+        )
       ) : null}
       <div className="etg-legend" role="group" aria-label="Bookings in the way">
         {bookings.map((b, i) => {
@@ -1396,11 +1629,11 @@ function TakenRoomsGrid({
               );
               const opts = h.rooms.filter((x) => !taken.has(x.roomId));
               return (
-                <label key={k} className={`etg-pick${ourMoves[r.roomId] ? " off" : ""}`}>
+                <label key={k} className={`etg-pick${decided(r) ? " off" : ""}`}>
                   <span>
                     Room <b>{r.roomNumber}</b> · {nightsListWords(h.nightsInRoom)}
                   </span>
-                  {ourMoves[r.roomId] ? (
+                  {decided(r) ? (
                     <span className="meta sm">our guest moves out instead</span>
                   ) : h.swappable ? (
                     <select
@@ -1448,6 +1681,9 @@ function TakenRoomsGrid({
     </div>
   );
 }
+
+/** The value of "Night by night…" in our guest's pick. */
+const NIGHTS = "__NIGHTS__";
 
 /** The way the taken rooms are drawn (see TAKEN_LAYOUT). */
 const TakenRoomsView = TAKEN_LAYOUT === 2 ? TakenRoomsGrid : TakenRooms;
@@ -1610,9 +1846,7 @@ function OpenExtension({ entry, req, fom, onChanged }: { entry: EntryDetail; req
             Check-out <b>{fmtDate(req.priorCheckOutDate)}</b> → <b>{fmtDate(req.newCheckOutDate)}</b> · {plural(nights, "more night")}
           </span>
           <span>
-            {moves.length
-              ? `From ${fmtDay(req.priorCheckOutDate)}: ${moves.map((m) => `Room ${m.fromRoomNumber} → Room ${m.toRoomNumber}`).join(", ")}`
-              : "The guests stay in their rooms"}
+            {moves.length ? movesWords(moves, [...new Set(req.extraNights.map((n) => n.date))], req.priorCheckOutDate) : "The guests stay in their rooms"}
           </span>
           {pricing ? (
             <span>
@@ -1734,7 +1968,7 @@ function OpenExtension({ entry, req, fom, onChanged }: { entry: EntryDetail; req
       >
         <ul className="ext-list">
           <li>The booking now ends on {fmtDate(req.newCheckOutDate)}, and the night audit charges the extra {nights === 1 ? "night" : "nights"}.</li>
-          <li>{moves.length ? `On ${fmtDay(req.priorCheckOutDate)} the guest moves: ${moves.map((m) => `Room ${m.fromRoomNumber} → Room ${m.toRoomNumber}`).join(", ")} — hand over the new key that day.` : "Nobody moves rooms."}</li>
+          <li>{moves.length ? `The guest moves: ${movesWords(moves, [...new Set(req.extraNights.map((n) => n.date))], req.priorCheckOutDate)} — hand over the new key on each day they move.` : "Nobody moves rooms."}</li>
           <li>The quotation and the confirmation voucher are made again for the new dates and kept for you to send. Nothing goes to the guest now.</li>
         </ul>
       </DsDialog>
@@ -1923,6 +2157,7 @@ function RateChoiceDialog({
   moves,
   currency,
   initial,
+  extraNights,
   gm,
   typeNameOf,
   onClose,
@@ -1931,6 +2166,7 @@ function RateChoiceDialog({
   moves: StayExtensionPreview["moves"];
   currency: string | undefined;
   initial: Record<string, "KEEP" | "OWN">;
+  extraNights: string[];
   gm: boolean;
   typeNameOf: (roomId: string) => string | null;
   onClose: () => void;
@@ -1938,11 +2174,18 @@ function RateChoiceDialog({
 }) {
   const [picked, setPicked] = useState<Record<string, "KEEP" | "OWN">>(() => {
     const out: Record<string, "KEEP" | "OWN"> = {};
-    for (const m of moves) if (initial[m.fromRoomId]) out[m.fromRoomId] = initial[m.fromRoomId]!;
+    for (const m of moves) {
+      const k = rateKey(m.fromRoomId, m.toRoomId);
+      if (initial[k]) out[k] = initial[k]!;
+    }
     return out;
   });
   const shutKeep = (m: StayExtensionPreview["moves"][number]) => m.fromRate == null || (m.keepFloor != null && !gm);
-  const missing = moves.find((m) => !picked[m.fromRoomId] || (picked[m.fromRoomId] === "KEEP" && shutKeep(m)));
+  const missing = moves.find((m) => {
+    const k = rateKey(m.fromRoomId, m.toRoomId);
+    return !picked[k] || (picked[k] === "KEEP" && shutKeep(m));
+  });
+  const allNights = new Set(extraNights.map((n) => String(n).slice(0, 10))).size;
   return (
     <DsDialog
       open
@@ -1969,23 +2212,26 @@ function RateChoiceDialog({
           const toType = typeNameOf(m.toRoomId);
           const fromType = typeNameOf(m.fromRoomId);
           const keepShut = shutKeep(m);
+          const k = rateKey(m.fromRoomId, m.toRoomId);
+          const some = (m.nights?.length ?? 0) > 0 && m.nights!.length < allNights;
           return (
-            <div key={m.fromRoomId} className="rate-choice">
+            <div key={k} className="rate-choice">
               <div className="rc-head">
                 <b>Room {m.fromRoomNumber}</b>
                 {fromType ? <span className="meta"> {fromType}</span> : null}
                 <span aria-hidden> → </span>
                 <b>Room {m.toRoomNumber}</b>
                 {toType ? <span className="meta"> {toType}</span> : null}
+                {some ? <span className="meta"> · on {nightsListWords(m.nights!)}</span> : null}
               </div>
               <div className="rc-options" role="radiogroup" aria-label={`Rate for Room ${m.toRoomNumber}`}>
                 <button
                   type="button"
                   role="radio"
-                  aria-checked={picked[m.fromRoomId] === "KEEP"}
-                  className={`rc-option${picked[m.fromRoomId] === "KEEP" ? " on" : ""}`}
+                  aria-checked={picked[k] === "KEEP"}
+                  className={`rc-option${picked[k] === "KEEP" ? " on" : ""}`}
                   disabled={keepShut}
-                  onClick={() => setPicked((cur) => ({ ...cur, [m.fromRoomId]: "KEEP" }))}
+                  onClick={() => setPicked((cur) => ({ ...cur, [k]: "KEEP" }))}
                 >
                   <span className="rc-dot" aria-hidden />
                   <span className="rc-words">
@@ -1996,9 +2242,9 @@ function RateChoiceDialog({
                 <button
                   type="button"
                   role="radio"
-                  aria-checked={picked[m.fromRoomId] === "OWN"}
-                  className={`rc-option${picked[m.fromRoomId] === "OWN" ? " on" : ""}`}
-                  onClick={() => setPicked((cur) => ({ ...cur, [m.fromRoomId]: "OWN" }))}
+                  aria-checked={picked[k] === "OWN"}
+                  className={`rc-option${picked[k] === "OWN" ? " on" : ""}`}
+                  onClick={() => setPicked((cur) => ({ ...cur, [k]: "OWN" }))}
                 >
                   <span className="rc-dot" aria-hidden />
                   <span className="rc-words">
