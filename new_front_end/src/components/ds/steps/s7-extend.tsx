@@ -1002,21 +1002,9 @@ function TakenRooms({
   const stepWord = (stage: string) => STEP_NAMES[Number(stage.replace(/\D/g, "")) - 1] ?? stage;
   // Whether a holder's guest is in the hotel yet: until Check-in their booking only holds the room.
   const notArrived = (stage: string) => stage === "S3" || stage === "S4" || stage === "S5";
-  // A booking holding two or more of these rooms can be moved out of all of them at once (2026-11-28,
-  // the hotel's ENT-20261122-0003: one booking at Arrival held four of our guest's rooms for a night).
-  type Holder = StayExtensionTakenRoom["heldBy"][number];
-  const groups = useMemo(() => {
-    const by = new Map<string, { holder: Holder; rooms: Array<{ room: StayExtensionTakenRoom; holder: Holder }> }>();
-    for (const r of rooms) {
-      for (const h of r.heldBy) {
-        const g = by.get(h.entryId) ?? { holder: h, rooms: [] };
-        g.rooms.push({ room: r, holder: h });
-        by.set(h.entryId, g);
-      }
-    }
-    return [...by.values()].filter((g) => g.rooms.length > 1 && g.rooms.every((x) => x.holder.swappable));
-  }, [rooms]);
-  const [groupTo, setGroupTo] = useState<Record<string, string>>({});
+  // A room picked for one booking is not offered to another on a night they share (2026-11-28).
+  const nightsOfKey = new Map<string, string[]>(rooms.flatMap((r) => r.heldBy.map((h) => [`${r.roomId}|${h.entryId}`, h.nightsInRoom] as [string, string[]])));
+  const nightsMeet = (a: string[] = [], b: string[] = []) => a.some((n) => b.includes(n));
   return (
     <div className={`ext-taken${busy ? " busy" : ""}`} aria-busy={busy || undefined}>
       {rooms.length > 1 ? (
@@ -1024,77 +1012,6 @@ function TakenRooms({
           For each room: move our guest to a free room, or move their booking instead so our guest stays.
         </p>
       ) : null}
-      {groups.map((g) => {
-        const h = g.holder;
-        const keyOf = (roomId: string) => `${h.entryId}|${roomId}`;
-        const picked = g.rooms.map((x) => groupTo[keyOf(x.room.roomId)] ?? "");
-        const allPicked = picked.every(Boolean);
-        const nos = g.rooms.map((x) => x.room.roomNumber);
-        const list = nos.length > 1 ? `${nos.slice(0, -1).join(", ")} and ${nos[nos.length - 1]}` : nos[0];
-        return (
-          <div key={h.entryId} className="ext-taken-room ext-taken-group">
-            <div className="etr-head">
-              <b>{h.guestName ?? h.entryId}</b>
-              <span className="meta">{[h.partyName, h.entryId, `at ${stepWord(h.stage)}`].filter(Boolean).join(" · ")}</span>
-              {notArrived(h.stage) ? <span className="etr-notin">not arrived yet</span> : null}
-            </div>
-            <p className="sm etr-group-lead">
-              Their booking holds Rooms {list}. {notArrived(h.stage) ? "Nobody is in those rooms yet, so their" : "Their guests are in the hotel, but their"} booking can be moved out of all {g.rooms.length} at once, and our guest keeps every room.
-            </p>
-            <table className="etr-group-table">
-              <tbody>
-                {g.rooms.map((x, i) => {
-                  const k = keyOf(x.room.roomId);
-                  const others = new Set(picked.filter((v, j) => v && j !== i));
-                  const open = x.holder.rooms.filter((c) => !others.has(c.roomId));
-                  return (
-                    <tr key={k}>
-                      <td>
-                        Room <b>{x.room.roomNumber}</b>
-                        {x.holder.nightsInRoom.length ? <span className="meta"> · {nightsWords(x.holder.nightsInRoom)}</span> : null}
-                      </td>
-                      <td className="etr-group-arrow">→</td>
-                      <td>
-                        <select
-                          className="input"
-                          aria-label={`Move their booking out of Room ${x.room.roomNumber} to`}
-                          value={groupTo[k] ?? ""}
-                          onChange={(e) => setGroupTo((cur) => ({ ...cur, [k]: e.target.value }))}
-                        >
-                          <option value="">{open.length ? "Pick a room for them…" : "No other room is free"}</option>
-                          {open.map((c) => (
-                            <option key={c.roomId} value={c.roomId}>
-                              Room {c.roomNumber} · {c.roomTypeName} · {c.sameType ? "same type, they keep their price" : "another type"}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            <div className="etr-swap">
-              <Button
-                className={allPicked && !busy ? "go" : undefined}
-                state={allPicked && !busy ? "default" : "inert"}
-                title={allPicked ? undefined : "Pick a room for each of their rooms first"}
-                onClick={() => onSwap(g.rooms.map((x) => ({ entryId: h.entryId, fromRoomId: x.room.roomId, toRoomId: groupTo[keyOf(x.room.roomId)]! })))}
-              >
-                Move their booking out of {g.rooms.length} rooms
-              </Button>
-              {!allPicked ? (
-                <span className="meta sm">
-                  {picked.filter(Boolean).length} of {g.rooms.length} picked
-                </span>
-              ) : null}
-              <Help label="About moving their booking">
-                One room move for all of them: their booking keeps its step, its price is kept for the same type (another type asks), and its papers are made again and held for you to send. It stays moved even if this stay is not extended.
-              </Help>
-            </div>
-          </div>
-        );
-      })}
       {rooms.map((r) => {
         const v = choice[r.roomId];
         return (
@@ -1104,7 +1021,7 @@ function TakenRooms({
               <span className="meta">{r.roomTypeName}</span>
               <span className="etr-taken">taken on {nightsWords(r.nights)}</span>
             </div>
-            {r.heldBy.map((h) => (
+            {v === "THEIRS" ? null : r.heldBy.map((h) => (
               <div key={h.entryId} className="etr-who">
                 by <b>{h.guestName ?? h.entryId}</b>
                 {h.partyName ? <span> · {h.partyName}</span> : null}
@@ -1197,60 +1114,85 @@ function TakenRooms({
                 })()
               : null}
             {v === "THEIRS"
-              ? r.heldBy.map((h) => {
-                  const key = `${r.roomId}|${h.entryId}`;
-                  const to = swapTo[key] ?? "";
-                  const same = h.rooms.filter((x) => x.sameType);
-                  const other = h.rooms.filter((x) => !x.sameType);
-                  return !h.swappable ? (
-                    <p key={key} className="stop-ink sm" role="alert">
-                      {h.guestName ?? h.entryId}: {h.why}
-                    </p>
-                  ) : (
-                    <div key={key} className="etr-theirs">
-                      <Mover
-                        tone="theirs"
-                        name={h.guestName ?? h.entryId}
-                        who={`another guest · ${[h.partyName, h.entryId, `at ${stepWord(h.stage)}`].filter(Boolean).join(" · ")}`}
-                        what={`moves out of Room ${r.roomNumber}${h.nightsInRoom.length ? ` for ${nightsWords(h.nightsInRoom)}` : ""} into`}
-                        to={h.rooms.find((x) => x.roomId === to) ?? null}
-                        stays={[`${ourGuest} (our guest) keeps Room ${r.roomNumber} for ${nightsWords(p.extraNights)}`]}
-                      />
-                    <div className="etr-swap">
-                      <div className="field etr-field">
-                        <label>
-                          {h.guestName ?? h.entryId}&rsquo;s booking moves out of Room {r.roomNumber}
-                          {h.nightsInRoom.length ? ` for ${nightsWords(h.nightsInRoom)}` : ""} to
-                        </label>
-                        <select className="input" value={to} onChange={(e) => setSwapTo((cur) => ({ ...cur, [key]: e.target.value }))}>
-                          <option value="">Pick a room for them…</option>
-                          {same.map((x) => (
-                            <option key={x.roomId} value={x.roomId}>
-                              Room {x.roomNumber} · {x.roomTypeName} · same type, they keep their price
-                            </option>
-                          ))}
-                          {other.map((x) => (
-                            <option key={x.roomId} value={x.roomId}>
-                              Room {x.roomNumber} · {x.roomTypeName} · another type
-                            </option>
-                          ))}
-                        </select>
+              ? (() => {
+                  const movable = r.heldBy.filter((h) => h.swappable);
+                  const legs = movable
+                    .map((h) => ({ h, to: swapTo[`${r.roomId}|${h.entryId}`] ?? "" }))
+                    .filter((x) => x.to)
+                    .map((x) => ({ entryId: x.h.entryId, fromRoomId: r.roomId, toRoomId: x.to }));
+                  const ready = legs.length > 0 && !busy;
+                  return (
+                    <div className="etr-theirs">
+                      <table className="etr-ttable">
+                        <tbody>
+                          {r.heldBy.map((h) => {
+                            const key = `${r.roomId}|${h.entryId}`;
+                            const to = swapTo[key] ?? "";
+                            const taken = new Set(
+                              Object.entries(swapTo)
+                                .filter(([k, val]) => val && k !== key && nightsMeet(nightsOfKey.get(k), h.nightsInRoom))
+                                .map(([, val]) => val),
+                            );
+                            const open = h.rooms.filter((x) => !taken.has(x.roomId));
+                            return (
+                              <tr key={key}>
+                                <td className="etr-t-who">
+                                  <b>{h.guestName ?? h.entryId}</b>
+                                  <span className="meta">
+                                    {" "}
+                                    · {[h.partyName, h.entryId, stepWord(h.stage)].filter(Boolean).join(" · ")}
+                                  </span>
+                                  {notArrived(h.stage) ? <span className="etr-notin">not arrived</span> : null}
+                                </td>
+                                <td className="etr-t-nights">{nightsWords(h.nightsInRoom.length ? h.nightsInRoom : r.nights)}</td>
+                                <td className="etr-t-pick">
+                                  {h.swappable ? (
+                                    <select
+                                      className="input"
+                                      aria-label={`Move ${h.guestName ?? h.entryId} out of Room ${r.roomNumber} to`}
+                                      value={to}
+                                      onChange={(e) => setSwapTo((cur) => ({ ...cur, [key]: e.target.value }))}
+                                    >
+                                      <option value="">{open.length ? "Move to…" : "No room free"}</option>
+                                      {open.map((x) => (
+                                        <option key={x.roomId} value={x.roomId}>
+                                          Room {x.roomNumber} · {x.roomTypeName}
+                                          {x.sameType ? "" : " · another type"}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  ) : (
+                                    <span className="stop-ink sm" role="alert">
+                                      {h.why}
+                                    </span>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                      <div className="etr-swap">
+                        <Button
+                          compact
+                          className={ready ? "go" : undefined}
+                          state={ready ? "default" : "inert"}
+                          title={legs.length ? undefined : "Pick a room for them first"}
+                          onClick={() => onSwap(legs)}
+                        >
+                          {legs.length > 1 ? `Move ${legs.length} bookings` : "Move their booking"}
+                        </Button>
+                        <span className="meta sm">
+                          Our guest keeps Room {r.roomNumber}
+                          {r.heldBy.length > 1 ? ` once all ${r.heldBy.length} move` : ""}
+                        </span>
+                        <Help label="About moving their booking">
+                          Each booking moves now, through the usual room move: it keeps its step, the same type keeps its price (another type asks), and its papers are made again and held for you to send. It stays moved even if this stay is not extended.
+                        </Help>
                       </div>
-                      <Button
-                        className={to && !busy ? "go" : undefined}
-                        state={to && !busy ? "default" : "inert"}
-                        title={to ? undefined : "Pick a room for them first"}
-                        onClick={() => onSwap([{ entryId: h.entryId, fromRoomId: r.roomId, toRoomId: to }])}
-                      >
-                        Move their booking
-                      </Button>
-                      <Help label="About moving their booking">
-                        Their booking is moved now, through the usual room move: it keeps its step, its price is kept for the same type (another type asks), and its papers are made again and held for you to send. It stays moved even if this stay is not extended.
-                      </Help>
-                    </div>
                     </div>
                   );
-                })
+                })()
               : null}
           </div>
         );
