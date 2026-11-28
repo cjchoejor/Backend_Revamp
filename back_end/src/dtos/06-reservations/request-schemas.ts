@@ -207,6 +207,12 @@ const stayExtensionShape = {
         toRoomId: z.string().min(1),
         /** A move to another room type keeps the rate the guest has (true) or takes the new room's own rate. */
         keepRate: z.boolean().optional(),
+        /**
+         * The extra nights this move covers ("YYYY-MM-DD"), 2026-11-28 (operator: "move our guest can be
+         * different rooms per night as well"). Omitted: every extra night. A room may move to several
+         * rooms on different nights, and stays in its own room on the nights no move names.
+         */
+        nights: z.array(z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "a date")).max(120).optional(),
       }),
     )
     .max(60)

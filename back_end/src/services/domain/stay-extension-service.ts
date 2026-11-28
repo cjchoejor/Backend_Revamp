@@ -80,6 +80,8 @@ export type StayExtensionPreview = {
     fromRoomNumber: string | null;
     toRoomId: string;
     toRoomNumber: string | null;
+    /** The extra nights this move covers (2026-11-28: a room may move to several rooms, night by night). */
+    nights: string[];
     crossType: boolean;
     /**
      * A move to another room type (2026-11-25, operator: "the option to choose to charge with the same
@@ -225,8 +227,11 @@ export async function previewStayExtension(
     perNight?: Array<{ date: string; roomId: string }>;
     /** The current room `perNight` replaces (multi-room bookings); defaults to the taken one. */
     replaceRoomId?: string | null;
-    /** Several of our guest's rooms moving on the old checkout day (2026-11-25) — in place of perNight. */
-    moves?: Array<{ fromRoomId: string; toRoomId: string; keepRate?: boolean }>;
+    /**
+     * Our guest's moves out of their rooms (2026-11-25), each to a room of its own — for every extra night,
+     * or (2026-11-28) for the nights named: a room may go to different rooms on different nights.
+     */
+    moves?: Array<{ fromRoomId: string; toRoomId: string; keepRate?: boolean; nights?: string[] }>;
     roomCompositions?: RoomCompositionServiceInput[];
     requestedDiscount?: { discountPercent?: number; discountAmount?: number; discountBasis: string } | null;
     ask?: InterimAsk | null;
@@ -288,31 +293,56 @@ export async function previewStayExtension(
     throw new ValidationError(`replaceRoomId must be one of the rooms the guest is in on the last night (${lastNightRoomIds.map((id) => byRoom.get(id)?.roomNumber ?? id.slice(0, 6)).join(", ")})`);
   }
   const takenCurrent = lastNightRoomIds.filter((id) => (byRoom.get(id)?.perNight ?? []).some((n) => n.status !== "FREE"));
-  // Several moves (2026-11-25): each named current room moves to its own free room on the old checkout
-  // day, for every extra night. Checked here, before anything is held: a room moves once, a free room
-  // takes one moving room, and a room of this booking is never a destination.
-  const moveList = (input.moves ?? []).map((m) => ({ fromRoomId: m.fromRoomId.trim(), toRoomId: m.toRoomId.trim(), keepRate: m.keepRate === true }));
+  // Our guest's moves (2026-11-25; night by night since 2026-11-28): each names a room the guest is in, a
+  // room outside the booking, and the extra nights it covers (all of them when none are named). A room
+  // may go to different rooms on different nights, and keeps its own room on the nights no move names.
+  // Checked here, before anything is held: a room gets one room a night, a room moved into belongs to one
+  // of the guest's rooms (its record holds those guests), and a room of this booking is never a destination.
+  const moveList = (input.moves ?? []).map((m) => ({
+    fromRoomId: m.fromRoomId.trim(),
+    toRoomId: m.toRoomId.trim(),
+    keepRate: m.keepRate === true,
+    nights: m.nights?.length ? [...new Set(m.nights.map((d) => d.slice(0, 10)))].sort() : null,
+  }));
   if (moveList.length > 0 && overrides.size > 0) throw new ValidationError("Say the moves either as a list of moves or as one room per night — not both");
   const roomNo = (id: string) => byRoom.get(id)?.roomNumber ?? id.slice(0, 6);
-  const moveTo = new Map<string, string>();
-  const keepRateOf = new Map(moveList.map((m) => [m.fromRoomId, m.keepRate]));
+  /** The room moved into → its move (the guest's room it takes, its nights). */
+  const moveOfTo = new Map<string, { fromRoomId: string; toRoomId: string; keepRate: boolean; nights: string[] }>();
+  /** The guest's room → night → the room it is moved into that night. */
+  const nightTo = new Map<string, Map<string, string>>();
   for (const m of moveList) {
     if (!lastNightRoomIds.includes(m.fromRoomId)) {
       throw new ValidationError(`Room ${roomNo(m.fromRoomId)} is not one of the rooms the guest is in on the last night (${lastNightRoomIds.map(roomNo).join(", ")})`);
     }
-    if (moveTo.has(m.fromRoomId)) throw new ValidationError(`Room ${roomNo(m.fromRoomId)} is named twice — a room moves once`);
     if (!byRoom.has(m.toRoomId)) throw new ValidationError(`Unknown room in the extension plan (${m.toRoomId.slice(0, 8)}…)`);
     if (currentPlanRoomIds.includes(m.toRoomId)) throw new ValidationError(`Room ${roomNo(m.toRoomId)} is already part of this booking — pick a room outside it`);
-    if ([...moveTo.values()].includes(m.toRoomId)) throw new ValidationError(`Room ${roomNo(m.toRoomId)} is picked for two rooms — each moves to a room of its own`);
-    moveTo.set(m.fromRoomId, m.toRoomId);
+    const nights = m.nights ?? extraNights;
+    const outside = nights.filter((d) => !extraNights.includes(d));
+    if (outside.length) throw new ValidationError(`${outside.join(", ")} ${outside.length === 1 ? "is not one of" : "are not"} the extra nights`);
+    const prev = moveOfTo.get(m.toRoomId);
+    if (prev && prev.fromRoomId !== m.fromRoomId) {
+      throw new ValidationError(`Room ${roomNo(m.toRoomId)} is picked for two rooms — each of our guest's rooms moves to rooms of its own`);
+    }
+    const byNight = nightTo.get(m.fromRoomId) ?? new Map<string, string>();
+    for (const d of nights) {
+      const already = byNight.get(d);
+      if (already && already !== m.toRoomId) throw new ValidationError(`Room ${roomNo(m.fromRoomId)} is given two rooms on ${d} — one room a night`);
+      byNight.set(d, m.toRoomId);
+    }
+    nightTo.set(m.fromRoomId, byNight);
+    moveOfTo.set(
+      m.toRoomId,
+      prev ? { ...prev, keepRate: prev.keepRate || m.keepRate, nights: [...new Set([...prev.nights, ...nights])].sort() } : { ...m, nights: [...nights] },
+    );
   }
+  const keepRateOf = new Map([...moveOfTo.values()].map((m) => [`${m.fromRoomId}|${m.toRoomId}`, m.keepRate]));
   const replacedRoomId =
     overrides.size > 0
       ? (input.replaceRoomId ?? takenCurrent.find((id) => !overrideRooms.has(id)) ?? lastNightRoomIds.find((id) => !overrideRooms.has(id)) ?? lastNightRoomIds[0])
       : null;
   for (const date of extraNights) {
     for (const roomId of lastNightRoomIds) {
-      const target = moveTo.get(roomId) ?? (roomId === replacedRoomId ? overrides.get(date) ?? roomId : roomId);
+      const target = nightTo.get(roomId)?.get(date) ?? (roomId === replacedRoomId ? overrides.get(date) ?? roomId : roomId);
       plan.push({ date, roomId: target, roomNumber: byRoom.get(target)?.roomNumber ?? null });
     }
   }
@@ -320,7 +350,7 @@ export async function previewStayExtension(
     if (!byRoom.has(p.roomId)) throw new ValidationError(`Unknown room in the extension plan (${p.roomId.slice(0, 8)}…)`);
   }
   const moves: StayExtensionPreview["moves"] = [];
-  const pushMove = (fromRoomId: string, toRoomId: string) => {
+  const pushMove = (fromRoomId: string, toRoomId: string, nights: string[]) => {
     const from = byRoom.get(fromRoomId);
     const to = byRoom.get(toRoomId);
     const crossType = (from?.roomTypeId ?? null) !== (to?.roomTypeId ?? null);
@@ -329,17 +359,18 @@ export async function previewStayExtension(
       fromRoomNumber: from?.roomNumber ?? null,
       toRoomId,
       toRoomNumber: to?.roomNumber ?? null,
+      nights,
       crossType,
-      keepRate: crossType && keepRateOf.get(fromRoomId) === true,
+      keepRate: crossType && keepRateOf.get(`${fromRoomId}|${toRoomId}`) === true,
       fromRate: null,
       toRate: null,
       keepFloor: null,
     });
   };
-  for (const [fromRoomId, toRoomId] of moveTo) pushMove(fromRoomId, toRoomId);
+  for (const m of moveOfTo.values()) pushMove(m.fromRoomId, m.toRoomId, m.nights);
   if (replacedRoomId) {
     for (const toRoomId of new Set(plan.filter((p) => p.roomId !== replacedRoomId && !lastNightRoomIds.includes(p.roomId)).map((p) => p.roomId))) {
-      pushMove(replacedRoomId, toRoomId);
+      pushMove(replacedRoomId, toRoomId, plan.filter((p) => p.roomId === toRoomId).map((p) => p.date));
     }
   }
 
@@ -542,8 +573,8 @@ export async function requestStayExtension(
     perNight?: Array<{ date: string; roomId: string }>;
     /** The current room `perNight` replaces (multi-room bookings); defaults to the taken one. */
     replaceRoomId?: string | null;
-    /** Several of our guest's rooms moving on the old checkout day (2026-11-25) — in place of perNight. */
-    moves?: Array<{ fromRoomId: string; toRoomId: string; keepRate?: boolean }>;
+    /** Our guest's moves (2026-11-25), night by night since 2026-11-28 — in place of perNight. */
+    moves?: Array<{ fromRoomId: string; toRoomId: string; keepRate?: boolean; nights?: string[] }>;
     roomCompositions?: RoomCompositionServiceInput[];
     requestedDiscount?: { discountPercent?: number; discountAmount?: number; discountBasis: string } | null;
     /** Optional since 2026-11-25 (the desk asks no reason for a change to a booking, as for a room change). */
@@ -869,9 +900,15 @@ export async function commitStayExtension(
   const newRoomIds = extraRoomIds.filter((id) => !lastNightRoomIds.includes(id));
   // The moves the request was priced with (2026-11-25: several rooms may move); an older request read
   // as before — the one room left, into the one room new to the booking.
-  const storedMoves = ((req.pricingPreview as { moves?: Array<{ fromRoomId?: unknown; toRoomId?: unknown }> } | null)?.moves ?? [])
-    .filter((m): m is { fromRoomId: string; toRoomId: string } => typeof m?.fromRoomId === "string" && typeof m?.toRoomId === "string")
-    .filter((m) => lastNightRoomIds.includes(m.fromRoomId) && newRoomIds.includes(m.toRoomId));
+  // Each with the nights it covers (2026-11-28); a request from before reads as every extra night.
+  const storedMoves = ((req.pricingPreview as { moves?: Array<{ fromRoomId?: unknown; toRoomId?: unknown; nights?: unknown }> } | null)?.moves ?? [])
+    .filter((m): m is { fromRoomId: string; toRoomId: string; nights?: unknown } => typeof m?.fromRoomId === "string" && typeof m?.toRoomId === "string")
+    .filter((m) => lastNightRoomIds.includes(m.fromRoomId) && newRoomIds.includes(m.toRoomId))
+    .map((m) => ({
+      fromRoomId: m.fromRoomId,
+      toRoomId: m.toRoomId,
+      ...(Array.isArray(m.nights) && m.nights.length ? { nights: m.nights.filter((d): d is string => typeof d === "string").map((d) => d.slice(0, 10)) } : {}),
+    }));
   const replaced = lastNightRoomIds.find((id) => !extraRoomIds.includes(id)) ?? null;
   const extMoves =
     storedMoves.length > 0 ? storedMoves : replaced && newRoomIds[0] ? [{ fromRoomId: replaced, toRoomId: newRoomIds[0] }] : [];

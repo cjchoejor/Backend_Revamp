@@ -259,7 +259,7 @@ export type StayExtensionWalkInput = {
    * operator: several of a group's rooms taken on the extra nights). The first is the change's own
    * from → to room. Absent: the old single move (toRoomId), or none (extended in place).
    */
-  moves?: Array<{ fromRoomId: string; toRoomId: string }>;
+  moves?: Array<{ fromRoomId: string; toRoomId: string; nights?: string[] }>;
 };
 
 /**
@@ -1333,11 +1333,17 @@ async function changeRoomToNewSegmentInner(
 
   // An extension's moves (2026-11-25): each room our guest leaves on the old checkout day, and the
   // free room that takes its extra nights. The first is the change's own from → to room.
-  const extMoves: Array<{ fromRoomId: string; toRoomId: string }> = isExtension
+  // Each covers the extra nights it names (2026-11-28: a room may move to several rooms, night by night),
+  // every extra night when it names none.
+  const extMoves: Array<{ fromRoomId: string; toRoomId: string; nights: string[] }> = isExtension
     ? input.extension!.moves?.length
-      ? input.extension!.moves.map((m) => ({ fromRoomId: m.fromRoomId.trim(), toRoomId: m.toRoomId.trim() }))
+      ? input.extension!.moves.map((m) => ({
+          fromRoomId: m.fromRoomId.trim(),
+          toRoomId: m.toRoomId.trim(),
+          nights: m.nights?.length ? [...new Set(m.nights.map((d) => String(d).slice(0, 10)))].sort() : [...ctx.substitutionNights],
+        }))
       : hasSingle
-        ? [{ fromRoomId: input.fromRoomId.trim(), toRoomId: input.toRoomId!.trim() }]
+        ? [{ fromRoomId: input.fromRoomId.trim(), toRoomId: input.toRoomId!.trim(), nights: [...ctx.substitutionNights] }]
         : []
     : [];
   if (extMoves.length > 0) {
@@ -1346,17 +1352,22 @@ async function changeRoomToNewSegmentInner(
     }
     const froms = new Set(extMoves.map((m) => m.fromRoomId));
     const tos = new Set(extMoves.map((m) => m.toRoomId));
-    if (froms.size !== extMoves.length) throw new ValidationError("A room moves once — the extension names one room twice");
-    if (tos.size !== extMoves.length) throw new ValidationError("Each room moves to a room of its own — the extension picks one room for two");
+    if (tos.size !== extMoves.length) throw new ValidationError("Each room our guest moves into is named once — the extension names one twice");
+    const nightsTaken = new Map<string, Set<string>>();
     for (const m of extMoves) {
       if (!ctx.currentPlanRoomIds.has(m.fromRoomId)) throw new ValidationError("A room the extension moves out of is not part of this booking's room plan");
       if (tos.has(m.fromRoomId) || froms.has(m.toRoomId)) throw new ValidationError("A room cannot both move and take another room's nights in one extension");
-      for (const d of ctx.substitutionNights) {
+      const taken = nightsTaken.get(m.fromRoomId) ?? new Set<string>();
+      for (const d of m.nights) {
+        if (!ctx.substitutionNights.includes(d)) throw new ValidationError(`${d} is not one of the extra nights`);
+        if (taken.has(d)) throw new ValidationError(`A room is given two rooms on ${d} — one room a night`);
+        taken.add(d);
         const held = input.extension!.extraNights.filter((n) => String(n.date).slice(0, 10) === d).map((n) => n.roomId);
         if (!held.includes(m.toRoomId) || held.includes(m.fromRoomId)) {
           throw new ValidationError("The extension's nights do not match its moves — request the extension again");
         }
       }
+      nightsTaken.set(m.fromRoomId, taken);
     }
   }
 
@@ -1461,7 +1472,7 @@ async function changeRoomToNewSegmentInner(
   // An extension: each new room takes every extra night from the room it replaces.
   if (isExtension) {
     nightsByTarget.clear();
-    for (const m of extMoves) nightsByTarget.set(m.toRoomId, [...ctx.substitutionNights]);
+    for (const m of extMoves) nightsByTarget.set(m.toRoomId, [...m.nights]);
   }
 
   /**
@@ -1756,7 +1767,9 @@ async function changeRoomToNewSegmentInner(
       : isSplitOff
       ? n.roomIds.filter((id) => !splitSet.has(id))
       : n.roomIds.map((id) =>
-          isDateShift ? mapRoom(id) : id === input.fromRoomId && targetsByNight.has(n.date) ? targetsByNight.get(n.date)! : id,
+          // An extension's nights already name their rooms (the plan) — the guest's room may keep some
+          // of them (2026-11-28), so nothing is mapped.
+          isDateShift ? mapRoom(id) : !isExtension && id === input.fromRoomId && targetsByNight.has(n.date) ? targetsByNight.get(n.date)! : id,
         ),
   }));
   const substitutedDistinct = Array.from(new Set(substitutedPicture.flatMap((n) => n.roomIds)));
@@ -1859,7 +1872,7 @@ async function changeRoomToNewSegmentInner(
   );
   if (roomChangeMarker) {
     if (isDateShift) for (const [f, t] of dateRoomMap) successorOf.set(f, [t]);
-    else if (extMoves.length > 1) for (const m of extMoves) successorOf.set(m.fromRoomId, [m.toRoomId]);
+    else if (extMoves.length > 1) for (const m of extMoves) successorOf.set(m.fromRoomId, [...(successorOf.get(m.fromRoomId) ?? []), m.toRoomId]);
     else successorOf.set(input.fromRoomId, distinctTargets);
   }
   const seatingActions: SeatingRepairAction[] = [];
@@ -2472,8 +2485,12 @@ async function changeRoomToNewSegmentInner(
   const stayCheckOut = ctx.checkOut;
   const now = new Date();
   let newAssignmentIdForS7: string | null = null;
-  /** An extension's new rooms (2026-11-25: several moves) → the bare row each gets from the old checkout. */
-  const extNewAssignmentIds = new Map<string, string>();
+  /**
+   * An extension's rows to freeze once the quotation exists (2026-11-28, night by night): every row the
+   * walk made or ran on, with the window it covers. `whole` = the room's only row, run on to the new
+   * checkout — frozen from the room's own figures in the quotation, as before.
+   */
+  const extRows: Array<{ rowId: string; roomId: string; nights: number; startDate: Date; whole: boolean }> = [];
   // Rooms added on the check-in day (2026-11-26): their bare rows, hydrated once the quote exists.
   const addNewAssignmentIds = new Map<string, string>();
 
@@ -2607,39 +2624,86 @@ async function changeRoomToNewSegmentInner(
           // room's when the desk executes it.
           const ext = input.extension!;
           await tx.entry.update({ where: { id: input.entryId }, data: { checkOutDate: ctx.checkOut } });
-          const continuing = new Set(ext.extraNights.map((n) => n.roomId));
+          // Each room's extra nights, folded into runs of nights in a row (2026-11-28: night by night).
+          // A row covers one run: the night audit bills a row on the nights it covers, so a room the
+          // guest is out of on a night must have no row over that night.
+          const nightsOfRoom = new Map<string, string[]>();
+          for (const n of ext.extraNights) {
+            const d = String(n.date).slice(0, 10);
+            const list = nightsOfRoom.get(n.roomId) ?? [];
+            if (!list.includes(d)) list.push(d);
+            nightsOfRoom.set(n.roomId, list);
+          }
+          const runsOf = (nights: string[]) => {
+            const runs: string[][] = [];
+            for (const d of [...nights].sort()) {
+              const r = runs[runs.length - 1];
+              if (r && new Date(Date.parse(`${r[r.length - 1]}T00:00:00.000Z`) + DAY_MS).toISOString().slice(0, 10) === d) r.push(d);
+              else runs.push([d]);
+            }
+            return runs;
+          };
+          const dayAfter = (iso: string) => new Date(Date.parse(`${iso}T00:00:00.000Z`) + DAY_MS);
+          const priorIso = ext.priorCheckOutDate.toISOString().slice(0, 10);
+          /** Rooms whose first run of extra nights the row ending on the old checkout ran on to. */
+          const ranOn = new Map<string, { rowId: string; start: Date; end: Date }>();
           for (const a of entry.roomAssignments) {
-            if (!continuing.has(a.roomId)) {
-              // A room the guest LEAVES on the old checkout (the extra nights go to another room).
-              // A row with no end date means "to checkout" — and the checkout has just moved, so
-              // left open it would follow it: the room would stay claimed over the extra nights
-              // (on the night another guest holds it — the very reason for the move) and the
-              // night audit would bill it beside the new room (2026-09-19). It stops where it did.
+            const nights = nightsOfRoom.get(a.roomId);
+            const aEnd = a.endDate ?? ext.priorCheckOutDate;
+            const first = nights ? runsOf(nights)[0] : null;
+            if (!first || first[0] !== priorIso || aEnd.getTime() !== ext.priorCheckOutDate.getTime() || ranOn.has(a.roomId)) {
+              // A room the guest LEAVES on the old checkout (or comes back to only later). A row with no
+              // end date means "to checkout" — and the checkout has just moved, so left open it would
+              // follow it: the room would stay claimed over the extra nights (on the night another guest
+              // holds it — the very reason for the move) and the night audit would bill it beside the
+              // new room (2026-09-19). It stops where it did.
               if (a.endDate == null) {
                 await tx.roomAssignment.update({ where: { id: a.id }, data: { endDate: ext.priorCheckOutDate } });
               }
               continue;
             }
-            const aEnd = a.endDate ?? ext.priorCheckOutDate;
-            if (aEnd.getTime() !== ext.priorCheckOutDate.getTime()) continue;
-            await tx.roomAssignment.update({ where: { id: a.id }, data: { endDate: ctx.checkOut } });
+            const end = dayAfter(first[first.length - 1]);
+            await tx.roomAssignment.update({ where: { id: a.id }, data: { endDate: end } });
+            ranOn.set(a.roomId, { rowId: a.id, start: a.startDate ?? stayCheckIn, end });
           }
-          for (const m of extMoves) {
-            const newAssignmentId = await allocateReadableId(tx, "ROOM_ASSIGNMENT" as const, now);
-            if (m.toRoomId === toRoomId) newAssignmentIdForS7 = newAssignmentId;
-            extNewAssignmentIds.set(m.toRoomId, newAssignmentId);
-            await tx.roomAssignment.create({
-              data: {
-                id: newAssignmentId,
-                entryId: input.entryId,
-                roomId: m.toRoomId,
-                assignedBy: actor.actorId,
-                deficientAtAssignment: targetById.get(m.toRoomId)?.isDeficient === true,
-                startDate: ext.priorCheckOutDate,
-                endDate: ctx.checkOut,
-                notes: `Stay extension: moves from Room ${(extFromById.get(m.fromRoomId) ?? ctx.fromRoom).roomNumber} on ${ext.priorCheckOutDate.toISOString().slice(0, 10)}${whyColon}`,
-              },
-            });
+          for (const [roomId, nights] of nightsOfRoom) {
+            const runs = runsOf(nights);
+            const move = extMoves.find((m) => m.toRoomId === roomId);
+            const ran = ranOn.get(roomId);
+            if (ran) {
+              extRows.push({
+                rowId: ran.rowId,
+                roomId,
+                nights: Math.round((ran.end.getTime() - ran.start.getTime()) / DAY_MS),
+                startDate: ran.start,
+                whole: runs.length === 1 && ran.end.getTime() === ctx.checkOut.getTime(),
+              });
+            }
+            for (let i = ran ? 1 : 0; i < runs.length; i++) {
+              const run = runs[i]!;
+              const rowId = await allocateReadableId(tx, "ROOM_ASSIGNMENT" as const, now);
+              const start = new Date(`${run[0]}T00:00:00.000Z`);
+              await tx.roomAssignment.create({
+                data: {
+                  id: rowId,
+                  entryId: input.entryId,
+                  roomId,
+                  assignedBy: actor.actorId,
+                  deficientAtAssignment: targetById.get(roomId)?.isDeficient === true,
+                  startDate: start,
+                  endDate: dayAfter(run[run.length - 1]!),
+                  notes: move
+                    ? `Stay extension: moves from Room ${(extFromById.get(move.fromRoomId) ?? ctx.fromRoom).roomNumber} on ${run[0]}${whyColon}`
+                    : `Stay extension: back in Room ${targetById.get(roomId)?.roomNumber ?? extFromById.get(roomId)?.roomNumber ?? ""} on ${run[0]}${whyColon}`,
+                },
+              });
+              extRows.push({ rowId, roomId, nights: run.length, startDate: start, whole: false });
+            }
+            // A room that ran on and has another row too is frozen night window by night window.
+            if (ran && runs.length > 1) {
+              const r = extRows.find((x) => x.rowId === ran.rowId);
+              if (r) r.whole = false;
+            }
           }
           return;
         }
@@ -3176,41 +3240,23 @@ async function changeRoomToNewSegmentInner(
     }
   }
 
-  // An extension's other new rooms (2026-11-25: several moves) — each row covers the extra nights.
-  if (stage === Stage.S7 && isExtension) {
-    for (const [roomId, rowId] of extNewAssignmentIds) {
-      if (rowId === newAssignmentIdForS7) continue; // hydrated above
-      try {
-        const fields = await hydrateRoomAssignmentComposition(prisma, input.entryId, roomId, {
-          nights: ctx.substitutionNights.length,
-          startDate: input.extension!.priorCheckOutDate,
-        });
-        if (fields) await prisma.roomAssignment.update({ where: { id: rowId }, data: fields as Prisma.RoomAssignmentUpdateInput });
-      } catch {
-        // Non-fatal — night audit falls back to reservation.frozenRate for this room.
-      }
-    }
-  }
-
-  // Extension: every room that CONTINUES had its assignment row run on to the new checkout — re-
-  // freeze each from the silent quote so `frozenSubtotal ÷ nights` stays the true per-night rate
-  // over the longer window (the rate is unchanged, so already-posted nights reconcile).
+  // Extension: every row the walk made or ran on is frozen from the silent quote (2026-11-28, night by
+  // night). A room's only row, run on to the new checkout, takes the room's own figures in the quotation
+  // (as before — the rate is unchanged, so already-posted nights reconcile); any other row takes its own
+  // window, so `frozenSubtotal ÷ nights` is the night's true rate on each.
   if (isExtension) {
-    const continuing = Array.from(new Set(input.extension!.extraNights.map((n) => n.roomId))).filter(
-      (id) => id === input.fromRoomId || !distinctTargets.includes(id),
-    );
-    for (const roomId of continuing) {
+    for (const r of extRows) {
       try {
-        const fields = await hydrateRoomAssignmentComposition(prisma, input.entryId, roomId);
+        const fields = await hydrateRoomAssignmentComposition(
+          prisma,
+          input.entryId,
+          r.roomId,
+          r.whole ? undefined : { nights: r.nights, startDate: r.startDate },
+        );
         if (!fields) continue;
-        const row = await prisma.roomAssignment.findFirst({
-          where: { entryId: input.entryId, roomId, endDate: ctx.checkOut },
-          orderBy: { createdAt: "desc" },
-        });
-        if (!row) continue;
         await prisma.$transaction(async (tx) => {
-          await tx.roomNightMealPlan.deleteMany({ where: { roomAssignmentId: row.id } });
-          await tx.roomAssignment.update({ where: { id: row.id }, data: fields as Prisma.RoomAssignmentUpdateInput });
+          await tx.roomNightMealPlan.deleteMany({ where: { roomAssignmentId: r.rowId } });
+          await tx.roomAssignment.update({ where: { id: r.rowId }, data: fields as Prisma.RoomAssignmentUpdateInput });
         });
       } catch {
         // Non-fatal — night audit falls back to the row's prior figures / reservation.frozenRate.
