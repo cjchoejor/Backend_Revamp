@@ -494,7 +494,7 @@ foliosRouter.get("/folios/:id/invoices", requireActorLevel("L1"), async (req, re
 
 foliosRouter.post("/folios/:id/write-off", requireActorLevel("L3"), validateBody(writeOffOutstandingBalanceRequestSchema), async (req, res, next) => {
   try {
-    const created = await s9Service.writeOffOutstandingBalance(prisma, req.params.id, req.actor!.actorId, req.body);
+    const created = await s9Service.writeOffOutstandingBalance(prisma, req.params.id, req.actor!.actorId, req.body, { actorLevel: req.actor!.level });
     res.json(created);
   } catch (e) {
     next(e);

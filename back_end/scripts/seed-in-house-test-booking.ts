@@ -114,6 +114,7 @@ async function clean() {
   // Money first, in foreign-key order: a payment can point at an interim request, an interim
   // request at its invoice and its extension, an advance application at the folio. A fixture that
   // went through a long stay's mid-stay payment or an extension left them (2026-09-19).
+  await prisma.writeOffRecord.deleteMany({ where: { folioId: { in: folioIds } } });
   await prisma.paymentRecord.deleteMany({ where: { folioId: { in: folioIds } } });
   await prisma.interimPaymentRequest.deleteMany({ where: { entryId: { in: ids } } });
   await prisma.stayExtensionRequest.deleteMany({ where: { entryId: { in: ids } } });

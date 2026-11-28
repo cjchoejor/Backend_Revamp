@@ -770,9 +770,11 @@ export async function writeOffOutstandingBalance(
   folioId: string,
   actorId: string,
   input: { amount: number; reason: string },
+  /** The verified session's level: the GM is held to the hotel's limit, an admin is not (2026-11-28). */
+  opts?: { actorLevel?: string | null },
 ) {
   if (!Number.isFinite(input.amount) || input.amount <= 0) throw new ValidationError("amount must be a positive number");
-  await enforceWriteOffConstraints(prisma, { amount: input.amount, reason: input.reason });
+  await enforceWriteOffConstraints(prisma, { amount: input.amount, reason: input.reason, actorLevel: opts?.actorLevel ?? null });
 
   const folio = await prisma.folio.findUnique({ where: { id: folioId } });
   if (!folio) throw new NotFoundError("Folio");
