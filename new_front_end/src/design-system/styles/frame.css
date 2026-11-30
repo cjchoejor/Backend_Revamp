@@ -1565,7 +1565,14 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 
 /* the step's line: its name (what it is for behind a "?"), then its sections as a progress bar */
 .ds .ws-top .stagebar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: var(--s2) var(--s4); background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-card); }
-.ds .ws-top .stagebar h3 { font-size: var(--t-h3); font-family: var(--font-head); margin: 0; }
+.ds .ws-top .stagebar h3 { font-size: var(--t-h3); font-family: var(--font-head); margin: 0; flex: 0 0 auto; white-space: nowrap; }
+/* The step line stays one row (2026-11-30, operator: "fix the UI here" — Park, Payments and Change booking
+   had dropped to a row of their own). A wrapping row breaks by each part's full width, so the progress
+   part counts as at least 260px and takes what is left; its "now:" control shortens with an ellipsis
+   before the buttons move down. Only a line too narrow for even that wraps. */
+.ds .ws-top .stagebar > .flow-progress { flex: 1 1 0; min-width: 260px; }
+.ds .ws-top .stagebar > .flow-progress > .fp-bar, .ds .ws-top .stagebar > .flow-progress > .fp-count { flex: 0 0 auto; }
+.ds .ws-top .stagebar > .stage-right { flex: 0 1 auto; max-width: 100%; }
 /* Change booking at the right-hand end of the step's line, and its menu (2026-10-27). */
 /* …and the step's other ways beside it — Park, Cancel booking, Provisional block — and a parked booking's Resume (2026-10-28, the bar at the foot gone) */
 .ds .ws-top .stagebar .stage-right { margin-left: auto; display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--s2); }
@@ -1619,6 +1626,8 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .ds .fp-count { font-size: var(--t-sm); font-weight: 700; color: var(--ink-2); white-space: nowrap; }
 .ds .fp-now { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 4px; background: var(--surface); color: var(--ink); font: inherit; font-size: var(--t-sm); font-weight: 500; cursor: pointer; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .ds .fp-now b { color: var(--accent-ink); font-weight: 700; }
+.ds .flow-progress .fp-now { min-width: 0; flex: 0 1 auto; }
+.ds .fp-now-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ds .fp-now:hover { background: var(--surface-2); border-color: var(--ink-3); }
 .ds .fp-now:active { background: var(--surface-3); }
 .ds .fp-now.on { border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }

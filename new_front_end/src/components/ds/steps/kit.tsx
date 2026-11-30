@@ -555,15 +555,17 @@ export function FlowProgress({ names, onGo }: { names: Record<string, string>; o
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        {all ? (
-          "all done"
-        ) : cur ? (
-          <>
-            now: <b>{names[cur] ?? cur}</b>
-          </>
-        ) : (
-          "the sections"
-        )}
+        <span className="fp-now-t" title={cur && !all ? `now: ${names[cur] ?? cur}` : undefined}>
+          {all ? (
+            "all done"
+          ) : cur ? (
+            <>
+              now: <b>{names[cur] ?? cur}</b>
+            </>
+          ) : (
+            "the sections"
+          )}
+        </span>
         <Icon name="chev" className="cb-chev" />
       </button>
       {open && at ? (

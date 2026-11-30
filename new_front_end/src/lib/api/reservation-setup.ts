@@ -76,14 +76,15 @@ export type CancellationPreview = {
 export type TripMoneyMove = { fromEntryId: string; toEntryId: string; fromStayNo: number; toStayNo: number; amount: number };
 
 export type TripCancellationPreview = {
-  stays: Array<{ entryId: string; advanceReceived: number; charge: number; chargeBeforeCap: number; chargeCapped: number; refund: number; rule?: string; refundWayItCame?: string }>;
+  stays: Array<{ entryId: string; advanceReceived: number; charge: number; chargeBeforeCap: number; chargeCapped: number; waived?: boolean; refund: number; rule?: string; refundWayItCame?: string }>;
   moves: TripMoneyMove[];
   totalCharge: number;
   totalRefund: number;
   waived: boolean;
 };
 
-export async function previewTripCancellation(session: Session, entryId: string, body: { stayIds: string[]; waive?: boolean }) {
+/** `waiveIds`: the stays whose cancellation charge is waived (2026-11-30); `waive: true` is every stay. */
+export async function previewTripCancellation(session: Session, entryId: string, body: { stayIds: string[]; waive?: boolean; waiveIds?: string[] }) {
   return apiRequest<TripCancellationPreview>(`/api/entries/${entryId}/trip-cancellation-preview`, { method: "POST", session, body });
 }
 

@@ -11,7 +11,7 @@ import { cancelEntryAtS3, cancelEntryAtS5, declineEntry, previewTripCancellation
 import { money, plural } from "@/lib/ds/format";
 import { STEP_NAMES } from "@/lib/ds/steps";
 import type { EntryDetail, TripStaySummary } from "@/types/api";
-import { WaiverTick, useRefundHow } from "./cancel-figures";
+import { useRefundHow } from "./cancel-figures";
 import { InlineWay, ReasonDialog, atLeast, useCloseAlsoWay, useRefreshEntry } from "./kit";
 
 /**
@@ -67,16 +67,20 @@ function TripCancelForm({ entry, word = "booking", onClose }: { entry: EntryDeta
   const ordered = liveTripStays(entry).sort((a, b) => stayNoOf(a.id) - stayNoOf(b.id));
   const wayOf = (s: TripStaySummary) => wayFor(s.id === entry.id ? entry.currentStage : s.currentStage, fom);
   const [picked, setPicked] = useState<string[]>([]);
-  const [waive, setWaive] = useState(false);
+  // Whose charge is waived, stay by stay (2026-11-30, operator: "when we waive, which one are we
+  // waiving it for"). The GM's.
+  const [waived, setWaived] = useState<string[]>([]);
   const chosen = ordered.filter((s) => picked.includes(s.id) && wayOf(s).ok);
   const priced = chosen.filter((s) => wayOf(s).kind !== "DECLINE").map((s) => s.id);
   const free = chosen.filter((s) => wayOf(s).kind === "DECLINE");
   const canPick = ordered.filter((s) => wayOf(s).ok);
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const waiveIds = gm ? waived.filter((id) => priced.includes(id)) : [];
+  const toggleWaive = (id: string) => setWaived((w) => (w.includes(id) ? w.filter((x) => x !== id) : [...w, id]));
 
   const preview = useQuery({
-    queryKey: ["trip-cancel-preview", entry.id, priced, waive],
-    queryFn: () => previewTripCancellation(session!, entry.id, { stayIds: priced, waive: gm && waive }),
+    queryKey: ["trip-cancel-preview", entry.id, priced, waiveIds],
+    queryFn: () => previewTripCancellation(session!, entry.id, { stayIds: priced, waiveIds }),
     enabled: !!session && priced.length > 0,
     staleTime: 0,
     retry: false,
@@ -99,7 +103,7 @@ function TripCancelForm({ entry, word = "booking", onClose }: { entry: EntryDeta
           const way = wayOf(st);
           if (way.kind === "DECLINE") await declineEntry(session!, st.id, reason);
           else {
-            const body = { reason, ...(gm && waive ? { penaltyWaiverRequested: true } : {}), ...refund.body };
+            const body = { reason, ...(waiveIds.includes(st.id) ? { penaltyWaiverRequested: true } : {}), ...refund.body };
             if (way.kind === "S3") await cancelEntryAtS3(session!, st.id, body);
             else await cancelEntryAtS5(session!, st.id, body);
           }
@@ -204,25 +208,46 @@ function TripCancelForm({ entry, word = "booking", onClose }: { entry: EntryDeta
                 <th style={{ textAlign: "right" }}>Held for it</th>
                 <th style={{ textAlign: "right" }}>Charged</th>
                 <th style={{ textAlign: "right" }}>Refunded</th>
+                {gm ? <th style={{ textAlign: "center" }}>Waive the charge</th> : null}
               </tr>
             </thead>
             <tbody>
-              {p.stays.map((s) => (
-                <tr key={s.entryId} className="static">
-                  <td className="nowrap">Stay {stayNoOf(s.entryId)}</td>
-                  <td className="money" style={{ textAlign: "right" }}>
-                    {money(s.advanceReceived)}
-                  </td>
-                  <td className="money" style={{ textAlign: "right" }}>
-                    {money(s.charge)}
-                    {!p.waived && s.chargeBeforeCap > s.chargeCapped ? <span className="sub">the terms ask {money(s.chargeBeforeCap)}</span> : null}
-                    {s.rule ? <span className="sub" data-cancel-rule>{s.rule}</span> : null}
-                  </td>
-                  <td className="money" style={{ textAlign: "right" }}>
-                    {money(s.refund)}
-                  </td>
-                </tr>
-              ))}
+              {p.stays.map((s) => {
+                const isWaived = s.waived === true;
+                const nothing = s.chargeCapped <= 0;
+                return (
+                  <tr key={s.entryId} className="static" data-stay-waived={isWaived ? "yes" : "no"}>
+                    <td className="nowrap">Stay {stayNoOf(s.entryId)}</td>
+                    <td className="money" style={{ textAlign: "right" }}>
+                      {money(s.advanceReceived)}
+                    </td>
+                    <td className="money" style={{ textAlign: "right" }}>
+                      {money(s.charge)}
+                      {isWaived ? (
+                        <span className="sub ok-ink">waived · the terms ask {money(s.chargeCapped)}</span>
+                      ) : s.chargeBeforeCap > s.chargeCapped ? (
+                        <span className="sub">the terms ask {money(s.chargeBeforeCap)}</span>
+                      ) : null}
+                      {s.rule ? <span className="sub" data-cancel-rule>{s.rule}</span> : null}
+                    </td>
+                    <td className="money" style={{ textAlign: "right" }}>
+                      {money(s.refund)}
+                    </td>
+                    {gm ? (
+                      <td style={{ textAlign: "center" }} title={nothing && !isWaived ? "Nothing is charged, so there is nothing to waive" : undefined}>
+                        <input
+                          type="checkbox"
+                          aria-label={`Waive the charge on Stay ${stayNoOf(s.entryId)}`}
+                          checked={isWaived}
+                          disabled={nothing && !isWaived}
+                          onChange={() => toggleWaive(s.entryId)}
+                        />
+                        {nothing && !isWaived ? <span className="sub muted">nothing to waive</span> : null}
+                      </td>
+                    ) : null}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           {p.moves.length ? (
@@ -238,10 +263,24 @@ function TripCancelForm({ entry, word = "booking", onClose }: { entry: EntryDeta
       ) : null}
       {priced.length > 0 ? (
         <>
-          <WaiverTick checked={waive} onChange={setWaive} gm={gm} />
+          {!gm && p?.stays.some((s) => s.chargeCapped > 0) ? <p className="meta">Only the GM can waive a cancellation charge.</p> : null}
+          {gm && p?.stays.some((s) => s.waived) ? <WaivedLine stays={p.stays} stayNoOf={stayNoOf} /> : null}
           {refund.fields}
         </>
       ) : null}
     </ReasonDialog>
+  );
+}
+
+/** Whose charge is waived and who still pays, in words. */
+function WaivedLine({ stays, stayNoOf }: { stays: Array<{ entryId: string; waived?: boolean }>; stayNoOf: (id: string) => number }) {
+  const names = (list: typeof stays) => list.map((s) => `Stay ${stayNoOf(s.entryId)}`).join(" and ");
+  const off = stays.filter((s) => s.waived);
+  const pay = stays.filter((s) => !s.waived);
+  return (
+    <p className="sm ok-ink" style={{ margin: "8px 0 0" }} data-waived-for>
+      Charge waived for {names(off)}, on your authority as GM.
+      {pay.length ? ` ${names(pay)} still ${pay.length === 1 ? "pays its" : "pay their"} charge.` : ""}
+    </p>
   );
 }
