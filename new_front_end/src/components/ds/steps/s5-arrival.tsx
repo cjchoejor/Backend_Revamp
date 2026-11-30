@@ -321,10 +321,10 @@ function ExpectedArrivalFact({ entry }: { entry: EntryDetail }) {
                   </span>
                 ) : minFor(day) ? (
                   <span className="sm meta">
-                    From {timeInWords(minFor(day))} — earlier, the no-show cut-off ({grace ?? "the grace"} after the arrival) would already have passed.
+                    From {timeInWords(minFor(day))}
                   </span>
                 ) : day === "NEXT" && d.nextMorningLatest ? (
-                  <span className="sm meta">Before {timeInWords(d.nextMorningLatest)}, the hotel&rsquo;s check-out time — later than that the first night is missed.</span>
+                  <span className="sm meta">Before {timeInWords(d.nextMorningLatest)}</span>
                 ) : null}
               </div>
             ) : d.editable ? (
@@ -530,7 +530,7 @@ function FrontDeskHandoff({ entry, facts }: { entry: EntryDetail; facts: Facts_ 
   if (!h1) {
     return (
       <StepCard title="The front-desk handoff">
-        <p className="meta">No handoff on record — it opens when the booking moves to Arrival.</p>
+        <p className="meta">No handoff yet</p>
       </StepCard>
     );
   }

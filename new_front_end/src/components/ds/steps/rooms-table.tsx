@@ -248,7 +248,7 @@ export function RoomsTable({
     onError: (e) => toastRefusal(e, "The setup could not be changed"),
   });
 
-  if (ids.length === 0) return <span className="meta">No rooms on the plan yet — they are chosen at Inquiry.</span>;
+  if (ids.length === 0) return <span className="meta">No rooms yet</span>;
 
   // What the table is and how it is used — behind one "?", not three grey lines.
   const about = (
@@ -286,7 +286,7 @@ export function RoomsTable({
           {editing ? (
             <>
               <span className="rooms-hint editing">
-                Editing who sleeps where, the meals and the beds — Save &amp; quote it again below.
+                Editing — save below
               </span>
               <Button
                 kind="secondary"

@@ -300,7 +300,7 @@ function GuestsInfo({ entry, onEdit }: { entry: EntryDetail; onEdit?: () => void
           })}
         </section>
       ))}
-      <p className="meta sm gv-foot">The details are typed in the guest table at Arrival, Check-in and Stay. A guest on the wrong row is swapped from here.</p>
+
       {swapSource ? (
         <SwapGuestsDialog
           entryId={entry.id}

@@ -146,7 +146,7 @@ function PreviewLegCard({
       ) : leg.nightsLabel ? (
         <div className="sm">
           Nights: <b>{leg.nightsLabel}</b>
-          {leg.partOfStay ? <span className="muted"> · only these — the room keeps the booking&apos;s other nights</span> : null}
+          {leg.partOfStay ? <span className="muted"> · these nights only</span> : null}
         </div>
       ) : null}
       {leg.guestOverlap && !asks ? <p className="rmv-overlap done">{leg.guestOverlap}</p> : null}

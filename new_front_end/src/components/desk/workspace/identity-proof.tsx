@@ -1245,7 +1245,7 @@ export function IdentityProofBlock({
       {checkInGate && coverage && (
         coverage.vipExempt ? (
           <p style={{ fontSize: 12, color: "var(--ink-3)", margin: "0 0 8px" }}>
-            VIP booking — guest details are <b>not required</b> for check-in. Anything recorded here is kept as evidence.
+            VIP booking — guest details are <b>not needed</b> for check-in.
           </p>
         ) : coverage.satisfied ? (
           <div className="fact b-bound" style={{ padding: "6px 11px", fontSize: 12, marginBottom: 8, width: "100%" }}>
@@ -1272,9 +1272,7 @@ export function IdentityProofBlock({
 
       {pulledFromFile && returning?.documentNumber && (
         <p style={{ fontSize: 11, color: "var(--ink-3)", margin: "0 0 8px" }}>
-          A document number on file from an earlier booking ({returning.documentNumber}) was
-          pulled into the first adult row — confirm it belongs to this guest and pick the
-          document type.
+          Document number {returning.documentNumber} filled in from an earlier stay — check it is this guest&rsquo;s.
         </p>
       )}
 
@@ -1342,7 +1340,7 @@ export function IdentityProofBlock({
           {checkInGate && (!identityVerified || editMode) ? (
             <div className="field" style={{ width: "min(260px, 100%)" }}>
               <label>
-                Guest type <span style={{ fontWeight: 400, color: "var(--ink-3)" }}>(verification path)</span>
+                Guest type
                 {identityVerified && (
                   <span style={{ fontWeight: 400, color: pathChanged ? "var(--warn)" : "var(--ink-3)" }}>
                     {pathChanged ? " — changed, update below" : " — as recorded"}

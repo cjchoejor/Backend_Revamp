@@ -1419,7 +1419,7 @@ function VoucherCard({ entry }: { entry: EntryDetail }) {
   const emailLine = loading ? (
     <span className="meta">checking what was sent…</span>
   ) : held ? (
-    <span className="meta">{held.reason === "RESERVE" ? "Made at Reserve" : "Made again after the change"}, not sent yet — you choose below</span>
+    <span className="meta">Not sent yet</span>
   ) : withTrip ? (
     <span>
       {decided?.note}
@@ -1441,7 +1441,7 @@ function VoucherCard({ entry }: { entry: EntryDetail }) {
       {lastPayload?.redirected ? <span className="meta"> · a test redirect{lastPayload.intendedRecipient ? `, meant for ${lastPayload.intendedRecipient}` : ""}</span> : null}
     </span>
   ) : last?.eventType.endsWith(".SKIPPED") && lastPayload?.reason === "GUEST_HAS_NO_EMAIL" ? (
-    <span className="meta">No email on file — share the voucher at the desk or by phone (Preview → PDF){replyAsked ? ", then record their answer below" : ""}</span>
+    <span className="meta">No email on file</span>
   ) : last?.eventType.endsWith(".SKIPPED") ? (
     <span className="warn-ink">
       Not emailed — {lastPayload?.reason === "EMAIL_DISABLE" ? "email sending is turned off on this system" : (lastPayload?.reason ?? "no reason recorded")}
@@ -1449,7 +1449,7 @@ function VoucherCard({ entry }: { entry: EntryDetail }) {
   ) : last ? (
     <span className="warn-ink">The email failed — {lastPayload?.message ?? "no message recorded"}</span>
   ) : guestEmail ? (
-    <span className="meta">no email sent yet — Send… it to {guestEmail}</span>
+    <span className="meta">Not sent yet</span>
   ) : (
     <span className="warn-ink">No email on file — nothing was emailed</span>
   );
@@ -1491,7 +1491,6 @@ function VoucherCard({ entry }: { entry: EntryDetail }) {
       <>
       <div className="meta">
         Generated {fmtDate(res.confirmationVoucherRenderedAt ?? res.confirmedAt)}
-        {res.confirmationVoucherChecksum ? ` · signed ${res.confirmationVoucherChecksumAlgo ?? "SHA-256"} ${res.confirmationVoucherChecksum.slice(0, 12)}…` : " · the PDF is stored on first preview"}
       </div>
       <div className="sm" style={{ marginTop: 6 }}>
         {emailLine}
