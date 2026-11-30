@@ -283,10 +283,10 @@ function AttentionTable({ rows, now, tz }: { rows: Array<AttentionItem | Fold>; 
               <td>
                 <StepChip step={it.step} />
               </td>
-              <td>{it.need} · identical work from one source</td>
+              <td>{it.need}</td>
               <td>
                 <Link className="row-link" href={`/bookings?q=${encodeURIComponent(it.sourceWord)}`}>
-                  open Bookings filtered to them
+                  Open them in Bookings
                 </Link>
               </td>
             </tr>

@@ -31,7 +31,7 @@ function Section({ n, title, auto, children }: { n: number; title: string; auto:
   );
 }
 
-const WAITS = "shifts can't be recorded yet — nothing typed here would be kept";
+const WAITS = "Shifts can't be recorded yet — nothing typed here is kept";
 
 export default function ShiftPage() {
   const { session } = useSession();
@@ -64,7 +64,7 @@ export default function ShiftPage() {
       <div className="page-head">
         <div>
           <h2>Shift</h2>
-          <div className="meta">Front desk handing over and taking over · the paper form, in order · {WAITS}</div>
+          <div className="meta warn-ink">{WAITS}</div>
         </div>
       </div>
 
@@ -153,7 +153,7 @@ export default function ShiftPage() {
                 </Chip>
               ))}
           </div>
-          <span className="meta">Faults are reported from the room on Rooms.</span>
+
         </Section>
         <Section n={10} title="Events and key log" auto>
           <NotAvailableYet what="Today's events and the keys out" />

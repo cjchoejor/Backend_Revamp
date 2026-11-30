@@ -505,7 +505,7 @@ function ReturnStayDialog({ entry, fromAfter, onClose }: { entry: EntryDetail; f
         width={560}
         title={`Stay ${stayNo} is added. How should it be set up?`}
         caseLines={[stage.created.id, <StayDates key="stay" checkIn={stage.created.checkInDate} checkOut={stage.created.checkOutDate} />]}
-        footer={<span className="meta">Either way you stay on this stay. Open the new one from the list at the top of the page.</span>}
+        footer={null}
       >
         <div className="rs-opts">
           <button type="button" className="rs-opt" disabled={same.isPending} onClick={() => same.mutate()}>
@@ -558,7 +558,7 @@ function ReturnStayDialog({ entry, fromAfter, onClose }: { entry: EntryDetail; f
           <span className="hint">{to ? fmtStay(from, to) : "put in the day they come back"}</span>
         </div>
       </div>
-      {trip.stays.length > 1 ? <p className="meta" style={{ marginTop: 8 }}>A night already on this enquiry is refused: that would be the same stay twice.</p> : null}
+
     </DsDialog>
   );
 }

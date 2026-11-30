@@ -313,7 +313,7 @@ function BackToStep({ name, doing, onBack }: { name: string; doing: string; onBa
         Back to {name}
       </Button>
       <span className="backto-note">
-        <b>{doing}</b> — {name}&rsquo;s own page, and its move on, are behind this
+        <b>{doing}</b>
       </span>
     </div>
   );
@@ -2022,7 +2022,7 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
               )}
             </div>
           ) : viewing < currentOrder ? (
-            <span className="meta">a step already passed · the booking is at {STEP_NAMES[currentOrder - 1]}</span>
+            <span className="meta">The booking is at {STEP_NAMES[currentOrder - 1]}</span>
           ) : (
             <span />
           )}

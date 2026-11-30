@@ -412,7 +412,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     })}
                   </div>
                 )}
-                <p className="meta" style={{ marginTop: 10 }}>Routine work never lands here — only what is overdue or due within the next hours.</p>
+
               </div>
             ) : null}
           </div>

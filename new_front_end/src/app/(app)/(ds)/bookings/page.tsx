@@ -348,10 +348,7 @@ function BookingsScreen() {
           <div>
             <h2>Bookings</h2>
             <div className="meta">
-              {rows.length.toLocaleString("en-IN")} shown
-              {!q && !from && !to && !view ? " · the last twelve months and everything ahead · older through Date or the search" : ""} · sorted by{" "}
-              <b>{sortWords(sort)}</b>
-              {chosenSort ? "" : " (the usual for this list)"} · click a row to preview, double-click to open
+              {rows.length.toLocaleString("en-IN")} shown · sorted by <b>{sortWords(sort)}</b>
             </div>
           </div>
           <Button onClick={() => router.push("/bookings/new")}>New booking</Button>
@@ -402,7 +399,7 @@ function BookingsScreen() {
                   ) : null}
                 </div>
               </div>
-              <span className="meta">A booking shows when any night of its stay falls between the two dates.</span>
+
             </div>
           </details>
           {GROUPS.map((g) => (
@@ -602,8 +599,8 @@ function BookingsScreen() {
               </div>
             ) : rows.length ? (
               <div className="table-foot meta">
-                {rows.length} of {rows.length} · end of the list
-                {all.length >= 500 ? " · the desk reads the newest 500 bookings; narrow by date for older ones" : ""}
+                {rows.length} of {rows.length}
+                {all.length >= 500 ? " · the newest 500 are shown — narrow by date for older ones" : ""}
               </div>
             ) : null}
           </div>

@@ -225,7 +225,7 @@ function RoomsPageBody() {
         <div>
           <h2>Rooms</h2>
           <div className="meta">
-            Tonight · {occupied} of {items.length} occupied · for knowing, not choosing{chart.isLoading && view === "tonight" ? " · reading tonight…" : ""}
+            Tonight · {occupied} of {items.length} occupied{chart.isLoading && view === "tonight" ? " · reading tonight…" : ""}
           </div>
         </div>
         <Tabs
@@ -309,14 +309,13 @@ function RoomsPageBody() {
             })}
           </div>
           <p className="meta">
-            {items.length} rooms · select one to report a fault or see one already reported. A room&apos;s status changes through its own work — check-out,
-            housekeeping, inspection — not from this board.
+            {items.length} rooms · click a room to report a fault
           </p>
 
           <section className="block">
             <div className="block-head">
               <h3>Halls and spaces</h3>
-              <span className="meta">a hall with an open fault is refused when a booking asks for it</span>
+
             </div>
             {spaces.error && !spaces.data ? (
               <LoadFailed what="the spaces" onRetry={() => void spaces.refetch()} />
