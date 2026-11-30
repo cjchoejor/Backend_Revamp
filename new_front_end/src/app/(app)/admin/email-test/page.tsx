@@ -64,9 +64,9 @@ export default function AdminEmailTestPage() {
             : `Sent to ${result.actualRecipient}`,
         );
       } else if (result.status === "skipped") {
-        toast.info(`Skipped: ${result.reason}`);
+        toast.info(result.reason === "EMAIL_DISABLE" ? "Not sent — email is switched off on this server" : `Not sent: ${result.reason}`);
       } else {
-        toast.error(`Send failed: ${result.message}`);
+        toast.error(`Not sent: ${result.message}`);
       }
     },
     onError: (e) => toast.error(e instanceof ApiError ? e.message : "Send failed"),
@@ -203,8 +203,8 @@ export default function AdminEmailTestPage() {
                       </>
                     ) : h.result.status === "skipped" ? (
                       <>
-                        <span className="admin-tag admin-tag-warn">skipped</span>
-                        <span className="admin-muted ml-2 font-mono text-[10px]">{h.result.reason}</span>
+                        <span className="admin-tag admin-tag-warn">not sent</span>
+                        <span className="admin-muted ml-2 text-[10px]">{h.result.reason === "EMAIL_DISABLE" ? "email is switched off" : h.result.reason}</span>
                       </>
                     ) : (
                       <>

@@ -170,7 +170,7 @@ function SettingRow({ settingKey, session, open, onToggle }: { settingKey: strin
             <div className="set-save">
               <label className="field">
                 <span className="sf-label">
-                  Why the change <span className="admin-muted" style={{ fontWeight: 400 }}>· optional, kept in the audit trail</span>
+                  Why the change <span className="admin-muted" style={{ fontWeight: 400 }}>· optional</span>
                 </span>
                 <input className="admin-input" value={note} onChange={(e) => setNote(e.target.value)} />
               </label>

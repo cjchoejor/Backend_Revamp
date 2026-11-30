@@ -561,7 +561,6 @@ export default function AdminRoomsPage() {
             })}
           </tbody>
         </table>
-        <p className="admin-muted mt-3 text-xs">{rooms.length} room(s)</p>
       </div>
                 </div>
               ),

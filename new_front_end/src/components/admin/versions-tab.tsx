@@ -199,7 +199,7 @@ export function VersionsTab({ entityType, entityId, invalidateOnRestore, renderP
       {snapshotsQuery.isLoading && <p className="admin-muted text-sm">Loading…</p>}
 
       {snapshots.length === 0 && !snapshotsQuery.isLoading && (
-        <p className="admin-muted text-sm">No earlier versions yet. Saving a change makes the first one.</p>
+        <p className="admin-muted text-sm">No earlier versions yet</p>
       )}
 
       <div className="space-y-2">

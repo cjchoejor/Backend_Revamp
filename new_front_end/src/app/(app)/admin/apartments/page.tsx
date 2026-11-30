@@ -88,7 +88,7 @@ const EXTRAS_KEY = ["admin", "apartment-extras"];
 
 /** The usual list, read only: each item and its count. */
 function KitTable({ items }: { items: Array<{ name: string; count: number }> }) {
-  if (!items.length) return <p className="admin-muted text-sm">Nothing listed. A booking starts with an empty list and the desk adds to it.</p>;
+  if (!items.length) return <p className="admin-muted text-sm">Nothing listed</p>;
   return (
     <table className="admin-table apt-kit">
       <thead>
@@ -608,7 +608,7 @@ function ItemsTab() {
         label="Items an apartment may hold"
         help="The list the desk and each package pick from, with a count each time. Anything not on it can still be typed under Others. Names only — nothing here is priced."
       />
-      {!q.data.amenityItemsSaved && list == null ? <p className="admin-muted text-sm">The operator&rsquo;s list of 27 Nov 2026 — kept here once it is changed.</p> : null}
+
       <ul className="apt-items">
         {shown.map((n) => (
           <li key={n}>

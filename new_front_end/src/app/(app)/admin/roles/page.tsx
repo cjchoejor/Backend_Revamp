@@ -183,7 +183,7 @@ export default function AdminRolesPage() {
         <div className="space-y-6">
           {!selected && (
             <div className="admin-panel p-4">
-              <div className="admin-muted text-sm">Select a role to edit permissions and session config.</div>
+              <div className="admin-muted text-sm">Pick a role</div>
             </div>
           )}
 
@@ -238,7 +238,7 @@ export default function AdminRolesPage() {
 
               <div className="admin-panel p-5">
                 <h3 className="admin-display text-lg">Permissions</h3>
-                <p className="admin-muted mt-1 text-xs">Add or remove permission keys, then save. The backend runs a RequiredControlCheck to reject changes that would leave a required action uncovered.</p>
+
 
                 <div className="mt-3 flex flex-wrap gap-2">
                   {permissionList.length === 0 && <span className="admin-muted text-xs">No permissions assigned.</span>}
