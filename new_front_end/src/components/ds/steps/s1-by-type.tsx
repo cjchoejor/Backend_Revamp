@@ -473,6 +473,12 @@ export function RoomsByType({
     onPick: (v: number) => void;
     /** the night's free count only — the count is set in "Every night" */
     freeOnly?: boolean;
+    /**
+     * The numbers above this one sit under a heading of their own in the list (2026-11-30, operator: the
+     * badge said "only 3 free" and the list went to 4): there is a room of the type free on each night,
+     * but not the same room every night, so taking them needs a booking moved.
+     */
+    aboveNote?: { from: number; text: string } | null;
   }) => {
     const over = o.value != null && o.value > o.hi;
     const choices = span(o.lo, o.hi);
@@ -499,11 +505,24 @@ export function RoomsByType({
                 varies
               </option>
             ) : null}
-            {choices.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
+            {choices
+              .filter((n) => !o.aboveNote || n <= o.aboveNote.from)
+              .map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            {o.aboveNote && choices.some((n) => n > o.aboveNote!.from) ? (
+              <optgroup label={o.aboveNote.text}>
+                {choices
+                  .filter((n) => n > o.aboveNote!.from)
+                  .map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+              </optgroup>
+            ) : null}
           </select>
         ) : (
           <span className="bt-none" role="img" aria-label={`${o.label}: ${o.value ?? 0}`} title={editable ? o.shutTitle : undefined}>
@@ -636,6 +655,7 @@ export function RoomsByType({
                     value: ev,
                     lo,
                     hi: Math.max(lo, capEvery(t.roomTypeId)),
+                    aboveNote: t.wholeStayUncertain ? null : { from: t.wholeStay, text: "Needs a booking moved" },
                     shutTitle: `No more ${t.name} can be taken on every night`,
                     onPick: (v) => setEvery(t.roomTypeId, v),
                   })}
