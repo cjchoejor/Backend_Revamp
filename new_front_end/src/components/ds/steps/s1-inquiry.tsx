@@ -38,12 +38,15 @@ import { releaseCommittedHold } from "@/lib/api/reservation-setup";
 import { releaseSpeculativeHold } from "@/lib/api/quotations";
 import {
   RoomStatusTable,
+  picksTakenByOthers,
   roomStatusRows,
+  takenWords,
   type NightGroup,
   type RoomStatusRow,
   type SelectAllOutcome,
 } from "@/components/desk/workspace/room-status-table";
-import { fmtDay, money, plural } from "@/lib/ds/format";
+import { fmtDay, money, nightsListWords, plural } from "@/lib/ds/format";
+import { MakeRoomOnNights, type MakeRoomTarget } from "./make-room-nights";
 import { currentPassConfigs, pickFitsStay } from "@/lib/desk/workspace";
 import {
   optionSelectedRoomIds,
@@ -1592,6 +1595,7 @@ function TheHouse({
                       }}
                       flowKey={null}
                       combined={combined}
+                      onHouseChanged={() => ask.mutate()}
                     />
                   )}
                   drafts={otherDrafts.current}
@@ -1632,6 +1636,7 @@ function TheHouse({
                   typeDraft.current = d;
                 }}
                 startWith={chartStart}
+                onHouseChanged={() => ask.mutate()}
               />
             ) : (
             <table className="table compact house-types">
@@ -2181,10 +2186,20 @@ function TripByNumber({
   const anyDirty = stays.some(dirtyOf);
   const notReady = stays.find((x) => !x.sel.ready);
   const staleStay = stays.find((x) => x.stale);
+  // Picks on nights another booking holds the room (2026-11-30): each stay's, against its own house.
+  const tripTaken = stays.map((x) => ({
+    x,
+    taken: picksTakenByOthers(x.perDate, x.sel.effectiveByNight).filter((t) => x.displayNights.includes(t.night)),
+  })).filter((s) => s.taken.length > 0);
+  const tripRoomNo = (id: string) => rows.find((r) => r.roomId === id)?.roomNumber ?? "?";
+  const allPickedIds = [...new Set(stays.flatMap((x) => [...x.sel.allPicked]))];
+  const [makeRoom, setMakeRoom] = useState<{ entryId: string; target: MakeRoomTarget } | null>(null);
   const reason = staleStay
     ? `the house is being asked again for stay ${staleStay.stayNo} — your picks are kept`
     : notReady
       ? `stay ${notReady.stayNo}: every night needs its ${plural(notReady.numberOfRooms, "room")}`
+      : tripTaken.length
+        ? `stay ${tripTaken[0]!.x.stayNo}: another booking holds a room picked here — make room, or pick another room for those nights`
       : !anyDirty
         ? "this choice is on record — change a room to edit it"
         : null;
@@ -2274,13 +2289,55 @@ function TripByNumber({
       </HelpHere>
     </>
   );
+  const takenNote = tripTaken.length ? (
+    <div className="bt-refusals taken-picks" role="alert">
+      <span className="mark" aria-hidden>!</span>
+      <div>
+        {tripTaken.map(({ x, taken }) => (
+          <div key={x.entry.id}>
+            Stay {x.stayNo}: {takenWords(taken, tripRoomNo)}.
+          </div>
+        ))}
+        <div>Move their booking out of the way, or pick another room for those nights — the rooms cannot be saved until then.</div>
+        <div className="bt-makeroom">
+          {tripTaken.flatMap(({ x, taken }) => {
+            const byRoom = new Map<string, string[]>();
+            for (const t of taken) byRoom.set(t.roomId, [...(byRoom.get(t.roomId) ?? []), t.night]);
+            return [...byRoom].map(([roomId, nights]) => {
+              const target = { roomId, roomNumber: tripRoomNo(roomId), nights: nights.sort() };
+              return (
+                <div key={`${x.entry.id}|${roomId}`} className="bt-makeroom-row">
+                  <span>
+                    Stay {x.stayNo} · <b>Room {target.roomNumber}</b> — {nightsListWords(target.nights)}
+                  </span>
+                  <Button kind="secondary" compact onClick={() => setMakeRoom({ entryId: x.entry.id, target })}>
+                    Make room in {target.roomNumber}
+                  </Button>
+                </div>
+              );
+            });
+          })}
+        </div>
+      </div>
+    </div>
+  ) : null;
   return (
     <div className="which-rooms-pop">
+      {makeRoom ? (
+        <MakeRoomOnNights
+          entryId={makeRoom.entryId}
+          targets={[makeRoom.target]}
+          avoidRoomIds={allPickedIds.filter((id) => id !== makeRoom.target.roomId)}
+          onClose={() => setMakeRoom(null)}
+          onMoved={onReleased}
+        />
+      ) : null}
       {full ? (
         <Overlay>
           <div className="fullscreen-layer over-pop">
             <StepCard title={`Pick every room by number · ${plural(stays.length, "stay")}`}>
               {band}
+              {takenNote}
               {table}
             </StepCard>
           </div>
@@ -2288,6 +2345,7 @@ function TripByNumber({
       ) : (
         <>
           {band}
+          {takenNote}
           {table}
           {notes}
         </>
@@ -2420,6 +2478,20 @@ function WhichRooms({
     );
   }, [perDate, rows]);
   const blocked = rows.filter((r) => r.blockedReason);
+  // Picks on nights another booking holds the room (2026-11-30, the hotel's ENT-20261129-0002: "picked
+  // other room to swap later. that too is not working"): the server refuses such a save, so the save
+  // waits here, says why, and offers to move their booking out of the way first.
+  const takenPicks = useMemo(
+    () => picksTakenByOthers(perDate, sel.effectiveByNight).filter((t) => displayNights.includes(t.night)),
+    [perDate, sel.effectiveByNight, displayNights],
+  );
+  const roomNo = (id: string) => rows.find((r) => r.roomId === id)?.roomNumber ?? "?";
+  const takenRooms = useMemo(() => {
+    const m = new Map<string, string[]>();
+    for (const t of takenPicks) m.set(t.roomId, [...(m.get(t.roomId) ?? []), t.night]);
+    return [...m].map(([roomId, nights]) => ({ roomId, roomNumber: rows.find((r) => r.roomId === roomId)?.roomNumber ?? "?", nights: nights.sort() }));
+  }, [takenPicks, rows]);
+  const [makeRoom, setMakeRoom] = useState<MakeRoomTarget | null>(null);
 
   const openRelease = (
     row: RoomStatusRow,
@@ -2498,7 +2570,10 @@ function WhichRooms({
       {/* The count and the save on a band of their own under the card's buttons (2026-10-27,
           operator: "make Save the room prominent — it looks misaligned, too close to the button on top"). */}
       <div className="row-acts rooms-saverow">
-        <span className={`rooms-count ${sel.ready ? "ok-ink" : "stop-ink"}`}>{counter}</span>
+        <span className={`rooms-count ${sel.ready && !takenPicks.length ? "ok-ink" : "stop-ink"}`}>
+          {counter}
+          {takenPicks.length ? ` · ${takenPicks.length} taken` : ""}
+        </span>
         {tally.map((t) => (
           <Chip
             key={t.parts.join("+")}
@@ -2547,7 +2622,7 @@ function WhichRooms({
             state={
               saving
                 ? "working"
-                : showSaved || !sel.ready || stale
+                : showSaved || !sel.ready || stale || takenPicks.length > 0
                   ? "inert"
                   : "default"
             }
@@ -2558,7 +2633,9 @@ function WhichRooms({
                   ? "the answer is old — ask the house again; your picks are kept"
                   : !sel.ready
                     ? "every night needs its rooms"
-                    : undefined
+                    : takenPicks.length
+                      ? "another booking holds a room picked here — make room, or pick another room for those nights"
+                      : undefined
             }
             workingLabel="Saving…"
             onClick={onSave}
@@ -2567,6 +2644,38 @@ function WhichRooms({
           </Button>
         </span>
       </div>
+      {takenRooms.length ? (
+        <div className="bt-refusals taken-picks" role="alert">
+          <span className="mark" aria-hidden>!</span>
+          <div>
+            <div>
+              {takenWords(takenPicks, roomNo)}. Move their booking out of the way, or pick another room for those nights — the rooms cannot be
+              saved until then.
+            </div>
+            <div className="bt-makeroom">
+              {takenRooms.map((r) => (
+                <div key={r.roomId} className="bt-makeroom-row">
+                  <span>
+                    <b>Room {r.roomNumber}</b> — {nightsListWords(r.nights)}
+                  </span>
+                  <Button kind="secondary" compact onClick={() => setMakeRoom(r)}>
+                    Make room in {r.roomNumber}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {makeRoom ? (
+        <MakeRoomOnNights
+          entryId={entry.id}
+          targets={[makeRoom]}
+          avoidRoomIds={[...sel.allPicked].filter((id) => id !== makeRoom.roomId)}
+          onClose={() => setMakeRoom(null)}
+          onMoved={onReleased}
+        />
+      ) : null}
       {/* No total band here (2026-10-19, operator: "there is already a table on top to do that") —
           the house card's bill above carries the stay's total and each room type's. */}
       <Tool>

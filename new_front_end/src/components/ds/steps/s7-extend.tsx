@@ -45,7 +45,7 @@ import {
   type StayExtensionRow,
   type StayExtensionTakenRoom,
 } from "@/lib/api/stay-money";
-import { fmtDate, fmtDateTime, fmtDay, money, plural } from "@/lib/ds/format";
+import { fmtDate, fmtDateTime, fmtDay, money, nightsListWords, plural } from "@/lib/ds/format";
 import { countdownTo } from "@/lib/desk/timers";
 import type { EntryDetail, InvoiceSummary } from "@/types/api";
 import { DateInput, DateTimeInput } from "@/components/ds/date-input";
@@ -992,25 +992,6 @@ function RoomsAnswer({ p }: { p: StayExtensionPreview }) {
       ) : null}
     </div>
   );
-}
-
-/**
- * Nights in date order, as they are: "28 Nov, 29 Nov and 1 Dec". Three or more nights in a row read
- * "28 Nov to 1 Dec" (each of those nights). A first-to-last span over nights with gaps is never written —
- * it read as every night between (2026-11-28).
- */
-function nightsListWords(nights: string[]): string {
-  const ds = [...new Set(nights.map((n) => String(n).slice(0, 10)))].sort();
-  if (!ds.length) return "";
-  const next = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-  const runs: string[][] = [];
-  for (const d of ds) {
-    const r = runs[runs.length - 1];
-    if (r && next(r[r.length - 1]!) === d) r.push(d);
-    else runs.push([d]);
-  }
-  const parts = runs.flatMap((r) => (r.length >= 3 ? [`${fmtDay(r[0]!)} to ${fmtDay(r[r.length - 1]!)}`] : r.map((d) => fmtDay(d))));
-  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]!;
 }
 
 /** The rate choice of one move: the room our guest leaves and the room they move into. */

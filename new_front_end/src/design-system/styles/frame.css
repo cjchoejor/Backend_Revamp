@@ -2125,6 +2125,13 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .ds .bt-refusals:not(.desk-root *) { display: flex; align-items: flex-start; gap: var(--s2); margin-top: var(--s3); padding: var(--s2) var(--s3); border: 1px solid var(--danger); border-radius: var(--r-control); background: var(--danger-soft); color: var(--danger); font-size: var(--t-sm); font-weight: 700; animation: house-short-in .5s ease-out; }
 .ds .bt-refusals .mark { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--danger); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; line-height: 1; margin-top: 1px; }
 @media (prefers-reduced-motion: reduce) { .ds .bt-refusals:not(.desk-root *) { animation: none; } }
+/* The rooms that would hold a stay once a few bookings move (2026-11-30): plain ink under the red message, each with Make room. */
+.ds .bt-refusals > div { flex: 1; min-width: 0; }
+.ds .bt-makeroom { display: grid; gap: 6px; margin-top: var(--s2); padding-top: var(--s2); border-top: 1px solid color-mix(in srgb, var(--danger) 35%, transparent); color: var(--ink); font-weight: 400; }
+.ds .bt-makeroom .bt-k { font-weight: 600; }
+.ds .bt-makeroom-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.ds .bt-makeroom-row > span { min-width: 0; }
+.ds .bt-makeroom-row .btn { flex: none; }
 .ds .bt-moves:not(.desk-root *) { margin-top: var(--s2); }
 .ds .bt-state:not(.desk-root *) { font-weight: 800; font-size: var(--t-md, 15px); }
 

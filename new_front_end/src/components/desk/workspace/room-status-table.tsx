@@ -174,6 +174,27 @@ export function picksTakenByOthers(
   return out;
 }
 
+/** Picks on rooms another booking holds, in words: "Room 306 on 3 Dec and 5 Dec (Mr A) are picked here, but another booking holds them now". */
+export function takenWords(taken: Array<{ night: string; roomId: string; holder: string | null }>, roomNo: (id: string) => string) {
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const day = (d: string) => `${Number(d.slice(8, 10))} ${MON[Number(d.slice(5, 7)) - 1]}`;
+  // One line per room: its nights, and whose.
+  const byRoom = new Map<string, { nights: string[]; holder: string | null }>();
+  for (const t of taken) {
+    const x = byRoom.get(t.roomId) ?? { nights: [], holder: t.holder };
+    x.nights.push(t.night);
+    byRoom.set(t.roomId, x);
+  }
+  const parts = [...byRoom].map(([id, x]) => {
+    const ns = x.nights.sort();
+    const when = ns.length <= 2 ? ns.map(day).join(" and ") : `${day(ns[0])} and ${ns.length - 1} more nights`;
+    return `Room ${roomNo(id)} on ${when}${x.holder ? ` (${x.holder})` : ""}`;
+  });
+  const shown = parts.slice(0, 3).join("; ");
+  const more = parts.length > 3 ? `; and ${parts.length - 3} more room${parts.length - 3 === 1 ? "" : "s"}` : "";
+  return `${shown}${more} ${parts.length === 1 && taken.length === 1 ? "is" : "are"} picked here, but another booking holds ${taken.length === 1 ? "it" : "them"} now`;
+}
+
 function occupantName(o: OccupantLike): string {
   const guest = o.guestName?.trim();
   if (guest && guest !== "Guest") return guest;

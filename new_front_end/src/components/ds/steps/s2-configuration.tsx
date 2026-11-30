@@ -49,9 +49,10 @@ import { useHotelDay } from "@/hooks/use-hotel-day";
 import { useRoomsFollowParty } from "@/hooks/use-rooms-follow-party";
 import { RoomCountField } from "./new-inquiry-parts";
 import { listRooms } from "@/lib/api/rooms";
-import { RoomStatusTable, picksTakenByOthers, roomStatusRows } from "@/components/desk/workspace/room-status-table";
+import { RoomStatusTable, picksTakenByOthers, roomStatusRows, takenWords } from "@/components/desk/workspace/room-status-table";
 import { currentPassConfigs } from "@/lib/desk/workspace";
-import { fmtDateTime, plural } from "@/lib/ds/format";
+import { fmtDateTime, nightsListWords, plural } from "@/lib/ds/format";
+import { MakeRoomOnNights, type MakeRoomTarget } from "./make-room-nights";
 import { optionSelectedRoomIds, type AvailabilityOptionSelected, type EntryDetail } from "@/types/api";
 import { Overlay, StepCard, Tool, atLeast, toastRefusal, useRefreshEntry } from "./kit";
 import { Help } from "@/components/ds/help";
@@ -697,7 +698,15 @@ export type ChangeConfig = ReturnType<typeof useChangeConfiguration>;
 
 /** Every room by number, for one stay of the change — the table the Inquiry step uses. */
 export function RoomsByNumberPick({ c }: { c: ChangeConfig }) {
-  const { setByNumber, pickComplete, sel, displayNights, roomCount, roomsMoved, dropped, added, roomNo, rows, perDate, pending, takenPicks, nightsReadyFree } = c;
+  const { setByNumber, pickComplete, sel, displayNights, roomCount, roomsMoved, dropped, added, roomNo, rows, perDate, pending, takenPicks, nightsReadyFree, entry, ask } = c;
+  // Make room in a room picked here that another booking holds now (2026-11-30): that booking moves
+  // out for just those nights, then the house is asked again.
+  const takenRooms = useMemo(() => {
+    const m = new Map<string, string[]>();
+    for (const t of takenPicks) m.set(t.roomId, [...(m.get(t.roomId) ?? []), t.night]);
+    return [...m].map(([roomId, nights]) => ({ roomId, roomNumber: roomNo(roomId), nights: nights.sort() }));
+  }, [takenPicks, roomNo]);
+  const [makeRoom, setMakeRoom] = useState<MakeRoomTarget | null>(null);
   // The table over the whole window (2026-11-27, operator: "we need a full screen button for this table").
   const [full, setFull] = useState(false);
   const [names, setNames] = useState(false);
@@ -748,9 +757,33 @@ export function RoomsByNumberPick({ c }: { c: ChangeConfig }) {
         </Button>
       </div>
       {takenPicks.length ? (
-        <p className="cfg-stop" role="alert" style={{ margin: "0 0 8px" }}>
-          {takenWords(takenPicks, roomNo)}. {takenPicks.length === 1 ? "It reads" : "They read"} <b>Picked · taken</b> in the table — untick {takenPicks.length === 1 ? "it" : "them"} and pick other rooms.
-        </p>
+        <div className="cfg-stop" role="alert" style={{ margin: "0 0 8px" }}>
+          {takenWords(takenPicks, roomNo)}. {takenPicks.length === 1 ? "It reads" : "They read"} <b>Picked · taken</b> in the table — move their
+          booking out of the way, or untick {takenPicks.length === 1 ? "it" : "them"} and pick other rooms.
+          {pending ? null : (
+            <div className="bt-makeroom">
+              {takenRooms.map((r) => (
+                <div key={r.roomId} className="bt-makeroom-row">
+                  <span>
+                    <b>Room {r.roomNumber}</b> — {nightsListWords(r.nights)}
+                  </span>
+                  <Button kind="secondary" compact onClick={() => setMakeRoom(r)}>
+                    Make room in {r.roomNumber}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
+      {makeRoom ? (
+        <MakeRoomOnNights
+          entryId={entry.id}
+          targets={[makeRoom]}
+          avoidRoomIds={[...sel.allPicked].filter((id) => id !== makeRoom.roomId)}
+          onClose={() => setMakeRoom(null)}
+          onMoved={() => ask.mutate()}
+        />
       ) : null}
     </>
   );
@@ -798,27 +831,6 @@ export function RoomsByNumberPick({ c }: { c: ChangeConfig }) {
       {table}
     </>
   );
-}
-
-/** "Room 305 on 29 Nov (Ms Praneesha Acharya) is picked here, but another booking holds it now". */
-function takenWords(taken: Array<{ night: string; roomId: string; holder: string | null }>, roomNo: (id: string) => string) {
-  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  const day = (d: string) => `${Number(d.slice(8, 10))} ${MON[Number(d.slice(5, 7)) - 1]}`;
-  // One line per room: its nights, and whose.
-  const byRoom = new Map<string, { nights: string[]; holder: string | null }>();
-  for (const t of taken) {
-    const x = byRoom.get(t.roomId) ?? { nights: [], holder: t.holder };
-    x.nights.push(t.night);
-    byRoom.set(t.roomId, x);
-  }
-  const parts = [...byRoom].map(([id, x]) => {
-    const ns = x.nights.sort();
-    const when = ns.length <= 2 ? ns.map(day).join(" and ") : `${day(ns[0])} and ${ns.length - 1} more nights`;
-    return `Room ${roomNo(id)} on ${when}${x.holder ? ` (${x.holder})` : ""}`;
-  });
-  const shown = parts.slice(0, 3).join("; ");
-  const more = parts.length > 3 ? `; and ${parts.length - 3} more room${parts.length - 3 === 1 ? "" : "s"}` : "";
-  return `${shown}${more} ${parts.length === 1 && taken.length === 1 ? "is" : "are"} picked here, but another booking holds ${taken.length === 1 ? "it" : "them"} now`;
 }
 
 export function ChangeConfiguration({
@@ -1013,6 +1025,7 @@ export function ChangeConfiguration({
                 setByNumber(true);
               }}
               stay={{ checkIn, checkOut }}
+              onHouseChanged={() => ask.mutate()}
               noSave
               flowKey={null}
             />

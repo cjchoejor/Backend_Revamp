@@ -37,8 +37,48 @@ export type SealByTypeAnswer = {
   saved: boolean;
   check: {
     moves: Array<{ entryId: string; booking: string; fromRoomNumber: string; toRoomNumber: string; span: string }>;
+    /** A type free every night but not as one room for a stay: the rooms that would be, once a few bookings move (2026-11-30). */
+    makeRoom?: MakeRoomOffer[];
   } | null;
 };
+
+export type MakeRoomOffer = {
+  roomTypeId: string;
+  typeName: string;
+  nights: string[];
+  span: string;
+  rooms: Array<{
+    roomId: string;
+    roomNumber: string;
+    nightsInWay: string[];
+    holders: Array<{ entryId: string; booking: string; nights: string[]; inHouse: boolean }>;
+    /** The rooms the booking would take besides this one — never a place to move a holder to. */
+    keepFree: string[];
+  }>;
+};
+
+export type RoomHolderOnNights = {
+  entryId: string;
+  bookingRef: string | null;
+  guestName: string | null;
+  partyName: string | null;
+  stage: string;
+  status: string;
+  checkIn: string | null;
+  checkOut: string | null;
+  nightsInRoom: string[];
+  swappable: boolean;
+  why: string | null;
+  rooms: Array<{ roomId: string; roomNumber: string; roomTypeName: string | null; sameType: boolean }>;
+};
+
+/** Who holds these rooms on these nights, and where each could go (2026-11-30). Read-only. */
+export function getRoomHolders(session: Session, entryId: string, body: { targets: Array<{ roomId: string; nights: string[] }>; avoidRoomIds?: string[] }) {
+  return apiRequest<{ entryId: string; targets: Array<{ roomId: string; roomNumber: string; roomTypeName: string | null; nights: string[]; heldBy: RoomHolderOnNights[] }> }>(
+    `/api/entries/${entryId}/room-holders`,
+    { method: "POST", session, body },
+  );
+}
 
 export type BookingRoomsView = {
   byType: boolean;

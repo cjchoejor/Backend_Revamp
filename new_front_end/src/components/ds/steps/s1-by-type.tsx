@@ -24,11 +24,12 @@ import {
   type BookingRoom,
   type SealByTypeAnswer,
 } from "@/lib/api/booking-rooms";
-import { fmtDay, plural } from "@/lib/ds/format";
+import { fmtDay, nightsListWords, plural } from "@/lib/ds/format";
 import { currentPassConfigs } from "@/lib/desk/workspace";
 import type { EntryDetail } from "@/types/api";
 import { Help } from "@/components/ds/help";
 import { Choice, toastRefusal, useFlowUnsaved } from "./kit";
+import { MakeRoomOnNights, type MakeRoomTarget } from "./make-room-nights";
 import { queryAvailabilityByEntry } from "@/lib/api/availability";
 import { StayDates } from "@/components/ds/stay-dates";
 import { enumerateNights } from "./use-room-selection";
@@ -112,6 +113,7 @@ export function RoomsByType({
   flowKey = "house",
   combined,
   startWith,
+  onHouseChanged,
 }: {
   entry: EntryDetail;
   configId: string | null;
@@ -159,6 +161,11 @@ export function RoomsByType({
    * is saved or typed; the desk saves it like any pick.
    */
   startWith?: { roomTypeId: string; fixedRoomId?: string | null } | null;
+  /**
+   * Another booking was moved out of the way from here (2026-11-30): the step asks the house again, so
+   * the rooms by number read the room as free too.
+   */
+  onHouseChanged?: () => void;
 }) {
   const { session } = useSession();
   const house = useQuery({
@@ -341,6 +348,8 @@ export function RoomsByType({
     },
   });
 
+  const qc = useQueryClient();
+  const [makeRoom, setMakeRoom] = useState<{ targets: MakeRoomTarget[]; avoid: string[] } | null>(null);
   const [byNightAsked, setByNightAsked] = useState(() => fromDraft?.byNight ?? false);
   useEffect(() => {
     onDraft?.({ basis, counts, fixed, byNight: byNightAsked });
@@ -689,8 +698,51 @@ export function RoomsByType({
             {answer.refusals.map((r) => (
               <div key={r}>{r}</div>
             ))}
+            {/* The rooms that would hold it once a few bookings move, and who is in the way (2026-11-30,
+                the hotel's ENT-20261129-0002: the desk moved a booking, but not the one in the way). */}
+            {(answer.check?.makeRoom ?? []).map((o) => (
+              <div key={o.roomTypeId} className="bt-makeroom">
+                <span className="bt-k">One {o.typeName} for {o.span}</span>
+                {o.rooms.map((r) => {
+                  const stuck = r.holders.some((h) => h.inHouse);
+                  return (
+                    <div key={r.roomId} className="bt-makeroom-row">
+                      <span>
+                        <b>Room {r.roomNumber}</b> — {r.holders.map((h) => `${h.booking} on ${nightsListWords(h.nights)}`).join("; ")}
+                        {stuck ? <span className="meta"> · their guest is in the room then</span> : null}
+                      </span>
+                      {editable ? (
+                        <Button
+                          kind="secondary"
+                          compact
+                          state={stuck ? "inert" : "default"}
+                          reason={stuck ? "Their guest is in the room on those nights — it cannot be moved for a booking not yet made" : undefined}
+                          onClick={() => setMakeRoom({ targets: [{ roomId: r.roomId, roomNumber: r.roomNumber, nights: r.nightsInWay }], avoid: r.keepFree })}
+                        >
+                          Make room in {r.roomNumber}
+                        </Button>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
           </div>
         </div>
+      ) : null}
+      {makeRoom ? (
+        <MakeRoomOnNights
+          entryId={entry.id}
+          targets={makeRoom.targets}
+          avoidRoomIds={makeRoom.avoid}
+          onClose={() => setMakeRoom(null)}
+          onMoved={() => {
+            void qc.invalidateQueries({ queryKey: ["by-type-preview", entry.id] });
+            void qc.invalidateQueries({ queryKey: ["house-by-type", entry.id] });
+            void qc.invalidateQueries({ queryKey: ["room-chart"] });
+            onHouseChanged?.();
+          }}
+        />
       ) : null}
       {answer?.fits && (answer.check?.moves.length ?? 0) > 0 ? (
         <p className="meta bt-moves">
