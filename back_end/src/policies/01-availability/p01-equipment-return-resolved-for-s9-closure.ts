@@ -10,5 +10,5 @@ export function enforceEquipmentReturnResolvedForS9Closure(input: {
 }) {
   if (!input.allocation || input.allocation.returnConfirmedAt) return;
   if (input.hasDeadlineBreachedTrace && input.hasResolvedTrace) return;
-  throw new StageGateBlockedError("Equipment return not resolved", "EQUIPMENT_RETURN_NOT_RESOLVED");
+  throw new StageGateBlockedError("Something lent to the guest is not back yet — record it before sealing", "EQUIPMENT_RETURN_NOT_RESOLVED");
 }

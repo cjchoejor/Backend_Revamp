@@ -60,11 +60,11 @@ export async function openDispute(
 ) {
   if (!input.entryId?.trim()) throw new ValidationError("entryId is required");
   if (!input.folioId?.trim()) throw new ValidationError("folioId is required");
-  if (!input.title?.trim()) throw new ValidationError("title is required");
+  if (!input.title?.trim()) throw new ValidationError("Give the dispute a title");
 
   const folio = await prisma.folio.findUnique({ where: { id: input.folioId } });
   if (!folio) throw new NotFoundError("Folio");
-  if (folio.entryId !== input.entryId) throw new ValidationError("Folio does not belong to this entry");
+  if (folio.entryId !== input.entryId) throw new ValidationError("That bill is not this booking's — open the booking again");
 
   const disputeId = await allocateReadableId(prisma, "DISPUTE" as const);
   const created = await prisma.disputeRecord.create({
@@ -120,7 +120,7 @@ export async function closeDispute(
   enforceDisputeClosureReasonPresent({ closureReason: input.closureReason });
   const existing = await prisma.disputeRecord.findUnique({ where: { id: disputeId } });
   if (!existing) throw new NotFoundError("DisputeRecord");
-  if (existing.status === "CLOSED") throw new ValidationError("Dispute is already closed");
+  if (existing.status === "CLOSED") throw new ValidationError("This dispute is already closed");
   const now = new Date();
   try {
     await cancelDisputeSlaW27Timers(prisma, disputeId, actorId, "DISPUTE_CLOSED");
@@ -144,11 +144,11 @@ export async function progressDispute(
 ) {
   const d = await prisma.disputeRecord.findUnique({ where: { id: disputeId } });
   if (!d) throw new NotFoundError("DisputeRecord");
-  if (d.status === "CLOSED") throw new ValidationError("Dispute is already closed");
+  if (d.status === "CLOSED") throw new ValidationError("This dispute is already closed");
 
   if (input.status === "IN_PROGRESS") {
     if (d.status !== "OPEN" && d.status !== "REOPENED") {
-      throw new ValidationError("Dispute can only move to IN_PROGRESS from OPEN or REOPENED");
+      throw new ValidationError("Only an open dispute can be taken under review");
     }
     const reviewing = await prisma.disputeRecord.update({
       where: { id: disputeId },
@@ -192,7 +192,7 @@ export async function createGateOverride(
   actorId: string,
   input: { targetStage: Stage; freeTextReason: string },
 ) {
-  if (!input.freeTextReason?.trim()) throw new ValidationError("freeTextReason is required");
+  if (!input.freeTextReason?.trim()) throw new ValidationError("Say what the dispute is about");
   enforceDisputeGateOverrideTargetAllowed({ targetStage: input.targetStage === Stage.S9 ? "S9" : "S8" });
   const created = await prisma.disputeGateOverrideRecord.create({
     data: { disputeId, targetStage: input.targetStage, freeTextReason: input.freeTextReason, createdBy: actorId },

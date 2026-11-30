@@ -1,3 +1,4 @@
+import { nuWords } from "./checkin-payment-service.js";
 import type { PrismaClient } from "@prisma/client";
 import { cleanPaymentBank } from "../../lib/payment-bank.js";
 import { PaymentDirection } from "@prisma/client";
@@ -56,11 +57,11 @@ export async function recordFolioRefund(
   });
   if (!folio?.entry) throw new NotFoundError("Folio");
   if (folio.entry.status !== "ACTIVE") {
-    throw new StateTransitionError("A refund is recorded while the booking is open — this record is sealed");
+    throw new StateTransitionError("This booking is closed — a refund can no longer be recorded on it");
   }
   if (!input.reason?.trim()) throw new ValidationError("Say why the money goes back");
   const amount = toDecimal(input.amount);
-  if (!amount.gt(0)) throw new ValidationError("A refund is a positive amount");
+  if (!amount.gt(0)) throw new ValidationError("Type an amount above zero");
   // From one payer's share (2026-11-26): never more than that payer paid above their own share, so
   // a refund to the guest cannot hand back the agency's money, or the other way round — and the
   // guest's money is not kept to pay what the agency still owes. Without a share: the bill as a whole.
@@ -69,7 +70,7 @@ export async function recordFolioRefund(
   if (overpaid && amount.gt(overpaid)) {
     throw new ValidationError(
       overpaid.gt(0)
-        ? `That is more than the ${overpaid.toFixed(2)} paid above the bill — refund at most ${overpaid.toFixed(2)}`
+        ? `That is more than the ${nuWords(overpaid)} paid above the bill — refund at most ${nuWords(overpaid)}`
         : "Nothing has been paid above the bill — there is nothing to refund",
     );
   }
@@ -78,7 +79,7 @@ export async function recordFolioRefund(
     if (amount.gt(shareOver)) {
       throw new ValidationError(
         shareOver.gt(0)
-          ? `That is more than the ${shareOver.toFixed(2)} paid above this payer's share — refund at most ${shareOver.toFixed(2)}`
+          ? `That is more than the ${nuWords(shareOver)} paid above this payer's share — refund at most ${nuWords(shareOver)}`
           : "This payer has not paid above their share — there is nothing to refund to them",
       );
     }

@@ -6,5 +6,5 @@ import { StageGateBlockedError } from "../../lib/errors.js";
  */
 export function enforceRoomInspectionExistsForS8ToS9(input: { inspection: unknown | null | undefined }) {
   if (input.inspection) return;
-  throw new StageGateBlockedError("Room inspection not complete or deferred", "INSPECTION_NOT_COMPLETE_OR_DEFERRED");
+  throw new StageGateBlockedError("Inspect the rooms, or put the inspection off, before moving to Closed", "INSPECTION_NOT_COMPLETE_OR_DEFERRED");
 }

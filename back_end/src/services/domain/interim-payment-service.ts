@@ -1,3 +1,6 @@
+import { formatMoment } from "../infrastructure/stage-email-helpers.js";
+import { endedWord } from "../../lib/plain-words.js";
+import { nuWords } from "./checkin-payment-service.js";
 import type { PrismaClient } from "@prisma/client";
 import { cleanPaymentBank } from "../../lib/payment-bank.js";
 import { InvoiceState, InvoiceType, PaymentDirection, Prisma, Stage } from "@prisma/client";
@@ -118,8 +121,8 @@ export function resolveInterimDueBy(
 ): Date | null {
   if (input.requested) {
     const d = input.requested instanceof Date ? input.requested : new Date(input.requested);
-    if (Number.isNaN(d.getTime())) throw new ValidationError("Payment due-by is not a valid date/time");
-    if (d.getTime() <= input.now.getTime() + 60_000) throw new ValidationError("Payment due-by must be ahead of now");
+    if (Number.isNaN(d.getTime())) throw new ValidationError("The due time does not read as a date and time");
+    if (d.getTime() <= input.now.getTime() + 60_000) throw new ValidationError("The due time has to be later than now");
     return d;
   }
   if (!policy.enabled) return null;
@@ -232,19 +235,19 @@ export async function recordInterimPaymentPromise(prisma: PrismaClient, actor: A
   });
   if (!req) throw new NotFoundError("InterimPaymentRequest");
   if (req.state !== "REQUESTED" && req.state !== "BILLED") {
-    throw new ValidationError(`This interim bill is ${req.state.toLowerCase()} — nothing is promised against it`);
+    throw new ValidationError(`This mid-stay bill is ${interimStateWord(req.state)} — nothing is promised against it`);
   }
   const now = new Date();
   let promisedBy: Date | null = null;
   if (input.kind === "BY_DATE") {
     if (!input.promisedBy) throw new ValidationError("Pick the date and time the guest promised");
     promisedBy = new Date(input.promisedBy);
-    if (Number.isNaN(promisedBy.getTime())) throw new ValidationError("The promised time is not a valid date/time");
-    if (promisedBy.getTime() <= now.getTime() + 60_000) throw new ValidationError("The promised time must be ahead of now");
+    if (Number.isNaN(promisedBy.getTime())) throw new ValidationError("The promised time does not read as a date and time");
+    if (promisedBy.getTime() <= now.getTime() + 60_000) throw new ValidationError("The promised time has to be later than now");
     const ext = req.stayExtensionRequest;
     if (ext && (ext.state === "REQUESTED" || ext.state === "BILLED") && promisedBy.getTime() > ext.holdExpiresAt.getTime()) {
       throw new ValidationError(
-        `The extra nights are released at ${ext.holdExpiresAt.toISOString().slice(0, 16).replace("T", " ")} UTC if unpaid — the promise has to land before then, or withdraw the extension and request it nearer the time`,
+        `The extra nights are let go at ${formatMoment(ext.holdExpiresAt)} if unpaid — the promised time has to be before then, or cancel the extension and ask for it nearer the time`,
       );
     }
   }
@@ -293,7 +296,7 @@ export async function setInterimPaymentDueBy(prisma: PrismaClient, actor: Actor,
   const req = await prisma.interimPaymentRequest.findUnique({ where: { id: requestId }, include: { entry: { select: { inquiryId: true } } } });
   if (!req) throw new NotFoundError("InterimPaymentRequest");
   if (req.state !== "REQUESTED" && req.state !== "BILLED") {
-    throw new ValidationError(`This interim bill is ${req.state.toLowerCase()} — its due-by no longer applies`);
+    throw new ValidationError(`This mid-stay bill is ${interimStateWord(req.state)} — its due time no longer applies`);
   }
   const now = new Date();
   const policy = await loadInterimReminderPolicy(prisma);
@@ -400,7 +403,7 @@ export async function computeInterimFigures(
   let dueNow: Prisma.Decimal | null = null;
   let balanceAtCheckout: Prisma.Decimal | null = null;
   if (ask) {
-    if (!Number.isFinite(ask.value) || ask.value <= 0) throw new ValidationError("The interim ask must be a positive figure");
+    if (!Number.isFinite(ask.value) || ask.value <= 0) throw new ValidationError("The amount asked must be above zero");
     if (ask.mode === "PERCENT" && ask.value > 100) throw new ValidationError("A percentage ask is at most 100%");
     askAmount = ask.mode === "PERCENT" ? round2(projectedTotal.mul(ask.value).div(100)) : round2(toDecimal(ask.value));
     const stillOwed = projectedTotal.sub(received);
@@ -448,7 +451,7 @@ async function loadEntryForInterim(db: Db, entryId: string) {
     },
   });
   if (!entry) throw new NotFoundError("Entry");
-  if (!entry.folio) throw new ValidationError("This booking has no folio");
+  if (!entry.folio) throw new ValidationError("This booking has no bill yet");
   return entry as typeof entry & { folio: NonNullable<typeof entry.folio> };
 }
 
@@ -474,11 +477,11 @@ export async function createInterimPaymentRequestTx(
 ) {
   const entry = await loadEntryForInterim(tx, input.entryId);
   enforceInterimPaymentStage({ currentStage: entry.currentStage, folioState: entry.folio.state });
-  if (entry.status !== "ACTIVE") throw new ValidationError(`The booking is ${entry.status.toLowerCase()} — its record is read-only`);
-  if (input.figures.dueNow == null || input.figures.askAmount == null) throw new ValidationError("The interim ask has no figure");
+  if (entry.status !== "ACTIVE") throw new ValidationError(entry.status === "PARKED" ? "This booking is parked — resume it first" : `This booking ${endedWord(entry.status)} — it is a read-only record`);
+  if (input.figures.dueNow == null || input.figures.askAmount == null) throw new ValidationError("Put a figure on what the guest pays now");
   if (input.figures.dueNow <= 0) {
     throw new ValidationError(
-      `Nothing is due now — the guest has already paid ${input.figures.receivedSoFar.toFixed(2)} against an ask of ${input.figures.askAmount.toFixed(2)}`,
+      `Nothing is due now — the guest has already paid ${nuWords(input.figures.receivedSoFar)} of the ${nuWords(input.figures.askAmount)} asked`,
     );
   }
   const now = new Date();
@@ -633,16 +636,16 @@ export async function recordInterimPayment(
    */
   opts?: { atDesk?: boolean },
 ) {
-  if (!Number.isFinite(input.amount) || input.amount <= 0) throw new ValidationError("Payment amount must be a positive number");
+  if (!Number.isFinite(input.amount) || input.amount <= 0) throw new ValidationError("Type an amount above zero");
   const out = await prisma.$transaction(async (tx) => {
     const req = await tx.interimPaymentRequest.findUnique({
       where: { id: requestId },
       include: { invoice: true, payments: true, entry: { select: { id: true, status: true, currentStage: true, inquiryId: true } }, folio: true },
     });
     if (!req) throw new NotFoundError("InterimPaymentRequest");
-    if (req.state === "PAID") throw new ValidationError("This interim payment has already been received in full");
-    if (req.state === "WITHDRAWN" || req.state === "LAPSED") throw new ValidationError(`This interim request was ${req.state.toLowerCase()}`);
-    if (req.state === "SUGGESTED") throw new ValidationError("Put a figure on the interim payment first — no bill has been generated yet");
+    if (req.state === "PAID") throw new ValidationError("This mid-stay payment is already received in full");
+    if (req.state === "WITHDRAWN" || req.state === "LAPSED") throw new ValidationError(`This mid-stay bill was ${interimStateWord(req.state)}`);
+    if (req.state === "SUGGESTED") throw new ValidationError("Put a figure on the mid-stay payment first — no bill is made yet");
     enforceInterimPaymentStage({ currentStage: req.entry.currentStage, folioState: req.folio.state });
     let handedOverAtDesk = false;
     if (opts?.atDesk && req.invoice && req.invoice.state === InvoiceState.DRAFT) {
@@ -775,12 +778,12 @@ async function withdrawInterimPaymentRequestInner(prisma: PrismaClient, actor: A
   const out = await prisma.$transaction(async (tx) => {
     const req = await tx.interimPaymentRequest.findUnique({ where: { id: requestId }, include: { entry: { select: { inquiryId: true } } } });
     if (!req) throw new NotFoundError("InterimPaymentRequest");
-    if (req.state === "PAID") throw new ValidationError("A paid interim request cannot be withdrawn — the money is on the folio");
+    if (req.state === "PAID") throw new ValidationError("A paid mid-stay bill cannot be withdrawn — the money is on the bill");
     if (req.state === "WITHDRAWN" || req.state === "LAPSED") return req;
     if (req.stayExtensionRequestId) {
       const ext = await tx.stayExtensionRequest.findUnique({ where: { id: req.stayExtensionRequestId }, select: { state: true } });
       if (ext && (ext.state === "REQUESTED" || ext.state === "BILLED" || ext.state === "PAID")) {
-        throw new ValidationError("This bill belongs to a stay extension — withdraw the extension instead");
+        throw new ValidationError("This bill is for a stay extension — cancel the extension instead");
       }
     }
     const now = new Date();
@@ -1105,4 +1108,17 @@ export async function withdrawInterimPaymentRequest(...args: Parameters<typeof w
   const entryId = (await args[0].interimPaymentRequest.findUnique({ where: { id: args[2] }, select: { entryId: true } }))?.entryId;
   if (entryId) await retireSupersededReplyWaitsBestEffort(args[0], entryId, args[1].actorId);
   return out;
+}
+
+/** Where a mid-stay bill stands, in the desk's words (2026-11-30). */
+function interimStateWord(state: string): string {
+  const w: Record<string, string> = {
+    SUGGESTED: "only suggested",
+    REQUESTED: "made",
+    BILLED: "sent",
+    PAID: "paid",
+    WITHDRAWN: "withdrawn",
+    LAPSED: "lapsed",
+  };
+  return w[state] ?? "closed";
 }

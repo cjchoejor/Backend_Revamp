@@ -50,7 +50,7 @@ export function enforceEntryStageForRoomInspection(input: {
   if (input.currentStage === Stage.S9) {
     if (input.isDeferred) {
       throw new StateTransitionError(
-        "An inspection can only be put off at check-out — after departure, record what the inspection found",
+        "An inspection is put off only at check-out — after the guest has left, record what was found",
         "INSPECTION_DEFER_ONLY_AT_S8",
       );
     }
@@ -64,7 +64,7 @@ export function enforceEntryStageForRoomInspection(input: {
     return;
   }
   throw new StateTransitionError(
-    "A room inspection is recorded at check-out, or after departure to finish one put off at check-out",
+    "A room is inspected at check-out, or after the guest has left to finish one put off then",
     "NOT_AT_S8",
   );
 }

@@ -16,12 +16,12 @@ export function requireDeficientRoomAcknowledgement(
   if (!input?.acknowledgementActorId?.trim() || !input?.acknowledgementAt?.trim()) {
     throw new PolicyGateBlockedError(
       "DEFICIENT_ACKNOWLEDGEMENT_REQUIRED",
-      "DEFICIENT room requires acknowledgement payload",
+      "This room has a fault reported — say you know about it to give it out",
     );
   }
 
   const ackAt = new Date(input.acknowledgementAt);
-  if (Number.isNaN(ackAt.getTime())) throw new ValidationError("Invalid acknowledgementAt datetime");
+  if (Number.isNaN(ackAt.getTime())) throw new ValidationError("The time it was acknowledged does not read as a date");
 
   return { acknowledgementAt: ackAt };
 }
@@ -34,6 +34,6 @@ export function enforceDeficientAssignmentDocumented(input: {
 }) {
   if (!input.deficientAtAssignment) return;
   if (input.acknowledgementActorId && input.acknowledgementAt) return;
-  throw new StageGateBlockedError("DEFICIENT assignment lacks acknowledgement", "DEFICIENT_NOT_DOCUMENTED");
+  throw new StageGateBlockedError("This room has a fault reported — say you know about it to give it out", "DEFICIENT_NOT_DOCUMENTED");
 }
 

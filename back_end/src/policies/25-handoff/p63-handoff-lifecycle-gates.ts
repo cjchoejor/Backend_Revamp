@@ -13,7 +13,7 @@ export function enforceH4InitiatedBeforeS7ToS8UnlessSameDayDeparture(input: {
 }) {
   if (input.h4Valid) return;
   if (input.isSameDayDeparture) return;
-  throw new StageGateBlockedError("H4 must be initiated before S7→S8", "H4_NOT_INITIATED");
+  throw new StageGateBlockedError("Tell the departments the guest is leaving (the departure handoff) before moving to Check-out", "H4_NOT_INITIATED");
 }
 
 /** S9 closure: H5 cannot remain in CREATED/ACCEPTED unless auto-fulfilled. */
@@ -23,7 +23,7 @@ export function enforceH5NotBlockingS9Closure(input: {
   if (!input.h5 || input.h5.isAutoFulfilled) return;
   const s = String(input.h5.state);
   if (s === HandoffState.CREATED || s === HandoffState.ACCEPTED) {
-    throw new StageGateBlockedError("H5 must be fulfilled/closed before entry closure", "H5_NOT_FULFILLED");
+    throw new StageGateBlockedError("The after-stay handoff is not finished yet — it closes once nothing is owed", "H5_NOT_FULFILLED");
   }
 }
 
@@ -51,7 +51,7 @@ export function enforceH4FulfilledOrAutoBeforeS8Exit(input: {
 /** S8→S9: H5 record must exist after checkout handoff build. */
 export function enforceH5PresentForS8ToS9(input: { h5: unknown | null | undefined }) {
   if (input.h5) return;
-  throw new StageGateBlockedError("H5 not created", "H5_NOT_CREATED");
+  throw new StageGateBlockedError("The after-stay handoff has not been started", "H5_NOT_CREATED");
 }
 
 /** S6 check-in completion: H2/H3 in REJECTED require FOM rerouting before exit. */
@@ -60,7 +60,7 @@ export function enforceH2H3NotRejectedAtS6CheckIn(input: {
   h3State: HandoffState | null | undefined;
 }) {
   if (input.h2State === HandoffState.REJECTED || input.h3State === HandoffState.REJECTED) {
-    throw new StageGateBlockedError("H2 or H3 is in REJECTED state — FOM rerouting required", "HANDOFF_REJECTED");
+    throw new StageGateBlockedError("Housekeeping or the kitchen turned the handoff down — the FOM sends it again", "HANDOFF_REJECTED");
   }
 }
 
@@ -82,7 +82,7 @@ export function enforceMandatoryChecklistItemsCompleted(input: {
   if (missing.length > 0) {
     const err = new PolicyGateBlockedError(
       `${input.handoffType}_CHECKLIST_INCOMPLETE`,
-      `Mandatory checklist item${missing.length === 1 ? "" : "s"} not completed: ${missing.join(", ")}`,
+      `Tick every item on the checklist first — still open: ${missing.join(", ")}`,
     );
     // Attach the full missing list on the error so the frontend can inspect it and
     // re-render the checklist with the correct items.
@@ -111,15 +111,27 @@ export function enforceHandoffFulfilmentEvidence(input: {
           : input.handoffType === "H5"
             ? "H5_FULFILMENT_EVIDENCE_INCOMPLETE"
             : "FULFILMENT_EVIDENCE_INCOMPLETE",
-        `fulfilmentEvidence.${key} is required`,
+        `The handoff needs ${HANDOFF_EVIDENCE_WORD[key] ?? "one more answer"} first`,
       );
     }
   }
 
   if (input.handoffType === "H1" && ev.readinessConfirmed !== true) {
-    throw new PolicyGateBlockedError("ROOM_NOT_READY", "readinessConfirmed must be true when room is ready");
+    throw new PolicyGateBlockedError("ROOM_NOT_READY", "The room is not ready yet — the handoff waits for it");
   }
 
   return ev;
 }
 
+/** What a handoff's fulfilment needs, in the desk's words (2026-11-30). */
+const HANDOFF_EVIDENCE_WORD: Record<string, string> = {
+  chargesPostedConfirmation: "the charges posted",
+  roomInspectionStatus: "the room inspection",
+  damageAssessmentStatus: "the answer on any damage",
+  deficientFlagFinalStatus: "the answer on the room's fault",
+  resolutionBasis: "what settled the bill",
+  roomAssignmentId: "the room",
+  readinessConfirmed: "the room ready",
+  paymentStatusConfirmed: "the payment",
+  ceilingProximityAddressed: "the credit ceiling",
+};

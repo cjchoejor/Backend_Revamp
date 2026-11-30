@@ -5,7 +5,7 @@ import { StateTransitionError } from "../../lib/errors.js";
 /** Policy 31 — S7 charge posting requires LIVE folio. */
 export function enforceFolioLiveForS7ChargePosting(input: { folioState: FolioState }) {
   if (input.folioState === FolioState.LIVE) return;
-  throw new StateTransitionError(`Folio must be LIVE at S7 (current: ${input.folioState})`);
+  throw new StateTransitionError("Charges go on the bill once the guest is checked in — this bill is not open");
 }
 
 /** Policy 1 — S7 charge posting requires entry at S7. */
@@ -29,5 +29,5 @@ export function enforceEntryAtS7OrS8ForChargePosting(input: { currentStage: Stag
 export function enforceFolioLiveForNightAuditProcessing(input: { folioState: FolioState | string }) {
   const s = String(input.folioState);
   if (s === FolioState.LIVE || s === "LIVE") return;
-  throw new StateTransitionError("Folio must be LIVE for night audit processing");
+  throw new StateTransitionError("A night is posted once the bill is open — the guest is not checked in");
 }

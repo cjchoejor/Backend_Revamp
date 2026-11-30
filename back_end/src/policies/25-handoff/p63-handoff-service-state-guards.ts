@@ -14,13 +14,13 @@ export function enforceHandoffAcceptTypeSupported(configKey: string | null): ass
 export function enforceHandoffInCreatedStateForAccept(input: { handoffType: HandoffType; state: HandoffState }) {
   if (input.handoffType === HandoffType.H1) {
     if (input.state !== HandoffState.CREATED) {
-      throw new StateTransitionError(`H1 must be in CREATED state to accept (current: ${input.state})`);
+      throw new StateTransitionError("This handoff is already accepted");
     }
     return;
   }
   if (input.handoffType === HandoffType.H2 || input.handoffType === HandoffType.H3) {
     if (input.state !== HandoffState.CREATED) {
-      throw new StateTransitionError(`Handoff must be in CREATED state to accept (current: ${input.state})`);
+      throw new StateTransitionError("This handoff is already accepted");
     }
     return;
   }
@@ -62,24 +62,24 @@ export function enforceHandoffFulfilTypeSupported(
 export function enforceHandoffFulfilStateH1(input: { handoffType: HandoffType; state: HandoffState }) {
   if (input.handoffType !== HandoffType.H1) return;
   if (input.state === HandoffState.CREATED) {
-    throw new StateTransitionError("H1 cannot move to FULFILLED from CREATED — accept first");
+    throw new StateTransitionError("Accept the handoff first, then mark it done");
   }
   if (input.state !== HandoffState.ACCEPTED) {
-    throw new StateTransitionError(`H1 must be in ACCEPTED state to fulfil (current: ${input.state})`);
+    throw new StateTransitionError("Accept the handoff first, then mark it done");
   }
 }
 
 export function enforceHandoffFulfilStateH4(input: { handoffType: HandoffType; state: HandoffState }) {
   if (input.handoffType !== HandoffType.H4) return;
   if (input.state === HandoffState.REJECTED || input.state === HandoffState.CLOSED) {
-    throw new StateTransitionError(`H4 cannot be fulfilled from state ${input.state}`);
+    throw new StateTransitionError("The departure handoff is already done, or was turned down");
   }
 }
 
 export function enforceHandoffFulfilStateH5(input: { handoffType: HandoffType; state: HandoffState }) {
   if (input.handoffType !== HandoffType.H5) return;
   if (input.state === HandoffState.REJECTED || input.state === HandoffState.CLOSED) {
-    throw new StateTransitionError(`H5 cannot be fulfilled from state ${input.state}`);
+    throw new StateTransitionError("The after-stay handoff is already done");
   }
 }
 
@@ -115,7 +115,7 @@ export function enforceHandoffRejectTypeSupported(input: { handoffType: HandoffT
 
 export function enforceHandoffRejectableState(input: { state: HandoffState }) {
   if (input.state !== HandoffState.REJECTED && input.state !== HandoffState.CLOSED) return;
-  throw new StateTransitionError(`Cannot reject handoff in state ${input.state}`);
+  throw new StateTransitionError("This handoff can no longer be turned down — it is already accepted or done");
 }
 
 export function enforceHandoffConfigKeyPresentForH4(configKey: string | null): asserts configKey is string {

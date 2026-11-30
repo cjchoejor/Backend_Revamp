@@ -194,9 +194,9 @@ export async function setEntryApartmentAmenities(
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const dayOf = (s: string) => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) throw new ValidationError(`${s || "A day"} is not a date (YYYY-MM-DD)`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) throw new ValidationError(`${s || "A day"} does not read as a date`);
   const d = new Date(`${s}T00:00:00.000Z`);
-  if (Number.isNaN(d.getTime())) throw new ValidationError(`${s} is not a real date`);
+  if (Number.isNaN(d.getTime())) throw new ValidationError(`${s} does not read as a date`);
   return d;
 };
 const nightsBetween = (a: Date, b: Date) => Math.round((b.getTime() - a.getTime()) / DAY);

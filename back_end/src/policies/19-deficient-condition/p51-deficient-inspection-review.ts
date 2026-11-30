@@ -13,7 +13,7 @@ export function enforceInspectionCarriesFinalDeficientFlagStatus(input: {
   if (input.deficientFlagStatus !== "NOT_APPLICABLE") return;
   throw new PolicyGateBlockedError(
     "DEFICIENT_REQUIRES_FLAG_STATUS",
-    "Active DEFICIENT flag exists — inspection must carry final deficient status",
+    "This room has a fault open — say at the inspection whether it is still there",
   );
 }
 

@@ -7,7 +7,7 @@ export function enforceChargeDateNotSealedByCompleteNightAudit(input: {
   operatingDateIso: string;
 }) {
   if (input.nightAuditRecord?.runStatus !== NightAuditRunStatus.COMPLETE) return;
-  throw new StateTransitionError("Charge date is sealed by completed night audit", "SEALED_AUDIT_DATE", {
+  throw new StateTransitionError("The night audit has closed that day — date the charge today", "SEALED_AUDIT_DATE", {
     operatingDate: input.operatingDateIso,
   });
 }

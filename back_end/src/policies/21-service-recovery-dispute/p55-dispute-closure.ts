@@ -7,6 +7,6 @@ import { PolicyGateBlockedError } from "../../lib/errors.js";
  */
 export function enforceDisputeClosureReasonPresent(input: { closureReason: string | null | undefined }) {
   if (input.closureReason?.trim()) return;
-  throw new PolicyGateBlockedError("DISPUTE_CLOSURE_REASON_REQUIRED", "closureReason is required to close a dispute");
+  throw new PolicyGateBlockedError("DISPUTE_CLOSURE_REASON_REQUIRED", "Say why the dispute is closed");
 }
 

@@ -46,7 +46,7 @@ export async function getEntryWithRoom(db: DbClient, entryId: string) {
   });
   if (!entry) throw new NotFoundError("Entry");
   const assignment = entry.roomAssignments[0];
-  if (!assignment) throw new ValidationError("Entry has no room assignment");
+  if (!assignment) throw new ValidationError("This booking has no room handed out");
   const room = await db.room.findUnique({ where: { id: assignment.roomId } });
   if (!room) throw new NotFoundError("Room");
   return { entry, room, assignment };
@@ -66,7 +66,7 @@ export async function recordKeyReturn(
     lostRooms?: Array<{ roomId: string; note: string }>;
   },
 ) {
-  if (!Number.isInteger(input.keyCountReturned) || input.keyCountReturned < 0) throw new ValidationError("keyCountReturned must be a non-negative integer");
+  if (!Number.isInteger(input.keyCountReturned) || input.keyCountReturned < 0) throw new ValidationError("The number of keys back must be a whole number");
   const { entry, room } = await getEntryWithRoom(prisma, entryId);
   enforceEntryAtS8ForKeyReturn({ currentStage: entry.currentStage });
   // Keys the guest still HOLDS at checkout (2026-08-14): per-room stamps on the assignment
@@ -84,9 +84,9 @@ export async function recordKeyReturn(
   }
   const lostRoomIds = [...new Set([...(input.lostRoomIds ?? []), ...(input.lostRooms ?? []).map((r) => r.roomId)])];
   const lost = lostRoomIds.length > 0 ? lostRoomIds.length : input.keyCountLost ?? 0;
-  if (!Number.isInteger(lost) || lost < 0) throw new ValidationError("keyCountLost must be a non-negative integer");
+  if (!Number.isInteger(lost) || lost < 0) throw new ValidationError("The number of keys lost must be a whole number");
   if (lostRoomIds.length > 0 && input.keyCountLost != null && input.keyCountLost !== lostRoomIds.length) {
-    throw new ValidationError("keyCountLost must equal the number of rooms named in lostRoomIds");
+    throw new ValidationError("The keys lost do not match the rooms marked Lost — mark each lost key on its room");
   }
   if (input.keyCountReturned + lost > issued) {
     throw new ValidationError(`Keys back (${input.keyCountReturned}) and keys lost (${lost}) cannot be more than the ${issued} out with the guest`);
@@ -104,7 +104,7 @@ export async function recordKeyReturn(
   // Every key out answered — returned, or lost with its reason — needs no other note.
   const accounted = lostRoomIds.length === lost && unexplained.length === 0 && input.keyCountReturned + lost === issued;
   if (!reconciled && !note && !accounted) {
-    throw new ValidationError("reconciliationNote is required when keyCountReturned differs from keysIssuedCount");
+    throw new ValidationError("Fewer keys came back than went out — say what happened to the rest");
   }
 
   // Room-wise return (2026-08-17, operator request — mirrors check-in's issuedKeyRoomIds):
@@ -124,7 +124,7 @@ export async function recordKeyReturn(
     });
     for (const rid of lostRoomIds) {
       const rs = lostRows.filter((r) => r.roomId === rid);
-      if (rs.length === 0) throw new ValidationError("lostRoomIds contains a room that is not part of this booking");
+      if (rs.length === 0) throw new ValidationError("A room marked Lost is not on this booking");
       const outstanding = rs.filter((r) => r.keyIssuedAt && !r.keyReturnedAt && !r.keyLostAt);
       if (outstanding.length === 0) throw new ValidationError(`Room ${rs[0].room.roomNumber} has no key out to lose`);
       const why = noteFor.get(rid) ?? note ?? null;
@@ -139,7 +139,7 @@ export async function recordKeyReturn(
     });
     for (const rid of returnedRoomIds) {
       const rs = keyRows.filter((r) => r.roomId === rid);
-      if (rs.length === 0) throw new ValidationError(`returnedRoomIds contains a room that is not part of this booking`);
+      if (rs.length === 0) throw new ValidationError("A room marked Returned is not on this booking");
       const outstanding = rs.filter((r) => r.keyIssuedAt && !r.keyReturnedAt && !r.keyLostAt);
       if (outstanding.length === 0) {
         throw new ValidationError(`Room ${rs[0].room.roomNumber} has no key out to return`);
@@ -227,19 +227,19 @@ export async function recordInspection(
     precomputedStanding?: BookingInspectionStanding;
   },
 ) {
-  if (typeof input.isDeferred !== "boolean") throw new ValidationError("isDeferred is required");
-  if (!input.deficientFlagStatus) throw new ValidationError("deficientFlagStatus is required");
-  if (typeof input.damageFound !== "boolean") throw new ValidationError("damageFound is required");
+  if (typeof input.isDeferred !== "boolean") throw new ValidationError("Say whether the inspection is done now or put off");
+  if (!input.deficientFlagStatus) throw new ValidationError("Answer whether the room's fault is still there");
+  if (typeof input.damageFound !== "boolean") throw new ValidationError("Say whether any damage was found");
   if (input.damageFound === true && !input.damageNotes?.trim()) throw new ValidationError("Say what the damage is");
   // Asked each time (2026-10-26, operator ruling): a damage may or may not stop the room being sold.
   if (input.damageFound === true && !input.isDeferred && typeof input.damageStopsSale !== "boolean") {
     throw new ValidationError("Say whether the damage stops the room being sold");
   }
   if (input.deficientFlagStatus !== "NOT_APPLICABLE" && !input.deficientConditionId?.trim()) {
-    throw new ValidationError("deficientConditionId is required when deficientFlagStatus is not NOT_APPLICABLE");
+    throw new ValidationError("Name the fault report this answer is about");
   }
   if (input.deficientFlagStatus === "UNRESOLVED_AT_CHECKOUT" && !input.inspectorAssessment?.trim()) {
-    throw new ValidationError("inspectorAssessment is required when deficientFlagStatus = UNRESOLVED_AT_CHECKOUT");
+    throw new ValidationError("The fault is still there — say what was found");
   }
 
   const { entry } = await getEntryWithRoom(prisma, entryId);
@@ -514,7 +514,7 @@ export async function completeCheckoutPhysicalDeparture(db: DbClient, entryId: s
     include: { folio: true, reservation: true, roomAssignments: { orderBy: { createdAt: "desc" }, include: { room: true } } },
   });
   if (!entry) throw new NotFoundError("Entry");
-  if (entry.roomAssignments.length === 0) throw new ValidationError("Entry has no room assignment");
+  if (entry.roomAssignments.length === 0) throw new ValidationError("This booking has no room handed out");
   enforceEntryAtS8ForCheckoutCompletion({ currentStage: entry.currentStage });
 
   // The rooms the guest leaves NOW — the rows that run to the checkout morning (2026-11-26,

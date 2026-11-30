@@ -1,3 +1,4 @@
+import { dayWord } from "../../lib/plain-words.js";
 import { readApprovalRoles } from "../../lib/approval-roles.js";
 import { FolioLineType, FolioState, Prisma, Stage, type PrismaClient } from "@prisma/client";
 import { allocateFolioLineId } from "../../lib/readable-id.js";
@@ -275,8 +276,8 @@ export async function postCharge(
   },
 ) {
   if (!input.entryId?.trim()) throw new ValidationError("entryId is required");
-  if (!input.description?.trim()) throw new ValidationError("description is required");
-  if (!Number.isFinite(input.amount)) throw new ValidationError("amount must be a number");
+  if (!input.description?.trim()) throw new ValidationError("Say what the charge is for");
+  if (!Number.isFinite(input.amount)) throw new ValidationError("Type the amount");
   // A charge adds to the bill; only a credit note takes money off (2026-09-19). A negative
   // "charge" posted from the desk became an untaxed credit the front desk could give itself —
   // credit notes are the FOM's act and carry their service charge and GST back — and a zero
@@ -288,10 +289,10 @@ export async function postCharge(
         : "A charge is an amount above zero — to take money off the bill, correct the charge or post a credit note (the FOM's)",
     );
   }
-  if (!input.chargeDate?.trim()) throw new ValidationError("chargeDate is required");
+  if (!input.chargeDate?.trim()) throw new ValidationError("Pick the day of the charge");
 
   const parsedChargeDate = new Date(input.chargeDate);
-  if (Number.isNaN(parsedChargeDate.getTime())) throw new ValidationError("chargeDate must be a valid ISO date");
+  if (Number.isNaN(parsedChargeDate.getTime())) throw new ValidationError("The day of the charge does not read as a date");
   // A charge is dated on the HOTEL's calendar (2026-09-17). A date-only value — the S7 form's
   // "2026-09-17", the S8 checkout day, the night audit's operating date — is stored at UTC
   // midnight and passes through unchanged. An instant ("now", which credit notes and S9 send)
@@ -303,13 +304,13 @@ export async function postCharge(
   // any charge dated past the hotel's today is that kind of mistake.
   if (chargeDate.getTime() > hotelTodayUtc().getTime()) {
     throw new ValidationError(
-      `A charge cannot be dated after today at the hotel (${hotelTodayUtc().toISOString().slice(0, 10)}) — date it the day it was consumed`,
+      `A charge cannot be dated after today (${dayWord(hotelTodayUtc())}) — date it the day it was used`,
     );
   }
 
   const folio = await prisma.folio.findUnique({ where: { id: folioId } });
   if (!folio) throw new NotFoundError("Folio");
-  if (folio.entryId !== input.entryId) throw new ValidationError("Folio does not belong to this entry");
+  if (folio.entryId !== input.entryId) throw new ValidationError("That bill is not this booking's — open the booking again");
   enforceFolioLiveForS7ChargePosting({ folioState: folio.state });
 
   const entry = await prisma.entry.findUnique({ where: { id: input.entryId }, include: { reservation: true } });
@@ -325,13 +326,13 @@ export async function postCharge(
   // `folio_line_target_xor` backs this up, but refuse here so the caller gets a clear message
   // instead of a constraint violation.
   if (chargeRoomId && chargeSpaceId) {
-    throw new ValidationError("A charge belongs to a room OR a space, not both — omit one");
+    throw new ValidationError("A charge is for a room or a hall, not both — take one off");
   }
   if (chargeRoomId) {
     const owned = await prisma.roomAssignment.findFirst({
       where: { entryId: input.entryId, roomId: chargeRoomId },
     });
-    if (!owned) throw new ValidationError("roomId is not a room of this booking");
+    if (!owned) throw new ValidationError("That room is not on this booking — pick one of its rooms");
   }
   // Same rule for a space: any space this entry was ever allocated qualifies, whatever state
   // that allocation is in — a released hall's projector charge is still real, exactly as a
@@ -340,7 +341,7 @@ export async function postCharge(
     const allocated = await prisma.spaceAllocation.findFirst({
       where: { entryId: input.entryId, spaceId: chargeSpaceId },
     });
-    if (!allocated) throw new ValidationError("spaceId is not a space of this booking");
+    if (!allocated) throw new ValidationError("That hall or space is not on this booking");
   }
 
   await ensureChargeDateNotSealed(prisma, chargeDate);
@@ -506,9 +507,9 @@ export async function postCreditNote(
   actorId: string,
   input: { entryId: string; description: string; amount: number; currency?: string; creditDate: string; roomId?: string; spaceId?: string },
 ) {
-  if (!Number.isFinite(input.amount) || input.amount <= 0) throw new ValidationError("amount must be a positive number");
+  if (!Number.isFinite(input.amount) || input.amount <= 0) throw new ValidationError("Type an amount above zero");
   const creditDate = new Date(input.creditDate);
-  if (Number.isNaN(creditDate.getTime())) throw new ValidationError("creditDate must be a valid ISO date");
+  if (Number.isNaN(creditDate.getTime())) throw new ValidationError("The day of the credit note does not read as a date");
 
   return postCharge(prisma, folioId, actorId, {
     entryId: input.entryId,
@@ -544,38 +545,38 @@ export async function correctCharge(
     onPostedTx?: (tx: Prisma.TransactionClient, line: { id: string }, outcome: unknown) => Promise<void>;
   },
 ) {
-  if (!input.originalFolioLineId?.trim()) throw new ValidationError("originalFolioLineId is required");
+  if (!input.originalFolioLineId?.trim()) throw new ValidationError("Pick the charge to correct");
   if (!input.reason?.trim()) throw new ValidationError("reason is required");
-  if (!input.correctionDate?.trim()) throw new ValidationError("correctionDate is required");
+  if (!input.correctionDate?.trim()) throw new ValidationError("Pick the day of the correction");
 
   const hasDelta =
     input.correctionAmount != null && Number.isFinite(input.correctionAmount) && input.correctionAmount !== 0;
   const hasTarget = input.correctToAmount != null && Number.isFinite(input.correctToAmount);
   if (hasDelta && hasTarget) {
-    throw new ValidationError("Provide either correctionAmount or correctToAmount, not both");
+    throw new ValidationError("Give the correction as a change or as the new amount, not both");
   }
   if (!hasDelta && !hasTarget) {
-    throw new ValidationError("Provide correctionAmount (signed delta) or correctToAmount (target net for the charge line)");
+    throw new ValidationError("Give the correction: how much to change the charge by, or its new amount");
   }
 
   const parsedCorrectionDate = new Date(input.correctionDate);
-  if (Number.isNaN(parsedCorrectionDate.getTime())) throw new ValidationError("correctionDate must be a valid ISO date");
+  if (Number.isNaN(parsedCorrectionDate.getTime())) throw new ValidationError("The day of the correction does not read as a date");
   // Same rule as a charge: the hotel day the correction falls on (see postCharge).
   const correctionDate = hotelTodayUtc(parsedCorrectionDate);
 
   const original = await prisma.folioLine.findUnique({ where: { id: input.originalFolioLineId } });
   if (!original) throw new NotFoundError("FolioLine");
-  if (original.folioId !== folioId) throw new ValidationError("originalFolioLineId does not belong to this folio");
+  if (original.folioId !== folioId) throw new ValidationError("That charge is not on this bill — pick it again");
   if (isSalesTaxLine(original.description) || classifyFolioLine(original) !== "CHARGE") {
-    throw new ValidationError("Correct the underlying charge line, not its service-charge / GST line");
+    throw new ValidationError("Pick the charge itself — its service charge and GST move with it");
   }
   if (isCorrectionLine(original.description)) {
-    throw new ValidationError("Select the original charge line, not an earlier correction line");
+    throw new ValidationError("Pick the charge itself, not an earlier correction of it");
   }
 
   const folio = await prisma.folio.findUnique({ where: { id: folioId } });
   if (!folio) throw new NotFoundError("Folio");
-  if (folio.entryId !== input.entryId) throw new ValidationError("Folio does not belong to this entry");
+  if (folio.entryId !== input.entryId) throw new ValidationError("That bill is not this booking's — open the booking again");
 
   const entry = await prisma.entry.findUnique({ where: { id: input.entryId } });
   if (!entry) throw new NotFoundError("Entry");
@@ -602,7 +603,7 @@ export async function correctCharge(
   const originalAmount = num(original.amount);
   if (hasTarget && input.correctToAmount! < 0 && originalAmount > 0) {
     throw new ValidationError(
-      'A negative "correct to" amount is not a valid net charge. To reduce this line, send correctionAmount (e.g. −50 to lower a 200 charge by 50).',
+      "The new amount cannot be below zero — to lower the charge, give how much to take off it (−50 takes Nu 50 off)",
     );
   }
   // "Set net to" measures against what the charge stands at NOW — the original plus every
@@ -617,7 +618,7 @@ export async function correctCharge(
   const currentNet = originalAmount + priorCorrections.reduce((acc, l) => acc + num(l.amount), 0);
   const delta = hasTarget ? input.correctToAmount! - currentNet : input.correctionAmount!;
   if (!Number.isFinite(delta) || delta === 0) {
-    throw new ValidationError("Correction would not change the charge amount");
+    throw new ValidationError("That is the charge as it stands — there is nothing to correct");
   }
 
   await ensureChargeDateNotSealed(prisma, correctionDate);

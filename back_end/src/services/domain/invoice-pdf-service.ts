@@ -562,7 +562,7 @@ export async function renderInvoicePreviewHtml(
     return { html: m.html, invoiceRef: m.invoiceRef };
   }
   if (inv.invoiceType !== InvoiceType.PROFORMA) {
-    throw new ValidationError("Inline preview is available for proforma and interim invoices only");
+    throw new ValidationError("This paper has no preview here — open its PDF");
   }
   const m = await buildProformaDocRender(prisma, inv, opts);
   return { html: m.html, invoiceRef: m.invoiceRef };

@@ -6,5 +6,5 @@ import { StageGateBlockedError } from "../../lib/errors.js";
  */
 export function enforceDeficientRecordsHaveTerminalStatusForS7ToS8(input: { hasDeficientWithoutFinalStatus: boolean }) {
   if (!input.hasDeficientWithoutFinalStatus) return;
-  throw new StageGateBlockedError("DEFICIENT condition missing final status", "DEFICIENT_NO_FINAL_STATUS");
+  throw new StageGateBlockedError("A fault on this room has no answer yet — say whether it was put right", "DEFICIENT_NO_FINAL_STATUS");
 }

@@ -11,5 +11,5 @@ export function enforceEntryAtS9ForS9Closure(input: { currentStage: Stage }) {
 /** Policy 1 — S9 closure must not run on an already-CLOSED entry. */
 export function enforceEntryNotAlreadyClosed(input: { status: EntryStatus }) {
   if (input.status !== EntryStatus.CLOSED) return;
-  throw new StateTransitionError("Entry is already CLOSED");
+  throw new StateTransitionError("This booking is already closed and sealed");
 }

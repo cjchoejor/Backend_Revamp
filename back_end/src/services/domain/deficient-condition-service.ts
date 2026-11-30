@@ -51,7 +51,7 @@ export async function assertCategoryAllowed(prisma: PrismaClient, category: stri
         .map((c) => c.code)
     : [];
   if (allowed.length && !allowed.includes(category)) {
-    throw new ValidationError(`Category "${category}" is not in the active deficient categories list`);
+    throw new ValidationError(`"${category}" is not one of the hotel's kinds of fault — pick one from the list`);
   }
 }
 
@@ -116,11 +116,11 @@ export async function reportDeficiency(
   },
   actor: DeficientActor,
 ) {
-  if (!input.description?.trim()) throw new ValidationError("description is required");
+  if (!input.description?.trim()) throw new ValidationError("Say what the fault is");
   const roomId = "roomId" in target ? target.roomId : undefined;
   const spaceId = "spaceId" in target ? target.spaceId : undefined;
-  if (!roomId && !spaceId) throw new ValidationError("Either roomId or spaceId is required");
-  if (roomId && spaceId) throw new ValidationError("Provide exactly one of roomId or spaceId");
+  if (!roomId && !spaceId) throw new ValidationError("Pick the room or the hall with the fault");
+  if (roomId && spaceId) throw new ValidationError("A fault is for a room or a hall, not both — take one off");
 
   if (roomId) {
     const room = await prisma.room.findUnique({ where: { id: roomId }, select: { id: true } });
@@ -136,7 +136,7 @@ export async function reportDeficiency(
   const hours = await resolveDeficiencyDeadlineHours(prisma);
   const deadline = input.resolutionDeadline ?? new Date(now.getTime() + hours * 3600 * 1000);
   if (Number.isNaN(deadline.getTime()) || deadline.getTime() <= now.getTime()) {
-    throw new ValidationError("resolutionDeadline must be a future timestamp");
+    throw new ValidationError("The fix-by time has to be later than now");
   }
   const selfVerified = isVerifyingAuthority(actor.actorLevel);
 
@@ -201,16 +201,16 @@ export async function verifyDeficiency(
   actor: DeficientActor,
 ) {
   if (!isVerifyingAuthority(actor.actorLevel)) {
-    throw new ValidationError("Verifying a deficiency requires L2 authority or above");
+    throw new ValidationError("Only the FOM or above confirms a fault report");
   }
   const record = await prisma.deficientConditionRecord.findUnique({ where: { id: recordId } });
   if (!record) throw new NotFoundError("DeficientConditionRecord");
   if (record.verificationStatus !== DeficientVerificationStatus.PENDING_VERIFICATION) {
-    throw new ValidationError(`Report is already ${record.verificationStatus}`);
+    throw new ValidationError(`This fault report is already ${record.verificationStatus === "VERIFIED" ? "confirmed" : record.verificationStatus === "REJECTED" ? "turned down" : "answered"}`);
   }
   // A rejection overrules a reporter, so it owes them a reason.
   if (!input.accept && !input.notes?.trim()) {
-    throw new ValidationError("A reason is required when rejecting a reported deficiency");
+    throw new ValidationError("Say why the fault report is turned down");
   }
 
   const now = new Date();

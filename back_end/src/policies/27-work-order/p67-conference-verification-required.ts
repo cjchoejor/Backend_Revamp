@@ -12,5 +12,5 @@ export async function enforceConferenceVerificationBeforeConfirmation(
     where: { entryId: input.entryId, eventType: "CONFERENCE.VERIFIED" },
     orderBy: { timestamp: "desc" },
   });
-  if (!ok) throw new PolicyGateBlockedError("CONFERENCE_VERIFICATION_REQUIRED", "Conference verification must be completed by FOM before confirmation");
+  if (!ok) throw new PolicyGateBlockedError("CONFERENCE_VERIFICATION_REQUIRED", "The FOM checks the conference's details before it is reserved");
 }

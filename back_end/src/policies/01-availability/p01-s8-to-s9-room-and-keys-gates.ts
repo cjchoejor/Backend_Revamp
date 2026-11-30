@@ -7,7 +7,7 @@ import { StageGateBlockedError } from "../../lib/errors.js";
  */
 export function enforceRoomDepartedDirtyForS8ToS9(input: { currentClaimState: InventoryClaimState }) {
   if (input.currentClaimState === InventoryClaimState.DEPARTED_DIRTY) return;
-  throw new StageGateBlockedError("Room must be DEPARTED_DIRTY before S9", "ROOM_NOT_DEPARTED_DIRTY");
+  throw new StageGateBlockedError("The rooms are not released yet — settle the bill, which releases them, before moving to Closed", "ROOM_NOT_DEPARTED_DIRTY");
 }
 
 /**
@@ -15,5 +15,5 @@ export function enforceRoomDepartedDirtyForS8ToS9(input: { currentClaimState: In
  */
 export function enforceKeyReturnRecordedForS8ToS9(input: { keyReturn: unknown | null | undefined }) {
   if (input.keyReturn) return;
-  throw new StageGateBlockedError("Key return not recorded", "KEY_RETURN_NOT_RECORDED");
+  throw new StageGateBlockedError("Record the keys first — returned or lost", "KEY_RETURN_NOT_RECORDED");
 }

@@ -291,7 +291,7 @@ type Composed = {
 
 async function compose(prisma: PrismaClient, entryId: string, opts?: { nightsMode?: NightsMode }): Promise<Composed> {
   const entry = await loadContext(prisma, entryId);
-  if (!entry.folio) throw new ValidationError("This booking has no folio yet — nothing to bill.");
+  if (!entry.folio) throw new ValidationError("This booking has no bill yet.");
   const [hotel, { gstRate, serviceChargeRate: svcRate }] = await Promise.all([loadHotelProfileForRender(prisma), resolveChargeRates(prisma)]);
   const stay = stayFrame(entry);
   const figures = buildFinalInvoiceFigures(
@@ -385,7 +385,7 @@ function billBody(c: Composed, stayExtra: Array<{ k: string; v: string; strong?:
 
 function renderInterimStatement(c: Composed): string {
   if (c.entry.folio?.state !== "LIVE" || c.entry.currentStage !== "S7") {
-    throw new ValidationError("The interim folio statement is issued during the stay only (S7, folio live) — at check-out the Master Bill is the bill.");
+    throw new ValidationError("The tentative invoice is for the stay only — at check-out the master bill is the bill.");
   }
   const nights = nightsLine(c.stay, c.asAt);
   return renderLegphelInterimStatementHtml({
@@ -430,7 +430,7 @@ function renderTaxInvoiceDraft(c: Composed): string {
   if (issued) {
     throw new PolicyGateBlockedError(
       "TAX_INVOICE_ISSUED",
-      `The tax invoice has been issued as ${issued.invoiceNumber ?? issued.id} — open the issued document; a fiscal document is never recomposed.`,
+      `The tax invoice has been issued as ${issued.invoiceNumber ?? issued.id} — open it from its row.`,
       { invoiceId: issued.id },
     );
   }

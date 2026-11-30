@@ -5,7 +5,7 @@ import { StageGateBlockedError } from "../../lib/errors.js";
  */
 export function enforceOccupiedRoomAssignmentForS7ToS8(input: { assignment: unknown | null | undefined }) {
   if (input.assignment) return;
-  throw new StageGateBlockedError("Occupied room is required to exit S7", "NO_OCCUPIED_ROOM");
+  throw new StageGateBlockedError("No room reads as in use by this guest — check the rooms before moving to Check-out", "NO_OCCUPIED_ROOM");
 }
 
 /**
@@ -13,5 +13,5 @@ export function enforceOccupiedRoomAssignmentForS7ToS8(input: { assignment: unkn
  */
 export function enforceCheckoutDatePresentForS7ToS8(input: { checkout: Date | null | undefined }) {
   if (input.checkout) return;
-  throw new StageGateBlockedError("checkOutDate missing", "MISSING_CHECKOUT_DATE");
+  throw new StageGateBlockedError("This booking has no check-out date", "MISSING_CHECKOUT_DATE");
 }

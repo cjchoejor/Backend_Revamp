@@ -20,16 +20,16 @@ export function enforceConferenceSpaceAllocationForS1Exit(input: {
   if (input.useType !== "CONFERENCE") return;
   const allocs = input.spaceAllocations ?? [];
   if (allocs.length === 0) {
-    throw new StageGateBlockedError("Conference entries require space allocation at S1", "MISSING_SPACE_ALLOCATION");
+    throw new StageGateBlockedError("A conference booking needs its hall chosen at Inquiry", "MISSING_SPACE_ALLOCATION");
   }
   const alloc = allocs[0];
   const attendeeCount = Number((alloc?.eventBlock as { attendeeCount?: number } | null | undefined)?.attendeeCount);
   const seatingConfig = (alloc?.eventBlock as { seatingConfig?: unknown } | null | undefined)?.seatingConfig;
   if (!Number.isFinite(attendeeCount) || attendeeCount < 1) {
-    throw new StageGateBlockedError("Conference attendeeCount required in eventBlock", "MISSING_ATTENDEE_COUNT");
+    throw new StageGateBlockedError("Say how many attend the conference", "MISSING_ATTENDEE_COUNT");
   }
   if (!seatingConfig) {
-    throw new StageGateBlockedError("Conference seatingConfig required in eventBlock", "MISSING_SEATING_CONFIG");
+    throw new StageGateBlockedError("Say how the hall is set out for the conference", "MISSING_SEATING_CONFIG");
   }
   const cap = Number(alloc?.space?.capacity ?? (alloc?.space as { defaultCapacity?: number } | null | undefined)?.defaultCapacity ?? 0);
   enforceConferenceSpaceAttendeeCapacity({ attendeeCount, capacity: cap });

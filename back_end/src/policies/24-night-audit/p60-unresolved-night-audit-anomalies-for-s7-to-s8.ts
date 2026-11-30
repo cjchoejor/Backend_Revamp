@@ -7,7 +7,7 @@ import { StageGateBlockedError } from "../../lib/errors.js";
 export function enforceNoUnresolvedNightAuditAnomaliesForS7ToS8(input: { unresolvedCount: number }) {
   if (input.unresolvedCount <= 0) return;
   throw new StageGateBlockedError(
-    "Unresolved night audit anomalies for this entry block S7→S8",
+    "The night audit flagged a problem on this booking's bill that is not settled yet — put it right before moving to Check-out",
     "NIGHT_AUDIT_ANOMALY_UNRESOLVED",
   );
 }
@@ -16,7 +16,7 @@ export function enforceNoUnresolvedNightAuditAnomaliesForS7ToS8(input: { unresol
 export function enforceNoUnresolvedNightAuditAnomaliesForS8ToS9(input: { unresolvedCount: number }) {
   if (input.unresolvedCount <= 0) return;
   throw new StageGateBlockedError(
-    "Unresolved night audit anomalies for this entry block S8→S9",
+    "The night audit flagged a problem on this booking's bill that is not settled yet — put it right before moving to Closed",
     "NIGHT_AUDIT_ANOMALY_UNRESOLVED",
   );
 }

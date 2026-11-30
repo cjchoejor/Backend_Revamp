@@ -15,7 +15,7 @@ function roomWords(numbers: string[]): string {
  */
 export function enforceInspectionResolvedForS9Closure(input: { rooms: Array<{ roomNumber: string; state: RoomState }> }) {
   if (input.rooms.length === 0) {
-    throw new StageGateBlockedError("Missing room inspection record", "INSPECTION_MISSING");
+    throw new StageGateBlockedError("No room inspection is recorded — inspect the rooms before sealing", "INSPECTION_MISSING");
   }
   const missing = input.rooms.filter((r) => r.state === "NOT_RECORDED").map((r) => r.roomNumber);
   if (missing.length) {

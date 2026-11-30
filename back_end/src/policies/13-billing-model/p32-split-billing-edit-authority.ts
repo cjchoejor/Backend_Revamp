@@ -1,4 +1,5 @@
 import { AuthorizationError, PolicyGateBlockedError, ValidationError } from "../../lib/errors.js";
+import { stepWord } from "../../lib/plain-words.js";
 
 /**
  * Split-billing edit authority + stage gate (Phase 2 of split-billing, 2026-07-25).
@@ -39,7 +40,7 @@ export function enforceSplitBillingEditAllowed(input: { currentStage: string; ac
   if (!EDITABLE_STAGES.has(input.currentStage)) {
     throw new PolicyGateBlockedError(
       "SPLIT_BILLING_EDIT_FORBIDDEN_AT_STAGE",
-      `Split-billing edits are not allowed at stage ${input.currentStage}. Allowed: S3, S5, S6, S7, S8, S9.`,
+      `Who pays for a line cannot be changed at ${stepWord(input.currentStage)}`,
     );
   }
   if (SETTLEMENT_STAGES.has(input.currentStage)) {
@@ -47,7 +48,7 @@ export function enforceSplitBillingEditAllowed(input: { currentStage: string; ac
     const isL1 = input.actorLevel === "L1";
     if (isL1) {
       throw new AuthorizationError(
-        `FOM (L2) authority or higher is required to change split-billing at ${input.currentStage}.`,
+        `Only the FOM or above changes who pays for a line at ${stepWord(input.currentStage)}`,
       );
     }
   }
@@ -56,10 +57,10 @@ export function enforceSplitBillingEditAllowed(input: { currentStage: string; ac
 /** Reject unknown billing-model strings early so the operator sees the valid set. */
 export function enforceSplitBillingValueAllowed(value: string): SplitBillingModel {
   const trimmed = value?.trim();
-  if (!trimmed) throw new ValidationError("billingModel is required");
+  if (!trimmed) throw new ValidationError("Pick who pays");
   if (!(SPLIT_BILLING_ALLOWED_VALUES as readonly string[]).includes(trimmed)) {
     throw new ValidationError(
-      `Unknown billing model "${trimmed}". Allowed: ${SPLIT_BILLING_ALLOWED_VALUES.join(", ")}.`,
+      `"${trimmed}" is not a way of paying the hotel has`,
     );
   }
   return trimmed as SplitBillingModel;

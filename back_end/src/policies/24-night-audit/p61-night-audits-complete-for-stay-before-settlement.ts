@@ -1,3 +1,4 @@
+import { dayWord } from "../../lib/plain-words.js";
 import type { PrismaClient } from "@prisma/client";
 import { NightAuditRunStatus } from "@prisma/client";
 import { PolicyGateBlockedError } from "../../lib/errors.js";
@@ -30,7 +31,7 @@ export function enforceNightAuditsCompleteForStayBeforeSettlement(input: {
   if (input.fomNightAuditAcknowledgementRef?.trim()) return;
   throw new PolicyGateBlockedError(
     "NIGHT_AUDIT_INCOMPLETE_AT_SETTLEMENT",
-    `Night audit not COMPLETE for: ${input.incompleteOperatingDateIsoList.join(", ")} — FOM acknowledgement ref required`,
+    `The night${input.incompleteOperatingDateIsoList.length === 1 ? "" : "s"} of ${input.incompleteOperatingDateIsoList.map((d) => dayWord(d)).join(", ")} ${input.incompleteOperatingDateIsoList.length === 1 ? "is" : "are"} not posted yet — post ${input.incompleteOperatingDateIsoList.length === 1 ? "it" : "them"}, or the FOM settles the bill without ${input.incompleteOperatingDateIsoList.length === 1 ? "it" : "them"}`,
   );
 }
 

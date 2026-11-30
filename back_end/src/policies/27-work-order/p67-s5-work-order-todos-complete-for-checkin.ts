@@ -20,7 +20,7 @@ export async function enforceConferenceGroupWorkOrderTodosCompleteForS5ToS6(
   if (pending === 0) return;
 
   throw new StageGateBlockedError(
-    "Open work-order to-do items must be completed, cancelled with reason, or governed-deferred before check-in",
+    "A work order still has items open — finish them, or cancel them with a reason, before check-in",
     "WORK_ORDER_TODOS_PENDING",
   );
 }

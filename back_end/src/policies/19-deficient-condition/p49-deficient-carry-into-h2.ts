@@ -7,6 +7,6 @@ import { PolicyGateBlockedError } from "../../lib/errors.js";
 export function enforceDeficientCarryIntoH2(input: { isRoomDeficient: boolean; deficientConditionStatus: string | null | undefined }) {
   if (!input.isRoomDeficient) return;
   if (input.deficientConditionStatus != null && String(input.deficientConditionStatus).trim()) return;
-  throw new PolicyGateBlockedError("H2_DEFICIENT_INCOMPLETE", "H2 with DEFICIENT room requires deficientConditionStatus");
+  throw new PolicyGateBlockedError("H2_DEFICIENT_INCOMPLETE", "This room has a fault — say where the fault stands for housekeeping");
 }
 

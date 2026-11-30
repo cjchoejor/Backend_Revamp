@@ -238,7 +238,7 @@ export async function computeEarlyDepartureFigures(
   const checkIn = effectiveCheckInDate(entry);
   const bookedCheckOut = entry.reservation?.frozenCheckOutDate ?? entry.checkOutDate ?? null;
   const parsedDeparture = input.departureDate ? new Date(input.departureDate) : null;
-  if (parsedDeparture && Number.isNaN(parsedDeparture.getTime())) throw new ValidationError("departureDate must be a valid ISO date");
+  if (parsedDeparture && Number.isNaN(parsedDeparture.getTime())) throw new ValidationError("The day they leave does not read as a date");
   const departure = parsedDeparture ? utcDateOnly(parsedDeparture) : hotelToday;
   const later = departure.getTime() > hotelToday.getTime();
 
@@ -610,7 +610,7 @@ export async function recordEarlyDeparture(
   // Who may is the admin console's (2026-11-26, approvals.leavingEarly / waiveEarlyFee); GM and admin as built.
   await enforceMayApprove(prisma, "LEAVING_EARLY", actor.actorLevel);
   if (input.waiveFee) await enforceMayApprove(prisma, "WAIVE_EARLY_FEE", actor.actorLevel);
-  if (!input.reason?.trim()) throw new ValidationError("A reason for the early departure is required");
+  if (!input.reason?.trim()) throw new ValidationError("Say why the guest leaves early");
   if (input.waiveFee && !input.waiveReason?.trim()) throw new ValidationError("Waiving the fee needs a reason");
   await requireActiveMode(prisma, "EARLY_DEPARTURE");
 

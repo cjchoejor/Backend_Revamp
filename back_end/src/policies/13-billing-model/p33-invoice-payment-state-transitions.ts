@@ -12,10 +12,10 @@ import { StateTransitionError } from "../../lib/errors.js";
  */
 export function enforceInvoiceStateForPaymentTracked(input: { currentState: InvoiceState }) {
   if (input.currentState === InvoiceState.DISPATCHED || input.currentState === InvoiceState.PAYMENT_TRACKED) return;
-  throw new StateTransitionError(`Invoice must be sent before a payment is recorded against it (current: ${input.currentState})`);
+  throw new StateTransitionError("Send the invoice first, then record a payment against it");
 }
 
 export function enforceInvoiceStateForReconciled(input: { currentState: InvoiceState }) {
   if (input.currentState === InvoiceState.PAYMENT_TRACKED) return;
-  throw new StateTransitionError(`Invoice must be PAYMENT_TRACKED to mark RECONCILED (current: ${input.currentState})`);
+  throw new StateTransitionError("Record a payment on this invoice before marking it reconciled");
 }

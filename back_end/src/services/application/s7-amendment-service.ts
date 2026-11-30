@@ -95,7 +95,7 @@ export async function roomChangeReEntryToS1(
     );
   }
   const currentAssignment = entry.roomAssignments[0];
-  if (!currentAssignment) throw new ValidationError("Entry has no current room assignment");
+  if (!currentAssignment) throw new ValidationError("This booking has no room handed out");
 
   const now = new Date();
 

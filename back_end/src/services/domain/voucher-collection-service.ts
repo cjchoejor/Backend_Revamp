@@ -13,6 +13,7 @@
  * So it writes a `VoucherCollection` row beside the voucher, and nothing on the folio moves. Its amount
  * is the voucher's own, copied, and the money audit checks they agree (A18).
  */
+import { dayWord } from "../../lib/plain-words.js";
 import { randomUUID } from "node:crypto";
 import type { ActorLevel, PrismaClient } from "@prisma/client";
 import { NotFoundError, ValidationError } from "../../lib/errors.js";
@@ -203,7 +204,7 @@ async function planVouchers(prisma: PrismaClient, paymentIds: string[]) {
   const done = found.filter((p) => p.voucherCollection);
   if (done.length) {
     throw new ValidationError(
-      `The money for ${done.map((p) => p.id).join(", ")} is already recorded as received — untick ${done.length === 1 ? "it" : "them"}`,
+      `The money for ${done.length === 1 ? "one of these vouchers is" : `${done.length} of these vouchers is`} already recorded as received — untick ${done.length === 1 ? "it" : "them"}`,
     );
   }
   const parties = new Set(found.map((p) => partyOf(p).id ?? "none"));
@@ -233,7 +234,7 @@ async function planRecord(prisma: PrismaClient, input: RecordVoucherMoneyInput) 
   if (day > hotelCalendarYmd()) throw new ValidationError("The day the money came in can't be after today");
   const earliest = found.map((p) => ymd(p.receivedAt ?? p.createdAt)!).sort()[0];
   if (earliest && day < earliest) {
-    throw new ValidationError(`The money can't have come in before the voucher was taken (${earliest})`);
+    throw new ValidationError(`The money can't have come in before the voucher was taken (${dayWord(earliest)})`);
   }
   const notes = (input.notes ?? "").trim() || null;
   return { found, method, bank, reference: reference || null, notes, day, party, total };

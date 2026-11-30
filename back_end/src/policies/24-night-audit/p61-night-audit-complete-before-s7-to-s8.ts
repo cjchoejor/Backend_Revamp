@@ -1,6 +1,7 @@
 import { NightAuditRunStatus } from "@prisma/client";
 import { PolicyGateBlockedError, StageGateBlockedError } from "../../lib/errors.js";
 import { utcDateOnly, ymdUtc } from "../../lib/stay-dates.js";
+import { dayWord } from "../../lib/plain-words.js";
 
 /**
  * Policy 61 — Night audit (SIG-S7→S8 slice).
@@ -17,7 +18,7 @@ export function enforceNightAuditCompleteForLastOperatingDateBeforeS7ToS8(input:
 }) {
   if (input.nightAudit?.runStatus === NightAuditRunStatus.COMPLETE) return;
   if (input.bookingNightPosted === true) return;
-  throw new StageGateBlockedError("Night audit must be COMPLETE for last operating date before checkout", "NIGHT_AUDIT_NOT_COMPLETE");
+  throw new StageGateBlockedError("The last night is not posted yet — post it from the night audit, then move to Check-out", "NIGHT_AUDIT_NOT_COMPLETE");
 }
 
 /**
@@ -32,7 +33,7 @@ export function enforceNightAuditOperatingDateNotAhead(input: { operatingDate: D
   if (op <= today) return;
   throw new PolicyGateBlockedError(
     "NIGHT_AUDIT_DATE_AHEAD",
-    `Night audit for ${ymdUtc(input.operatingDate)} is ahead of the hotel day (${ymdUtc(input.hotelToday)}) — tonight can be posted, a later night cannot`,
+    `The night of ${dayWord(input.operatingDate)} has not come yet — tonight can be posted, a later night cannot`,
     { operatingDate: ymdUtc(input.operatingDate), hotelToday: ymdUtc(input.hotelToday) },
   );
 }
@@ -53,7 +54,7 @@ export function enforceNightAuditOperatingDateEnded(input: { operatingDate: Date
   if (op < today) return;
   throw new PolicyGateBlockedError(
     "NIGHT_AUDIT_DATE_NOT_ENDED",
-    `Night audit for ${ymdUtc(input.operatingDate)} can only run once that night has ended (the hotel day is ${ymdUtc(input.hotelToday)}). A guest leaving before the booked checkout is an early departure - record it on the Stay step, it needs no future night audited`,
+    `The night of ${dayWord(input.operatingDate)} has not ended yet — it is posted from the next morning. A guest leaving before the booked check-out is Leaving early, on the Stay step`,
     { operatingDate: ymdUtc(input.operatingDate), hotelToday: ymdUtc(input.hotelToday) },
   );
 }

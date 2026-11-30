@@ -7,5 +7,5 @@ import { StageGateBlockedError } from "../../lib/errors.js";
  */
 export function enforceFolioProvisionalForS5ToS6(input: { folio: { state: FolioState } | null | undefined }) {
   if (input.folio && input.folio.state === FolioState.PROVISIONAL) return;
-  throw new StageGateBlockedError("Folio must be PROVISIONAL for normal S5→S6 path", "FOLIO_NOT_PROVISIONAL");
+  throw new StageGateBlockedError("The bill is already open — this booking was checked in before", "FOLIO_NOT_PROVISIONAL");
 }

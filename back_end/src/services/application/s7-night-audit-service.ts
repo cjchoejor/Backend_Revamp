@@ -1,3 +1,4 @@
+import { dayWord } from "../../lib/plain-words.js";
 import type { ActorLevel, Prisma, PrismaClient } from "@prisma/client";
 import { enforceNightAuditOperatingDateEnded, enforceNightAuditOperatingDateNotAhead } from "../../policies/24-night-audit/p61-night-audit-complete-before-s7-to-s8.js";
 import { effectiveCheckOutDate, hotelTodayUtc, ymdUtc } from "../../lib/stay-dates.js";
@@ -156,9 +157,9 @@ export async function runNightAuditForEntry(
   /** Who posted it and why (2026-10-29): the desk's button, the check-in itself, a change tonight. */
   opts?: { actorLevel?: string; cause?: "DESK" | "CHECK_IN" | "CHANGED_TONIGHT" },
 ): Promise<{ entryId: string; operatingDate: string; posted: number; lines: string[]; hotelRecordId: string | null }> {
-  if (!input.operatingDate?.trim()) throw new ValidationError("operatingDate is required");
+  if (!input.operatingDate?.trim()) throw new ValidationError("Pick the night to post");
   const d = new Date(input.operatingDate);
-  if (Number.isNaN(d.getTime())) throw new ValidationError("operatingDate must be a valid ISO date");
+  if (Number.isNaN(d.getTime())) throw new ValidationError("The night does not read as a date");
   const operatingDate = operatingDateUtc(d);
   enforceNightAuditOperatingDateNotAhead({ operatingDate, hotelToday: hotelTodayUtc() });
 
@@ -174,12 +175,12 @@ export async function runNightAuditForEntry(
   const stayEnd = effectiveCheckOutDate(entry);
   const op = operatingDate.getTime();
   if ((stayStart && op < operatingDateUtc(stayStart).getTime()) || (stayEnd && op >= operatingDateUtc(stayEnd).getTime())) {
-    throw new ValidationError(`${ymdUtc(operatingDate)} is not a night of this stay`);
+    throw new ValidationError(`${dayWord(operatingDate)} is not a night of this stay`);
   }
 
   const { plan, notProcessed } = await planNightForEntries(prisma, operatingDate, { id: input.entryId });
   if (notProcessed.includes(input.entryId) || plan.length === 0) {
-    throw new ValidationError("This booking's night could not be posted — its bill is not live");
+    throw new ValidationError("This booking's night could not be posted — its bill is not open");
   }
   const p = plan[0];
   // If the hotel's run already sealed this date, stamp the lines with its record so the invoice
@@ -768,9 +769,9 @@ async function catchUpAuditedNight(
 }
 
 export async function runNightAudit(prisma: PrismaClient, actorId: string, input: { operatingDate: string }) {
-  if (!input.operatingDate?.trim()) throw new ValidationError("operatingDate is required");
+  if (!input.operatingDate?.trim()) throw new ValidationError("Pick the night to post");
   const d = new Date(input.operatingDate);
-  if (Number.isNaN(d.getTime())) throw new ValidationError("operatingDate must be a valid ISO date");
+  if (Number.isNaN(d.getTime())) throw new ValidationError("The night does not read as a date");
   const operatingDate = operatingDateUtc(d);
 
   // Policy 61 (2026-08-22): only a night that has ENDED on the hotel calendar is auditable. The
@@ -848,7 +849,7 @@ export async function runNightAudit(prisma: PrismaClient, actorId: string, input
 /** GET snapshot for an operating date (UTC calendar day). */
 export async function getNightAuditRecordByOperatingDate(prisma: PrismaClient, operatingDateIsoDay: string) {
   const d = new Date(operatingDateIsoDay);
-  if (Number.isNaN(d.getTime())) throw new ValidationError("operatingDate must be a valid YYYY-MM-DD");
+  if (Number.isNaN(d.getTime())) throw new ValidationError("The night does not read as a date");
   const operatingDate = operatingDateUtc(d);
   const rec = await prisma.nightAuditRecord.findUnique({
     where: { operatingDate },

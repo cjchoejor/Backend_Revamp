@@ -8,5 +8,5 @@ export function enforceBillingModelAllowlistFromConfig(input: { billingModel: st
   if (input.allowedFlattened.length === 0) return;
   const bm = input.billingModel.trim();
   if (input.allowedFlattened.includes(bm)) return;
-  throw new PolicyGateBlockedError("BILLING_MODEL_NOT_ALLOWED", "Billing model not allowed by configuration");
+  throw new PolicyGateBlockedError("BILLING_MODEL_NOT_ALLOWED", "This way of paying is not offered for this kind of booking — pick another");
 }

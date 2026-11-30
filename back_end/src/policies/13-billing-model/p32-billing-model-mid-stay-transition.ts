@@ -7,10 +7,10 @@ import { PolicyGateBlockedError } from "../../lib/errors.js";
  */
 export function enforceBillingModelMidStayTransitionAllowed(input: { currentStage: string; hasAuthority: boolean }) {
   if (!input.hasAuthority) {
-    throw new PolicyGateBlockedError("BILLING_MODEL_TRANSITION_REQUIRES_AUTHORITY", "Billing model transition requires higher authority");
+    throw new PolicyGateBlockedError("BILLING_MODEL_TRANSITION_REQUIRES_AUTHORITY", "Changing who pays needs the FOM");
   }
   if (input.currentStage === "S8" || input.currentStage === "S9") {
-    throw new PolicyGateBlockedError("BILLING_MODEL_TRANSITION_FORBIDDEN_AT_EXIT", "Billing model transition is forbidden at exit/closure stages");
+    throw new PolicyGateBlockedError("BILLING_MODEL_TRANSITION_FORBIDDEN_AT_EXIT", "Who pays cannot change at Check-out or Closed");
   }
 }
 

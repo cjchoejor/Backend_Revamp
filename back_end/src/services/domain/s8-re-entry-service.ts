@@ -1,3 +1,4 @@
+import { notAtStepWords } from "../../lib/plain-words.js";
 import type { PrismaClient } from "@prisma/client";
 import { FolioState, HandoffState, HandoffType, InventoryClaimState, Prisma, Stage } from "@prisma/client";
 import { NotFoundError, StateTransitionError, ValidationError } from "../../lib/errors.js";
@@ -22,17 +23,17 @@ export async function reEnterS8ToS7(
   reason: string,
 ) {
   if (clientVersion == null) throw new ValidationError("version is required");
-  if (!reason?.trim()) throw new ValidationError("reason is required");
+  if (!reason?.trim()) throw new ValidationError("Say why it goes back");
 
   const entry = await prisma.entry.findUnique({ where: { id: entryId }, include: { folio: true } });
   if (!entry) throw new NotFoundError("Entry");
-  if (entry.currentStage !== Stage.S8) throw new ValidationError("Entry must be at S8 for S8→S7 re-entry");
+  if (entry.currentStage !== Stage.S8) throw new ValidationError(notAtStepWords("S8", entry.currentStage));
   enforceEntryActiveForStageTransition({ status: entry.status });
   if (entry.version !== clientVersion) {
-    throw new StateTransitionError("Entry version mismatch — refresh and retry", "OPTIMISTIC_LOCK_VERSION_MISMATCH");
+    throw new StateTransitionError("This booking was changed on another screen a moment ago — the page now shows it as it stands; check it, then try again", "OPTIMISTIC_LOCK_VERSION_MISMATCH");
   }
   if (!entry.folio || entry.folio.state !== FolioState.LIVE) {
-    throw new ValidationError("S8→S7 re-entry requires folio in LIVE state (settlement not yet completed)");
+    throw new ValidationError("The bill is already settled — a charge found now goes on the Closed step");
   }
 
   await cancelEntryTimersByCode(prisma, {
@@ -113,17 +114,17 @@ export async function reEnterS8ToS7(
  */
 async function reEnterS8ToS2Inner(prisma: PrismaClient, entryId: string, actorId: string, clientVersion: number | undefined, reason: string) {
   if (clientVersion == null) throw new ValidationError("version is required");
-  if (!reason?.trim()) throw new ValidationError("reason is required");
+  if (!reason?.trim()) throw new ValidationError("Say why it goes back");
 
   const entry = await prisma.entry.findUnique({ where: { id: entryId }, include: { folio: true, reservation: true } });
   if (!entry) throw new NotFoundError("Entry");
-  if (entry.currentStage !== Stage.S8) throw new ValidationError("Entry must be at S8 for S8→S2 re-entry");
+  if (entry.currentStage !== Stage.S8) throw new ValidationError(notAtStepWords("S8", entry.currentStage));
   enforceEntryActiveForStageTransition({ status: entry.status });
   if (entry.version !== clientVersion) {
-    throw new StateTransitionError("Entry version mismatch — refresh and retry", "OPTIMISTIC_LOCK_VERSION_MISMATCH");
+    throw new StateTransitionError("This booking was changed on another screen a moment ago — the page now shows it as it stands; check it, then try again", "OPTIMISTIC_LOCK_VERSION_MISMATCH");
   }
   if (!entry.folio || entry.folio.state !== FolioState.LIVE) {
-    throw new ValidationError("S8→S2 re-entry requires folio in LIVE state (settlement not yet completed)");
+    throw new ValidationError("The bill is already settled — it cannot go back a step now");
   }
   // Refused since 2026-10-26: with the folio LIVE the guest is still in, and the way forward from
   // Negotiation needs a provisional folio at check-in — the guest could never get back to Check-out.

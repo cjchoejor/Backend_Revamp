@@ -82,7 +82,7 @@ export const setAdvancePaymentPlanRequestSchema = z
     message: "A before-check-in promise needs the date the guest gave",
   })
   .refine((b) => (b.promisedBy != null ? b.balanceDueAt === "BEFORE_CHECKIN" : true), {
-    message: "A promised date belongs to a before-check-in plan — set balanceDueAt to BEFORE_CHECKIN or drop the date",
+    message: "A promised date goes with paying before check-in — pick that, or take the date off",
   });
 export type SetAdvancePaymentPlanRequestDto = z.infer<typeof setAdvancePaymentPlanRequestSchema>;
 
@@ -97,7 +97,7 @@ export const setAdvanceRequirementRequestSchema = z
     amount: z.coerce.number().refine((n) => Number.isFinite(n) && n > 0, "amount must be positive").optional(),
     percent: z.coerce
       .number()
-      .refine((n) => Number.isFinite(n) && n > 0 && n <= 100, "percent must be in (0, 100]")
+      .refine((n) => Number.isFinite(n) && n > 0 && n <= 100, "The percentage is from above 0 up to 100")
       .optional(),
   })
   .refine((b) => (b.mode === "AMOUNT" ? b.amount != null : true), { message: "Type the amount" })
@@ -204,21 +204,21 @@ export const recordTargetPaymentRequestSchema = z
         path: ["value"],
       })
       .refine((a) => a.mode !== "ALL" || a.value == null, {
-        message: "\"All of the advance\" takes no amount — drop the value or pick a different mode",
+        message: "\"All of the advance\" takes no amount — take the figure off, or pick another way",
         path: ["value"],
       })
       .refine((a) => a.mode !== "PERCENT" || (a.value! > 0 && a.value! <= 100), {
-        message: "The percentage of the advance must be between 0 and 100",
+        message: "The share of the advance is from 0 to 100%",
         path: ["value"],
       })
       .optional(),
   })
   .refine((v) => !(v.roomStatus && !v.roomId), {
-    message: "Only a room can be flagged as still staying or left — name the room",
+    message: "Only a room can be marked still staying or left — pick the room",
     path: ["roomStatus"],
   })
   .refine((v) => !(v.advanceApplication && !v.roomId && !v.spaceId), {
-    message: "Name the room or space the advance should be put against",
+    message: "Pick the room or hall the advance goes against",
     path: ["advanceApplication"],
   })
   .refine((v) => !(v.roomId && v.spaceId), {
@@ -273,7 +273,7 @@ export const createInterimPaymentRequestSchema = z
     /** When the money is expected (ISO datetime, ahead of now). Omitted = the `interimPayment.reminder` default. */
     dueBy: z.string().trim().min(10).max(40).optional(),
   })
-  .refine((v) => v.askMode !== "PERCENT" || v.askValue <= 100, { message: "A percentage ask is at most 100" });
+  .refine((v) => v.askMode !== "PERCENT" || v.askValue <= 100, { message: "A percentage is at most 100" });
 export type CreateInterimPaymentRequestDto = z.infer<typeof createInterimPaymentRequestSchema>;
 
 /** Move an interim bill's due-by (2026-08-22) — re-arms the W41 reminder clock. */
@@ -289,7 +289,7 @@ export const interimPaymentPromiseRequestSchema = z
     promisedBy: z.string().trim().min(10).max(40).optional(),
     note: z.string().trim().max(500).optional(),
   })
-  .refine((v) => v.kind !== "BY_DATE" || !!v.promisedBy, { message: "A promised date & time is required" });
+  .refine((v) => v.kind !== "BY_DATE" || !!v.promisedBy, { message: "Pick the date and time the guest promised" });
 export type InterimPaymentPromiseRequestDto = z.infer<typeof interimPaymentPromiseRequestSchema>;
 
 export const recordInterimPaymentRequestSchema = z.object({

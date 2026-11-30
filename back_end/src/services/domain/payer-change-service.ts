@@ -236,7 +236,7 @@ export async function changePayerInStay(prisma: PrismaClient, entryId: string, a
     const p = await plan(tx, ctx, actor, input);
     const folio = ctx.folio!;
     const segmentId = ctx.segments[0]?.id;
-    if (!segmentId) throw new ValidationError("The booking has no pass on record.");
+    if (!segmentId) throw new ValidationError("This booking's record is incomplete — reload the page, and if it stays, tell an administrator");
     const now = new Date();
 
     // 1. Pin every unlabelled row to the payer it counts toward NOW, so moving the main payer

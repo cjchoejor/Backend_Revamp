@@ -1,3 +1,4 @@
+import { nuWords } from "./checkin-payment-service.js";
 import { PaymentDirection, Stage } from "@prisma/client";
 import { cleanPaymentBank } from "../../lib/payment-bank.js";
 import type { Prisma } from "@prisma/client";
@@ -102,24 +103,24 @@ function resolveAdvanceToApply(
   } else if (ask.mode === "PERCENT") {
     const pct = toDecimal(ask.value ?? 0);
     if (!pct.isFinite() || pct.lte(0) || pct.gt(100)) {
-      throw new ValidationError("The percentage of the advance to use must be between 0 and 100");
+      throw new ValidationError("The share of the advance to use is from 0 to 100%");
     }
     wanted = round2(unapplied.mul(pct).div(100));
   } else {
     wanted = round2(toDecimal(ask.value ?? 0));
     if (!wanted.isFinite() || wanted.lte(0)) {
-      throw new ValidationError("The amount of advance to use must be a positive number");
+      throw new ValidationError("Type how much of the advance to use, above zero");
     }
     // An explicit figure is refused rather than silently trimmed — the operator typed it, so
     // being told why it cannot stand is more useful than a quiet different number.
     if (wanted.gt(unapplied)) {
       throw new ValidationError(
-        `Only ${unapplied.toFixed(2)} of the advance is still unapplied — that is the most that can be used`,
+        `Only ${nuWords(unapplied)} of the advance is not yet put against a room or hall — that is the most that can be used`,
       );
     }
     if (wanted.gt(targetOutstanding)) {
       throw new ValidationError(
-        `This part of the bill only owes ${targetOutstanding.toFixed(2)} — using more of the advance against it would over-credit it`,
+        `This part of the bill owes only ${nuWords(targetOutstanding)} — use at most that much of the advance`,
       );
     }
   }
@@ -140,7 +141,7 @@ export async function recordTargetPayment(
 ) {
   const folio = await prisma.folio.findUnique({ where: { id: folioId } });
   if (!folio) throw new NotFoundError("Folio");
-  if (folio.entryId !== input.entryId) throw new ValidationError("entryId does not match this folio");
+  if (folio.entryId !== input.entryId) throw new ValidationError("That bill is not this booking's — open the booking again");
   enforceFolioOpenForTargetPayment({ folioState: folio.state });
 
   const entry = await prisma.entry.findUnique({
@@ -153,28 +154,28 @@ export async function recordTargetPayment(
   const roomId = input.roomId?.trim() || null;
   const spaceId = input.spaceId?.trim() || null;
   if (roomId && spaceId) {
-    throw new ValidationError("A payment settles a room OR a space, not both — omit one");
+    throw new ValidationError("A payment is for a room or a hall, not both — take one off");
   }
   // A space has no guest to still be staying, so the flag is meaningless on one — refuse it
   // rather than accept a word that will be silently dropped.
   if (input.roomStatus && !roomId) {
-    throw new ValidationError("Only a ROOM can be flagged as still staying or left — name the room");
+    throw new ValidationError("Only a room can be marked still staying or left — pick the room");
   }
   // Same ownership rule as a charge: any room the booking ever held, any space it was ever
   // allocated. A vacated room's bill is still that room's to pay.
   if (roomId) {
     const owned = await prisma.roomAssignment.findFirst({ where: { entryId: entry.id, roomId } });
-    if (!owned) throw new ValidationError("roomId is not a room of this booking");
+    if (!owned) throw new ValidationError("That room is not on this booking — pick one of its rooms");
   }
   if (spaceId) {
     const allocated = await prisma.spaceAllocation.findFirst({ where: { entryId: entry.id, spaceId } });
-    if (!allocated) throw new ValidationError("spaceId is not a space of this booking");
+    if (!allocated) throw new ValidationError("That hall or space is not on this booking");
   }
 
   // Cash may legitimately be ZERO when the advance is covering this slice, so the positivity
   // check moved below — after we know whether any advance is being applied.
   const amountDec = round2(toDecimal(input.amount ?? 0));
-  if (!amountDec.isFinite() || amountDec.lt(0)) throw new ValidationError("amount must be a positive number");
+  if (!amountDec.isFinite() || amountDec.lt(0)) throw new ValidationError("Type an amount above zero");
 
   const method = input.paymentMethod?.trim() || "CASH";
   // Cash keeps its receipt reference; money through a bank gives its bank and journal number
@@ -187,7 +188,7 @@ export async function recordTargetPayment(
   const target: SettlementTarget = roomId ? { roomId } : spaceId ? { spaceId } : "UNASSIGNED";
   if (input.advanceApplication && target === "UNASSIGNED") {
     throw new ValidationError(
-      "Name the room or space the advance should be put against — applying it to the booking as a whole is where it already sits",
+      "Pick the room or hall the advance goes against — it already counts for the booking as a whole",
     );
   }
 
@@ -209,17 +210,17 @@ export async function recordTargetPayment(
       targetOutstanding.lte(0)
         ? "This part of the bill is already paid — nothing to collect against it"
         : cashCap.lte(0)
-          ? "The booking's balance is already covered by money received — apply the advance to this room instead of collecting again"
+          ? "Money received already covers the booking's balance — put the advance against this room instead of collecting again"
           : "Enter an amount to collect, or choose how much of the advance to use",
     );
   }
   if (amountDec.gt(cashCap)) {
     throw new ValidationError(
-      `That is more than this part of the bill can take. It owes ${targetOutstanding.toFixed(2)}` +
-        (advanceDec.gt(0) ? `, of which ${advanceDec.toFixed(2)} is being covered by the advance` : "") +
+      `That is more than this part of the bill can take. It owes ${nuWords(targetOutstanding)}` +
+        (advanceDec.gt(0) ? `, of which ${nuWords(advanceDec)} comes from the advance` : "") +
         (cashCap.lt(targetOutstanding)
-          ? `, and only ${cashCap.toFixed(2)} is still uncovered — the rest is already paid for by money received against the booking.`
-          : ` — collect at most ${cashCap.toFixed(2)}.`),
+          ? `, and only ${nuWords(cashCap)} is still uncovered — the rest is already paid by money received for the booking.`
+          : ` — collect at most ${nuWords(cashCap)}.`),
     );
   }
 

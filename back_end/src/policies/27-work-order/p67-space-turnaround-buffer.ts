@@ -17,7 +17,7 @@ export async function assertSpaceTurnaroundBufferAllowsQuotedAllocation(
   tx: Prisma.TransactionClient,
   params: { spaceId: string; windowStart: Date; windowEnd: Date; bufferMs: number },
 ) {
-  if (params.bufferMs < 0) throw new ValidationError("turnaround buffer must be non-negative");
+  if (params.bufferMs < 0) throw new ValidationError("The time between bookings of a hall cannot be below zero");
   const candidate = expandedWindowMs(params.windowStart, params.windowEnd, params.bufferMs);
 
   const allocations = await tx.spaceAllocation.findMany({
@@ -35,7 +35,7 @@ export async function assertSpaceTurnaroundBufferAllowsQuotedAllocation(
     if (!start || !end || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) continue;
     const other = expandedWindowMs(start, end, params.bufferMs);
     if (rangesOverlap(candidate, other)) {
-      throw new ValidationError("Space turnaround buffer conflict with an existing allocation on this space");
+      throw new ValidationError("The hall is booked too close to another booking — leave time between them");
     }
   }
 }

@@ -15,6 +15,7 @@
  * The request shows in the FOM's and GM's bell (`attentionItems` reads it off the desk list) and in
  * Alerts sent (the NOTIFICATION trace). Nothing here moves money until the FOM approves.
  */
+import { nuWords } from "./checkin-payment-service.js";
 import { enforceMayApprove } from "../../lib/approval-roles.js";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { NotFoundError, PolicyGateBlockedError, ValidationError } from "../../lib/errors.js";
@@ -115,7 +116,7 @@ export async function askChargeCorrection(
   if (!value.isFinite()) throw new ValidationError("Type the amount");
   if (input.mode === "ADJUST" && value.isZero()) throw new ValidationError("A change of nothing changes nothing");
   if (input.mode === "SET_NET" && value.lt(0)) throw new ValidationError("A charge's net cannot go below zero");
-  if (input.mode === "SET_NET" && value.eq(now.net)) throw new ValidationError(`The charge already reads ${now.net.toFixed(2)}`);
+  if (input.mode === "SET_NET" && value.eq(now.net)) throw new ValidationError(`The charge already reads ${nuWords(now.net)}`);
   const waiting = await prisma.chargeCorrectionRequest.findFirst({ where: { entryId: entry.id, originalLineId: now.line.id, status: "REQUESTED" }, select: { id: true } });
   if (waiting) throw new PolicyGateBlockedError("ALREADY_ASKED", "The FOM has already been asked about this charge — wait for their answer, or take the request back");
 

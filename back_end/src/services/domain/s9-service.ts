@@ -1,3 +1,4 @@
+import { nuWords } from "./checkin-payment-service.js";
 import { paperNumber, printedProformaNumber, printedQuotationNumber, proformaNumberOf } from "../../lib/document-numbers.js";
 import { cleanPaymentBank } from "../../lib/payment-bank.js";
 import { enforceEarlierAdvanceAnswered } from "../../lib/refund-money.js";
@@ -97,10 +98,10 @@ export async function issueInvoiceAtS9(
 ) {
   const folio = await prisma.folio.findUnique({ where: { id: folioId }, include: { entry: true } });
   if (!folio?.entry) throw new NotFoundError("Folio");
-  if (folio.entryId !== input.entryId) throw new ValidationError("entryId/folioId mismatch");
+  if (folio.entryId !== input.entryId) throw new ValidationError("That bill is not this booking's — open the booking again");
   enforceEntryAtS9ForS9Closure({ currentStage: folio.entry.currentStage });
   if (folio.state === FolioState.PROVISIONAL) {
-    throw new ValidationError("Cannot issue S9 invoice on a provisional folio");
+    throw new ValidationError("The bill has no stay charges yet — there is nothing to invoice");
   }
 
   const targetBucket = input.billingModel?.trim() || null;
@@ -108,7 +109,7 @@ export async function issueInvoiceAtS9(
     const buckets = await listBillingModelBucketsForFolio(prisma, folioId);
     if (!buckets.includes(targetBucket)) {
       throw new ValidationError(
-        `No folio lines assigned to billingModel "${targetBucket}". Present buckets: ${buckets.join(", ") || "(none)"}.`,
+        `Nothing on the bill is ${payerShareWord(targetBucket)} — pick a share that has charges`,
       );
     }
   }
@@ -670,7 +671,7 @@ export async function recordInvoicePaymentEvent(
       : null;
     if (latestFinalComm && !replySettled(latestFinalComm.acknowledgementStatus)) {
       throw new ValidationError(
-        "Record the guest's answer to the final invoice before logging its payment",
+        "Record the guest's answer to the tax invoice first, then the payment",
       );
     }
   }
@@ -680,12 +681,12 @@ export async function recordInvoicePaymentEvent(
 
   const now = new Date();
   const receivedAt = input.receivedAt?.trim() ? new Date(input.receivedAt) : null;
-  if (receivedAt && Number.isNaN(receivedAt.getTime())) throw new ValidationError("receivedAt must be a valid ISO date");
+  if (receivedAt && Number.isNaN(receivedAt.getTime())) throw new ValidationError("The day it was received does not read as a date");
   // Decimal-safe: parse the incoming amount (number or string) into a Decimal so a string like
   // "1099.75" doesn't drift to 1099.7499999... via Number(). Validate on the numeric shape.
   const amountNumeric = input.amount == null ? null : Number(input.amount);
   if (amountNumeric != null && (!Number.isFinite(amountNumeric) || amountNumeric <= 0)) {
-    throw new ValidationError("amount must be a positive number when provided");
+    throw new ValidationError("Type an amount above zero");
   }
   const amount = amountNumeric == null ? null : toDecimal(input.amount);
   // Never more than is owed (2026-09-18). The balance floors at zero, so an overpayment was
@@ -696,11 +697,11 @@ export async function recordInvoicePaymentEvent(
     const folioNow = await prisma.folio.findUnique({ where: { id: invoice.folioId }, select: { outstandingBalance: true } });
     const owed = toDecimal(folioNow?.outstandingBalance ?? 0);
     if (owed.lte(0)) {
-      throw new ValidationError("Nothing is owed on this bill — a payment cannot be recorded against it");
+      throw new ValidationError("Nothing is owed on this bill — there is no payment to record");
     }
     if (amount.gt(owed)) {
       throw new ValidationError(
-        `That is more than the ${owed.toFixed(2)} still owed — record ${owed.toFixed(2)}, and handle the rest as a refund or a credit`,
+        `That is more than the ${nuWords(owed)} still owed — record ${nuWords(owed)}`,
       );
     }
   }
@@ -773,7 +774,7 @@ export async function writeOffOutstandingBalance(
   /** The verified session's level: the GM is held to the hotel's limit, an admin is not (2026-11-28). */
   opts?: { actorLevel?: string | null },
 ) {
-  if (!Number.isFinite(input.amount) || input.amount <= 0) throw new ValidationError("amount must be a positive number");
+  if (!Number.isFinite(input.amount) || input.amount <= 0) throw new ValidationError("Type an amount above zero");
   await enforceWriteOffConstraints(prisma, { amount: input.amount, reason: input.reason, actorLevel: opts?.actorLevel ?? null });
 
   const folio = await prisma.folio.findUnique({ where: { id: folioId } });
@@ -783,7 +784,7 @@ export async function writeOffOutstandingBalance(
   // was recorded in full while the ledger showed only what had been owed.
   const owed = toDecimal(folio.outstandingBalance);
   if (toDecimal(input.amount).gt(owed)) {
-    throw new ValidationError(`That is more than the ${owed.toFixed(2)} still owed — write off at most ${owed.toFixed(2)}`);
+    throw new ValidationError(`That is more than the ${nuWords(owed)} still owed — write off at most ${nuWords(owed)}`);
   }
 
   return prisma.$transaction(async (tx) => {
@@ -1355,11 +1356,11 @@ export async function postStayCharge(
 ) {
   if (input.isPostStay !== true) throw new ValidationError("isPostStay must be true for S9 post-stay charge");
   const postedAt = new Date(input.postedAt);
-  if (Number.isNaN(postedAt.getTime())) throw new ValidationError("postedAt must be a valid ISO date");
+  if (Number.isNaN(postedAt.getTime())) throw new ValidationError("The day of the charge does not read as a date");
   if (!input.description?.trim()) throw new ValidationError("Say what the charge was");
   const amount = toDecimal(input.amount);
   if (!Number.isFinite(Number(input.amount)) || !amount.gt(0)) {
-    throw new ValidationError("A charge after the stay is a positive amount — a credit on a settled bill is an adjustment note");
+    throw new ValidationError("A charge after the stay is an amount above zero — to take money off a settled bill, correct the charge");
   }
   if (!POST_STAY_LINE_TYPES.has(input.lineType)) {
     throw new ValidationError("A charge after the stay is food and drink, a service, or other — not a room night or a credit");
@@ -1376,11 +1377,11 @@ export async function postStayCharge(
 
   const folio = await prisma.folio.findUnique({ where: { id: folioId } });
   if (!folio) throw new NotFoundError("Folio");
-  if (folio.entryId !== input.entryId) throw new ValidationError("Folio does not belong to this entry");
+  if (folio.entryId !== input.entryId) throw new ValidationError("That bill is not this booking's — open the booking again");
   // A no-show's folio closed at the decision, its charge set there (2026-09-18) — the guest never
   // stayed, so there is nothing after the stay to charge for.
   if (folio.state === FolioState.NO_SHOW_CLOSED) {
-    throw new ValidationError("This booking is a no-show — its folio closed with the no-show charge, and nothing more is posted to it");
+    throw new ValidationError("This booking was a no-show — its bill closed with the no-show charge, and nothing more goes on it");
   }
 
   const currency = input.currency?.trim() ? input.currency.trim() : "BTN";
@@ -1597,4 +1598,12 @@ export async function dispatchInvoice(...args: Parameters<typeof dispatchInvoice
   const entryId = (await args[0].invoice.findUnique({ where: { id: args[1] }, select: { folio: { select: { entryId: true } } } }))?.folio?.entryId;
   if (entryId) await retireSupersededReplyWaitsBestEffort(args[0], entryId, args[2]);
   return out;
+}
+
+/** Which payer's share a bill bucket is, in the desk's words (2026-11-30). */
+function payerShareWord(model: string | null | undefined): string {
+  if (model === "GUEST_PAY") return "the guest's";
+  if (model === "DIRECT_BILL") return "the account's";
+  if (model === "TOUR_OPERATOR_VOUCHER") return "the travel agent's";
+  return "that payer's";
 }

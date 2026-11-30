@@ -8,6 +8,6 @@ import { PolicyGateBlockedError } from "../../lib/errors.js";
 export function enforceDeficientResolutionEvidence(input: { nextStatus: string; resolvedAt?: Date | null; resolvedBy?: string | null }) {
   if (input.nextStatus !== "RESOLVED") return;
   if (input.resolvedAt && input.resolvedBy?.trim()) return;
-  throw new PolicyGateBlockedError("DEFICIENT_RESOLUTION_EVIDENCE_REQUIRED", "resolvedAt and resolvedBy are required when resolving a deficient condition");
+  throw new PolicyGateBlockedError("DEFICIENT_RESOLUTION_EVIDENCE_REQUIRED", "Say when the fault was put right and by whom");
 }
 

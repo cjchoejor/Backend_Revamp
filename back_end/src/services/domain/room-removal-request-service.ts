@@ -158,7 +158,7 @@ export async function decideRoomRemoval(
   await enforceMayApprove(prisma, "ROOM_REMOVE", actor.actorLevel);
   const row = await prisma.roomRemovalRequest.findUnique({ where: { id: requestId } });
   if (!row || row.entryId !== entryId) throw new NotFoundError("RoomRemovalRequest");
-  if (row.status !== "REQUESTED") throw new ValidationError(`This ask was already ${row.status.toLowerCase()}`);
+  if (row.status !== "REQUESTED") throw new ValidationError(`This ask was already ${row.status === "APPROVED" ? "answered yes" : row.status === "REJECTED" ? "turned down" : row.status === "WITHDRAWN" ? "taken back" : "answered"}`);
   const note = input.note?.trim() || null;
   const entry = await prisma.entry.findUnique({ where: { id: entryId }, select: { inquiryId: true } });
   const now = new Date();
@@ -224,7 +224,7 @@ export async function decideRoomRemoval(
 export async function withdrawRoomRemoval(prisma: PrismaClient, actor: Actor, entryId: string, requestId: string) {
   const row = await prisma.roomRemovalRequest.findUnique({ where: { id: requestId } });
   if (!row || row.entryId !== entryId) throw new NotFoundError("RoomRemovalRequest");
-  if (row.status !== "REQUESTED") throw new ValidationError(`This ask was already ${row.status.toLowerCase()}`);
+  if (row.status !== "REQUESTED") throw new ValidationError(`This ask was already ${row.status === "APPROVED" ? "answered yes" : row.status === "REJECTED" ? "turned down" : row.status === "WITHDRAWN" ? "taken back" : "answered"}`);
   const now = new Date();
   const done = await prisma.roomRemovalRequest.updateMany({
     where: { id: requestId, status: "REQUESTED" },

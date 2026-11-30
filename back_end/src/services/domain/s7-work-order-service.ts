@@ -22,7 +22,7 @@ export async function addToDoItem(
   if (!input.workOrderId?.trim()) throw new ValidationError("workOrderId is required");
   if (!input.title?.trim()) throw new ValidationError("title is required");
   const dueAt = input.dueAt ? new Date(input.dueAt) : undefined;
-  if (input.dueAt && Number.isNaN(dueAt?.getTime())) throw new ValidationError("dueAt must be a valid ISO date");
+  if (input.dueAt && Number.isNaN(dueAt?.getTime())) throw new ValidationError("The due time does not read as a date");
 
   return prisma.workOrderToDoItem.create({
     data: { workOrderId: input.workOrderId, title: input.title, dueAt, createdBy: actorId },
@@ -37,7 +37,7 @@ export async function updateToDoStatus(
 ) {
   if (!input.status) throw new ValidationError("status is required");
   if (input.status === WorkOrderToDoStatus.CANCELLED && !input.cancelReason?.trim()) {
-    throw new ValidationError("cancelReason is required when status is CANCELLED");
+    throw new ValidationError("Say why the work order is cancelled");
   }
   return prisma.workOrderToDoItem.update({
     where: { id: todoId },
@@ -59,7 +59,7 @@ export async function recordConsumption(
 ) {
   if (!input.workOrderId?.trim()) throw new ValidationError("workOrderId is required");
   if (!input.itemCode?.trim()) throw new ValidationError("itemCode is required");
-  if (!Number.isInteger(input.quantity) || input.quantity <= 0) throw new ValidationError("quantity must be a positive integer");
+  if (!Number.isInteger(input.quantity) || input.quantity <= 0) throw new ValidationError("The quantity must be a whole number above zero");
 
   return prisma.workOrderConsumptionRecord.create({
     data: {
@@ -79,7 +79,7 @@ export async function closeWorkOrder(prisma: PrismaClient, workOrderId: string) 
   const wo = await prisma.workOrder.findUnique({ where: { id: workOrderId }, include: { todoItems: true } });
   if (!wo) throw new NotFoundError("WorkOrder");
   const openTodo = wo.todoItems.find((t) => t.status !== WorkOrderToDoStatus.COMPLETED && t.status !== WorkOrderToDoStatus.CANCELLED);
-  if (openTodo) throw new ValidationError("All todo items must be COMPLETED or CANCELLED before closing the work order");
+  if (openTodo) throw new ValidationError("Finish or cancel every item on the work order before closing it");
 
   return prisma.workOrder.update({ where: { id: workOrderId }, data: { status: "CLOSED" } });
 }

@@ -1,5 +1,6 @@
 import { FolioState, Stage } from "@prisma/client";
 import { StateTransitionError } from "../../lib/errors.js";
+import { stepWord } from "../../lib/plain-words.js";
 
 /**
  * Policy 31 — folio must be LIVE before S8 settlement in this slice.
@@ -12,7 +13,7 @@ import { StateTransitionError } from "../../lib/errors.js";
 export function enforceFolioLiveForS8Settlement(input: { folioState: FolioState; bucketScoped?: boolean }) {
   if (input.folioState === FolioState.LIVE) return;
   if (input.bucketScoped && input.folioState === FolioState.OUTSTANDING) return;
-  throw new StateTransitionError("Folio must be LIVE to settle at S8");
+  throw new StateTransitionError("The bill is not open — it is already settled, or the guest is not checked in");
 }
 
 /**
@@ -25,7 +26,7 @@ export function enforceFolioLiveForS8Settlement(input: { folioState: FolioState;
 export function enforceFolioOpenForTargetPayment(input: { folioState: FolioState }) {
   if (input.folioState === FolioState.LIVE || input.folioState === FolioState.OUTSTANDING) return;
   throw new StateTransitionError(
-    `The folio is ${input.folioState} — money can only be taken against a room or space while the bill is open`,
+    "The bill is not open — money is taken against a room or hall only while it is",
     "FOLIO_NOT_OPEN",
   );
 }
@@ -41,7 +42,7 @@ const TARGET_PAYMENT_STAGES: Stage[] = [Stage.S7, Stage.S8, Stage.S9];
 export function enforceEntryStageForTargetPayment(input: { currentStage: Stage }) {
   if (TARGET_PAYMENT_STAGES.includes(input.currentStage)) return;
   throw new StateTransitionError(
-    `Money can be taken against a room or space during the stay, at check-out or after (S7–S9) — this booking is at ${input.currentStage}`,
+    `Money is taken against a room or hall during the stay, at check-out or after — this booking is at ${stepWord(input.currentStage)}`,
     "TARGET_PAYMENT_STAGE",
   );
 }

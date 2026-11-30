@@ -20,5 +20,5 @@ export function enforceFolioStateAllowsS8ToS9Progression(input: { folioState: Fo
   ) {
     return;
   }
-  throw new StageGateBlockedError("The bill must be settled, left owing, or written off before the stay leaves Check-out", "FOLIO_NOT_SETTLED");
+  throw new StageGateBlockedError("Settle the bill first — or leave it owing, or write it off — then move to Closed", "FOLIO_NOT_SETTLED");
 }

@@ -93,9 +93,9 @@ const MAX_DAYS_AHEAD = 365;
 
 const parseDay = (v: string | null | undefined, label: string): Date | null => {
   if (!v) return null;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(v.trim())) throw new ValidationError(`${label} must be a date`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v.trim())) throw new ValidationError(`${label} does not read as a date`);
   const d = new Date(`${v.trim()}T00:00:00.000Z`);
-  if (Number.isNaN(d.getTime())) throw new ValidationError(`${label} must be a date`);
+  if (Number.isNaN(d.getTime())) throw new ValidationError(`${label} does not read as a date`);
   return utcDateOnly(d);
 };
 

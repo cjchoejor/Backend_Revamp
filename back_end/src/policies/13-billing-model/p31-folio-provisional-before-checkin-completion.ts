@@ -10,6 +10,6 @@ export function enforceFolioProvisionalBeforeCheckInCompletion(input: {
 }) {
   const folio = input.folio;
   if (!folio || folio.state !== FolioState.PROVISIONAL) {
-    throw new StageGateBlockedError("Folio must be PROVISIONAL before check-in completion", "FOLIO_NOT_CONVERTED");
+    throw new StageGateBlockedError("The bill is already open — this booking was checked in before", "FOLIO_NOT_CONVERTED");
   }
 }

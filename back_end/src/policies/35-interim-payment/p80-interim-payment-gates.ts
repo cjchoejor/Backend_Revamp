@@ -15,11 +15,11 @@ export function enforceInterimPaymentStage(input: { currentStage: Stage; folioSt
   if (input.currentStage !== Stage.S7) {
     throw new PolicyGateBlockedError(
       "INTERIM_PAYMENT_OUTSIDE_STAY",
-      "Interim payments are taken during the stay (S7) — before check-in use the advance, at check-out use settlement",
+      "A mid-stay payment is taken at Stay — before check-in it is the advance, at check-out the bill is settled",
     );
   }
   if (input.folioState !== FolioState.LIVE) {
-    throw new PolicyGateBlockedError("FOLIO_NOT_LIVE", "Interim payments need a live folio");
+    throw new PolicyGateBlockedError("FOLIO_NOT_LIVE", "A mid-stay payment needs the bill open");
   }
 }
 
@@ -30,7 +30,7 @@ export function enforceInterimInvoiceDispatchedBeforePayment(input: {
   if (input.invoice && input.invoice.state !== "SUPERSEDED" && input.invoice.dispatchedAt != null) return;
   throw new PolicyGateBlockedError(
     "INTERIM_INVOICE_NOT_DISPATCHED",
-    "Send the interim invoice to the guest before recording the payment — money is taken against the bill they received",
+    "Send the mid-stay bill to the guest first, then record the payment",
   );
 }
 
@@ -43,7 +43,7 @@ export function enforceInterimGuestAnswerRecordedBeforePayment(input: {
   if (replySettled(comm.acknowledgementStatus)) return;
   throw new PolicyGateBlockedError(
     "INTERIM_GUEST_ANSWER_REQUIRED",
-    "Note down the guest's response to the interim invoice first — record their answer (verbal or written), then log the money received",
+    "Record the guest's answer to the mid-stay bill first, then the payment",
   );
 }
 
@@ -62,16 +62,16 @@ export function enforceExtensionPaidBeforeCommit(input: {
     throw new ValidationError("This extension has already been committed");
   }
   if (input.extensionState === "LAPSED" || input.extensionState === "WITHDRAWN") {
-    throw new ValidationError(`This extension was ${input.extensionState.toLowerCase()} — request it again`);
+    throw new ValidationError(`This extension was ${input.extensionState === "LAPSED" ? "let go" : "cancelled"} — ask for it again`);
   }
   if (input.paymentAsked === false) {
-    if (input.extensionState !== "REQUESTED") throw new ValidationError(`This extension is ${input.extensionState.toLowerCase()}`);
+    if (input.extensionState !== "REQUESTED") throw new ValidationError("This extension is already under way");
     return;
   }
   if (input.extensionState !== "PAID" || input.interimState !== "PAID") {
     throw new PolicyGateBlockedError(
       "EXTENSION_PAYMENT_PENDING",
-      "The extension's payment has not been recorded yet — take the interim payment first, then commit the extension",
+      "The extension's payment is not recorded yet — take it first, then extend the stay",
     );
   }
 }

@@ -107,13 +107,13 @@ export async function issueInvoiceAtS8(
 ) {
   const folio = await prisma.folio.findUnique({ where: { id: folioId }, include: { entry: true } });
   if (!folio?.entry) throw new NotFoundError("Folio");
-  if (folio.entryId !== input.entryId) throw new ValidationError("entryId/folioId mismatch");
+  if (folio.entryId !== input.entryId) throw new ValidationError("That bill is not this booking's — open the booking again");
   enforceEntryAtS8ForSettlementOperations({ currentStage: folio.entry.currentStage });
   if (folio.state === FolioState.PROVISIONAL) {
-    throw new ValidationError("Cannot issue final invoice on a provisional folio");
+    throw new ValidationError("The bill has no stay charges yet — a tax invoice is issued once the guest has checked in");
   }
   if (folio.state !== FolioState.LIVE && folio.state !== FolioState.SETTLED && folio.state !== FolioState.OUTSTANDING) {
-    throw new ValidationError(`Cannot issue final invoice when folio is ${folio.state}`);
+    throw new ValidationError(`This bill is ${billStateWord(folio.state)} — a tax invoice cannot be issued on it now`);
   }
 
   const targetBucket = input.billingModel?.trim() || null;
@@ -123,7 +123,7 @@ export async function issueInvoiceAtS8(
     const buckets = await listBillingModelBucketsForFolio(prisma, folioId);
     if (!buckets.includes(targetBucket)) {
       throw new ValidationError(
-        `No folio lines assigned to billingModel "${targetBucket}". Present buckets: ${buckets.join(", ") || "(none)"}.`,
+        `Nothing on the bill is ${payerShareWord(targetBucket)} — pick a share that has charges`,
       );
     }
   }
@@ -217,8 +217,8 @@ export async function initiateSettlement(
   opts?: { actorLevel?: "L1" | "L2" | "L3" | "L4" },
 ) {
   const actorLevel = opts?.actorLevel ?? "L1";
-  if (!input.settlementMethod?.trim()) throw new ValidationError("settlementMethod is required");
-  if (!input.billingModelConfirmation?.trim()) throw new ValidationError("billingModelConfirmation is required");
+  if (!input.settlementMethod?.trim()) throw new ValidationError("Pick how the guest pays");
+  if (!input.billingModelConfirmation?.trim()) throw new ValidationError("Confirm who pays before settling");
 
   const folio = await prisma.folio.findUnique({ where: { id: folioId } });
   if (!folio) throw new NotFoundError("Folio");
@@ -235,7 +235,7 @@ export async function initiateSettlement(
     const buckets = await listBillingModelBucketsForFolio(prisma, folioId);
     if (!buckets.includes(targetBucket)) {
       throw new ValidationError(
-        `No folio lines assigned to billingModel "${targetBucket}". Present buckets: ${buckets.join(", ") || "(none)"}.`,
+        `Nothing on the bill is ${payerShareWord(targetBucket)} — pick a share that has charges`,
       );
     }
   }
@@ -254,11 +254,11 @@ export async function initiateSettlement(
     ? await computeOutstandingForBillingModel(prisma, folioId, targetBucket)
     : toDecimal(folio.outstandingBalance);
   const outstanding = Number(outstandingDecScoped.toFixed(2));
-  if (outstanding < 0) throw new ValidationError("Folio outstandingBalance cannot be negative at settlement");
+  if (outstanding < 0) throw new ValidationError("The bill reads paid over — record the refund of what was paid over first");
   // A payer's share with nothing left on it has been settled already (2026-09-18) — settling it
   // again would issue a second invoice and re-run the departure for nothing.
   if (isBucketScoped && outstandingDecScoped.lte(0)) {
-    throw new ValidationError(`Nothing is owed on the ${targetBucket} share — it is settled already`);
+    throw new ValidationError(`Nothing is owed on ${payerShareWord(targetBucket)} share — it is settled already`);
   }
 
   // Early departure (2026-08-22): a shortened stay settles over the nights actually slept -
@@ -402,12 +402,12 @@ export async function initiateSettlement(
   // in the paymentRecord is a Decimal. Zero is allowed since 2026-08-24 — "the guest pays nothing
   // now, the whole balance leaves with them" is a legal partial under the FOM/credit gate below.
   const partialNumeric = input.partialAmount == null ? undefined : Number(input.partialAmount);
-  if (partialNumeric != null && (!Number.isFinite(partialNumeric) || partialNumeric < 0)) throw new ValidationError("partialAmount must be zero or a positive number");
+  if (partialNumeric != null && (!Number.isFinite(partialNumeric) || partialNumeric < 0)) throw new ValidationError("The amount paid now cannot be below zero");
   const partialDec = input.partialAmount == null ? undefined : toDecimal(input.partialAmount);
 
   const voucherNumeric = input.voucherAmount == null ? undefined : Number(input.voucherAmount);
   if (method === "VOUCHER" && (voucherNumeric == null || !Number.isFinite(voucherNumeric) || voucherNumeric < 0)) {
-    throw new ValidationError("voucherAmount is required for VOUCHER and must be non-negative");
+    throw new ValidationError("Type the voucher's amount");
   }
   const voucherDec = input.voucherAmount == null ? undefined : toDecimal(input.voucherAmount);
 
@@ -826,4 +826,25 @@ export async function listSettlementBuckets(prisma: PrismaClient, folioId: strin
   // The primary share first — the stay as it was sold — then the others.
   buckets.sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.billingModel.localeCompare(b.billingModel));
   return { folioId, folioState: folio.state, primary, buckets };
+}
+
+/** Which payer's share a bill bucket is, in the desk's words (2026-11-30). */
+function payerShareWord(model: string | null | undefined): string {
+  if (model === "GUEST_PAY") return "the guest's";
+  if (model === "DIRECT_BILL") return "the account's";
+  if (model === "TOUR_OPERATOR_VOUCHER") return "the travel agent's";
+  return "that payer's";
+}
+
+/** Where a bill stands, in the desk's words (2026-11-30). */
+function billStateWord(state: string): string {
+  const w: Record<string, string> = {
+    PROVISIONAL: "not started yet",
+    LIVE: "still open",
+    OUTSTANDING: "settled with money still owed",
+    SETTLED: "settled",
+    CLOSED: "closed",
+    WRITTEN_OFF: "written off",
+  };
+  return w[state] ?? "not open";
 }

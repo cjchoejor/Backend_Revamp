@@ -174,7 +174,7 @@ export async function rejectHandoff(prisma: PrismaClient, handoffId: string, act
   if (!handoff) throw new NotFoundError("Handoff");
   enforceHandoffRejectTypeSupported({ handoffType: handoff.handoffType });
   if (!rejectionReason?.trim()) {
-    throw new ValidationError("rejectionReason is required");
+    throw new ValidationError("Say why the handoff is turned down");
   }
   enforceHandoffRejectableState({ state: handoff.state });
 

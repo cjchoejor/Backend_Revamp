@@ -1,3 +1,4 @@
+import { dayWord, endedWord, stepWord } from "../../lib/plain-words.js";
 import type { PrismaClient } from "@prisma/client";
 import { Prisma, Stage } from "@prisma/client";
 import { NotFoundError, PolicyGateBlockedError, ValidationError } from "../../lib/errors.js";
@@ -155,7 +156,7 @@ function isoDay(d: Date): string {
 }
 function utcMidnight(iso: string): Date {
   const d = new Date(`${iso.slice(0, 10)}T00:00:00.000Z`);
-  if (Number.isNaN(d.getTime())) throw new ValidationError(`Invalid date: ${iso}`);
+  if (Number.isNaN(d.getTime())) throw new ValidationError(`"${iso}" does not read as a date`);
   return d;
 }
 function nightsBetween(from: Date, to: Date): string[] {
@@ -253,8 +254,8 @@ export async function previewStayExtension(
   },
 ): Promise<StayExtensionPreview> {
   const entry = await loadExtensionEntry(prisma, entryId);
-  if (entry.currentStage !== Stage.S7) throw new ValidationError(`A stay is extended from the Stay step (S7) — this booking is at ${entry.currentStage}`);
-  if (entry.status !== "ACTIVE") throw new ValidationError(`The booking is ${entry.status.toLowerCase()} — its record is read-only`);
+  if (entry.currentStage !== Stage.S7) throw new ValidationError(`A stay is extended at Stay — this booking is at ${stepWord(entry.currentStage)}`);
+  if (entry.status !== "ACTIVE") throw new ValidationError(entry.status === "PARKED" ? "This booking is parked — resume it first" : `This booking ${endedWord(entry.status)} — it is a read-only record`);
   {
     const { refuseInHouseApartmentChange } = await import("./apartment-booking-service.js");
     await refuseInHouseApartmentChange(prisma, entryId, "Extending the stay");
@@ -265,7 +266,7 @@ export async function previewStayExtension(
   const newCheckOut = utcMidnight(input.newCheckOutDate);
   if (newCheckOut.getTime() <= currentCheckOut.getTime()) {
     throw new ValidationError(
-      `The new checkout must be later than the current one (${isoDay(currentCheckOut)}) — a shorter stay is an early departure`,
+      `The new check-out must be after the current one (${dayWord(currentCheckOut)}) — a shorter stay is Leaving early`,
     );
   }
   const extraNights = nightsBetween(currentCheckOut, newCheckOut);
@@ -305,7 +306,7 @@ export async function previewStayExtension(
   // pick meant for the taken Room 302 with Room 206, so 302 stayed blocked and the desk's
   // move-to select could never unblock the extension.
   if (input.replaceRoomId && !lastNightRoomIds.includes(input.replaceRoomId)) {
-    throw new ValidationError(`replaceRoomId must be one of the rooms the guest is in on the last night (${lastNightRoomIds.map((id) => byRoom.get(id)?.roomNumber ?? id.slice(0, 6)).join(", ")})`);
+    throw new ValidationError(`That room is not one the guest is in on the last night (${lastNightRoomIds.map((id) => byRoom.get(id)?.roomNumber ?? id.slice(0, 6)).join(", ")})`);
   }
   const takenCurrent = lastNightRoomIds.filter((id) => (byRoom.get(id)?.perNight ?? []).some((n) => n.status !== "FREE"));
   // Our guest's moves (2026-11-25; night by night since 2026-11-28): each names a room the guest is in, a
@@ -329,11 +330,11 @@ export async function previewStayExtension(
     if (!lastNightRoomIds.includes(m.fromRoomId)) {
       throw new ValidationError(`Room ${roomNo(m.fromRoomId)} is not one of the rooms the guest is in on the last night (${lastNightRoomIds.map(roomNo).join(", ")})`);
     }
-    if (!byRoom.has(m.toRoomId)) throw new ValidationError(`Unknown room in the extension plan (${m.toRoomId.slice(0, 8)}…)`);
+    if (!byRoom.has(m.toRoomId)) throw new ValidationError("A room picked is not on file — pick it again");
     if (currentPlanRoomIds.includes(m.toRoomId)) throw new ValidationError(`Room ${roomNo(m.toRoomId)} is already part of this booking — pick a room outside it`);
     const nights = m.nights ?? extraNights;
     const outside = nights.filter((d) => !extraNights.includes(d));
-    if (outside.length) throw new ValidationError(`${outside.join(", ")} ${outside.length === 1 ? "is not one of" : "are not"} the extra nights`);
+    if (outside.length) throw new ValidationError(`${outside.map((d) => dayWord(d)).join(", ")} ${outside.length === 1 ? "is not one of" : "are not"} the extra nights`);
     const prev = moveOfTo.get(m.toRoomId);
     if (prev && prev.fromRoomId !== m.fromRoomId) {
       throw new ValidationError(`Room ${roomNo(m.toRoomId)} is picked for two rooms — each of our guest's rooms moves to rooms of its own`);
@@ -341,7 +342,7 @@ export async function previewStayExtension(
     const byNight = nightTo.get(m.fromRoomId) ?? new Map<string, string>();
     for (const d of nights) {
       const already = byNight.get(d);
-      if (already && already !== m.toRoomId) throw new ValidationError(`Room ${roomNo(m.fromRoomId)} is given two rooms on ${d} — one room a night`);
+      if (already && already !== m.toRoomId) throw new ValidationError(`Room ${roomNo(m.fromRoomId)} is given two rooms on ${dayWord(d)} — one room a night`);
       byNight.set(d, m.toRoomId);
     }
     nightTo.set(m.fromRoomId, byNight);
@@ -362,7 +363,7 @@ export async function previewStayExtension(
     }
   }
   for (const p of plan) {
-    if (!byRoom.has(p.roomId)) throw new ValidationError(`Unknown room in the extension plan (${p.roomId.slice(0, 8)}…)`);
+    if (!byRoom.has(p.roomId)) throw new ValidationError("A room picked is not on file — pick it again");
   }
   const moves: StayExtensionPreview["moves"] = [];
   const pushMove = (fromRoomId: string, toRoomId: string, nights: string[]) => {
@@ -461,7 +462,7 @@ export async function previewStayExtension(
   if (input.roomCompositions?.length) {
     for (const supplied of input.roomCompositions) {
       if (!extensionRoomIds.includes(supplied.roomId)) {
-        throw new ValidationError(`The extension table may only describe the rooms carrying the extension — Room ${byRoom.get(supplied.roomId)?.roomNumber ?? supplied.roomId.slice(0, 6)} is not one of them`);
+        throw new ValidationError(`Room ${byRoom.get(supplied.roomId)?.roomNumber ?? "picked"} is not one of the rooms being extended — take it off the table`);
       }
       const i = rows.findIndex((r) => r.roomId === supplied.roomId);
       if (i >= 0) rows[i] = { ...supplied };
@@ -623,7 +624,7 @@ export async function previewStayExtension(
 
 function requireFom(actor: Actor, what: string) {
   if ((RANK[actor.actorLevel] ?? 0) < 2) {
-    throw new PolicyGateBlockedError("AUTH_REQUIRED_L2", `FOM authority required to ${what}`);
+    throw new PolicyGateBlockedError("AUTH_REQUIRED_L2", `Only the FOM may ${what}`);
   }
 }
 
@@ -665,7 +666,7 @@ export async function requestStayExtension(
   });
   if (open) {
     throw new ValidationError(
-      `An extension to ${isoDay(open.newCheckOutDate)} is already ${open.state.toLowerCase()} — commit or withdraw it before requesting another`,
+      `An extension to ${dayWord(open.newCheckOutDate)} is already under way — finish or cancel it before asking for another`,
     );
   }
   const preview = await previewStayExtension(prisma, entryId, { ...input, ask: noBill ? null : input.ask });
@@ -937,7 +938,7 @@ export async function commitStayExtension(
     paymentAsked: !!req.interimPayment || (req.pricingPreview as { payAt?: string } | null)?.payAt !== "CHECKOUT",
   });
   if (req.entry.currentStage !== Stage.S7 || req.entry.status !== "ACTIVE") {
-    throw new ValidationError(`The booking is at ${req.entry.currentStage} (${req.entry.status.toLowerCase()}) — an extension commits from the Stay step`);
+    throw new ValidationError(req.entry.status !== "ACTIVE" ? (req.entry.status === "PARKED" ? "This booking is parked — resume it first" : `This booking ${endedWord(req.entry.status)} — it is a read-only record`) : `This booking is at ${stepWord(req.entry.currentStage)} — a stay is extended at Stay`);
   }
   const extraNights = (Array.isArray(req.extraNights) ? req.extraNights : []) as Array<{ date: string; roomId: string }>;
   if (extraNights.length === 0) throw new ValidationError("This extension names no nights");
@@ -948,7 +949,7 @@ export async function commitStayExtension(
   const currentCheckOut = entry.reservation?.frozenCheckOutDate ?? entry.checkOutDate!;
   if (currentCheckOut.getTime() !== req.priorCheckOutDate.getTime()) {
     throw new ValidationError(
-      `The booking's checkout (${isoDay(currentCheckOut)}) no longer matches the one this extension was requested against (${isoDay(req.priorCheckOutDate)}) — request it again`,
+      `The check-out is now ${dayWord(currentCheckOut)}, not ${dayWord(req.priorCheckOutDate)} as when this extension was asked for — ask for it again`,
     );
   }
   const picture = limitPictureToRowsHeld(
