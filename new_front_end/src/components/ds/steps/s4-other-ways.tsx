@@ -11,8 +11,7 @@
  *  - Arrival:             cancel (FOM; the GM waives) · no-show after the cut-off (FOM) · backflow to Inquiry (FOM)
  */
 import { CancellationFiguresLine, WaiverTick, useRefundHow } from "./cancel-figures";
-import { useStaysTogether } from "./s2-together";
-import { TripCancelWay } from "./s3-trip-cancel";
+import { TripCancelWay, tripCancelApplies, tripHasStayToCancel } from "./s3-trip-cancel";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { determineNoShow, previewNoShow } from "@/lib/api/no-show";
@@ -67,7 +66,8 @@ export function BookingOtherWays({
   const stage = entry.currentStage;
   const active = entry.status === "ACTIVE";
   const fom = atLeast(session?.actorLevel, "L2");
-  const together = useStaysTogether(entry);
+  // On a trip the front desk may still cancel a stay that is not reserved yet, from here.
+  const tripCancelOpen = tripCancelApplies(entry) && tripHasStayToCancel(entry, fom);
   const cutoffAt = (entry as EntryDetail & EntryScalars).noShowCutoffReachedAt ?? null;
   const checkIn = entry.reservation?.frozenCheckInDate ?? entry.checkInDate ?? null;
   const here = active && (stage === "S3" || stage === "S4" || stage === "S5");
@@ -82,10 +82,12 @@ export function BookingOtherWays({
         // Opened from Change booking at the end of the step's line (2026-10-29), as at Set up.
         inBar: false,
         content:
-          stage === "S3" ? (
+          // A booking with more than one stay asks which to cancel (2026-11-30): each stay by its own
+          // step's rule, a reserved one the FOM's.
+          tripCancelApplies(entry) ? (
+            <TripCancelWay entry={entry} />
+          ) : stage === "S3" ? (
             <InlineWay render={(done) => <CancelAtSetupDialog entry={entry} onClose={done} />} />
-          ) : fom && together.active ? (
-            <TripCancelWay entry={entry} stays={[entry, ...together.others]} stayNoOf={together.stayNoOf} />
           ) : fom ? (
             <InlineWay render={(done) => <CancelAtArrivalDialog entry={entry} onClose={done} />} />
           ) : (
@@ -172,8 +174,8 @@ export function BookingOtherWays({
           key: "cancel",
           label: "Cancel booking",
           note: "The booking ends. The rooms are released, the disclosed charge is kept and the rest of the advance refunded.",
-          onSelect: here && (stage === "S3" || fom) ? () => openAlsoWay("cancel") : undefined,
-          reason: !here ? notNow : stage === "S3" || fom ? undefined : "The FOM's call",
+          onSelect: here && (stage === "S3" || fom || tripCancelOpen) ? () => openAlsoWay("cancel") : undefined,
+          reason: !here ? notNow : stage === "S3" || fom || tripCancelOpen ? undefined : "The FOM's call",
           danger: true,
         },
       ];

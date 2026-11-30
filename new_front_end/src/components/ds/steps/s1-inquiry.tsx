@@ -80,7 +80,7 @@ import { TypePackagesLine } from "@/components/ds/type-package-pick";
 import { AddReturnStay, TripStays } from "@/components/ds/workspace/return-stay";
 import { enumerateNights, useRoomSelection } from "./use-room-selection";
 import { STAY_SAVED_EVENT, useTripAtInquiry, type StaySaved } from "./s1-trip-shared";
-import { TripCancelWay } from "./s3-trip-cancel";
+import { TripCancelWay, tripCancelApplies } from "./s3-trip-cancel";
 import { RoomCountField } from "./new-inquiry-parts";
 import { TheCaller, WrapUp } from "./s1-caller";
 import { TripPickLine, cleanPicks, usePickPricing, useTripPickPricing, type BillNight } from "./s1-bill";
@@ -196,8 +196,9 @@ export function S1Inquiry({
       <OtherWaysTabs
         tabs={[
           parkTab(parkNow, parking),
-          tripAtInquiry.combined
-            ? { key: "decline", label: "Cancel inquiry", content: <TripCancelWay entry={entry} stays={[entry, ...tripAtInquiry.others]} stayNoOf={tripAtInquiry.stayNoOf} word="inquiry" /> }
+          // A booking with more than one stay asks which to cancel (2026-11-30, operator).
+          tripCancelApplies(entry)
+            ? { key: "decline", label: "Cancel inquiry", content: <TripCancelWay entry={entry} word="inquiry" /> }
             : declineTab(declineNow, declining, { label: "Cancel inquiry", act: "Cancel the inquiry" }),
         ]}
       />
