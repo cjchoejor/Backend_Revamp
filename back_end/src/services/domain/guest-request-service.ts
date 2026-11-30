@@ -1,3 +1,4 @@
+import { dayWord } from "../../lib/plain-words.js";
 import type { ActorLevel, PrismaClient } from "@prisma/client";
 import { NotFoundError, ValidationError } from "../../lib/errors.js";
 import { getActiveConfigEntry } from "../../lib/config-store.js";
@@ -118,7 +119,7 @@ export async function addGuestRequest(prisma: PrismaClient, actor: Actor, entryI
     if (forDate < hotelTodayUtc()) throw new ValidationError("That day has passed at the hotel");
     // The check-out morning is allowed — a late check-out or a drop to the airport falls on it.
     const out = entry.actualCheckOutDate ?? entry.checkOutDate;
-    if (out && forDate > out) throw new ValidationError(`That day is after the guest leaves (${ymdUtc(out)})`);
+    if (out && forDate > out) throw new ValidationError(`That day is after the guest leaves (${dayWord(out)})`);
   }
   if (forTime && !forDate) throw new ValidationError("A time needs its day");
   const now = new Date();

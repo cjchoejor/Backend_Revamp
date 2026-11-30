@@ -178,9 +178,9 @@ export type RoomChart = {
 };
 
 function parseDay(value: string): Date {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new ValidationError("from must be a date (YYYY-MM-DD)");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new ValidationError("The chart's first night does not read as a date");
   const d = new Date(`${value}T00:00:00.000Z`);
-  if (Number.isNaN(d.getTime())) throw new ValidationError("from is not a real date");
+  if (Number.isNaN(d.getTime())) throw new ValidationError("The chart's first night is not a real date");
   return d;
 }
 

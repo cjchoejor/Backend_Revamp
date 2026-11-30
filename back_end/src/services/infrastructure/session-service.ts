@@ -76,9 +76,9 @@ export function verifySessionJwt(token: string): SessionJwtPayload {
 }
 
 export async function authenticate(prisma: PrismaClient, input: { username: string; pin: string; terminalId: string }) {
-  if (!input.username?.trim()) throw new ValidationError("username is required");
-  if (!input.pin?.trim()) throw new ValidationError("pin is required");
-  if (!input.terminalId?.trim()) throw new ValidationError("terminalId is required");
+  if (!input.username?.trim()) throw new ValidationError("Type your username");
+  if (!input.pin?.trim()) throw new ValidationError("Type your PIN");
+  if (!input.terminalId?.trim()) throw new ValidationError("This screen did not say which desk it is — reload the page and sign in again");
 
   const username = input.username.trim();
   const user = await prisma.staffUser.findUnique({ where: { username } });
@@ -125,13 +125,13 @@ export async function authenticate(prisma: PrismaClient, input: { username: stri
 }
 
 export async function pinSwitch(prisma: PrismaClient, input: { outgoingActorId: string; incomingUsername: string; incomingPin: string; terminalId: string }) {
-  if (!input.outgoingActorId?.trim()) throw new ValidationError("outgoingActorId is required");
-  if (!input.incomingUsername?.trim()) throw new ValidationError("incomingUsername is required");
-  if (!input.incomingPin?.trim()) throw new ValidationError("incomingPin is required");
-  if (!input.terminalId?.trim()) throw new ValidationError("terminalId is required");
+  if (!input.outgoingActorId?.trim()) throw new ValidationError("Say who is handing over");
+  if (!input.incomingUsername?.trim()) throw new ValidationError("Type the username of who is taking over");
+  if (!input.incomingPin?.trim()) throw new ValidationError("Type the PIN of who is taking over");
+  if (!input.terminalId?.trim()) throw new ValidationError("This screen did not say which desk it is — reload the page and sign in again");
 
   const outgoing = await prisma.staffUser.findUnique({ where: { id: input.outgoingActorId } });
-  if (!outgoing) throw new AuthorizationError("Outgoing actor not found");
+  if (!outgoing) throw new AuthorizationError("The person handing over is not signed in on this desk");
 
   const res = await authenticate(prisma, { username: input.incomingUsername, pin: input.incomingPin, terminalId: input.terminalId });
   await prisma.sessionEventRecord.create({
@@ -141,11 +141,11 @@ export async function pinSwitch(prisma: PrismaClient, input: { outgoingActorId: 
 }
 
 export async function manualLock(prisma: PrismaClient, input: { sessionId: string; actorId: string }) {
-  if (!input.sessionId?.trim()) throw new ValidationError("sessionId is required");
-  if (!input.actorId?.trim()) throw new ValidationError("actorId is required");
+  if (!input.sessionId?.trim()) throw new ValidationError("You are signed out — sign in again");
+  if (!input.actorId?.trim()) throw new ValidationError("You are signed out — sign in again");
 
   const session = await prisma.sessionRecord.findUnique({ where: { id: input.sessionId } });
-  if (!session) throw new AuthorizationError("Session not found");
+  if (!session) throw new AuthorizationError("You are signed out — sign in again");
 
   const now = new Date();
   await prisma.sessionRecord.update({ where: { id: input.sessionId }, data: { status: "MANUALLY_LOCKED", manuallyLockedAt: now } });
@@ -154,9 +154,9 @@ export async function manualLock(prisma: PrismaClient, input: { sessionId: strin
 }
 
 export async function hardLogout(prisma: PrismaClient, input: { sessionId: string }) {
-  if (!input.sessionId?.trim()) throw new ValidationError("sessionId is required");
+  if (!input.sessionId?.trim()) throw new ValidationError("You are signed out — sign in again");
   const session = await prisma.sessionRecord.findUnique({ where: { id: input.sessionId } });
-  if (!session) throw new AuthorizationError("Session not found");
+  if (!session) throw new AuthorizationError("You are signed out — sign in again");
 
   const now = new Date();
   await prisma.sessionRecord.update({ where: { id: input.sessionId }, data: { status: "HARD_LOGGED_OUT", hardLoggedOutAt: now } });
