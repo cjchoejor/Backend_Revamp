@@ -702,7 +702,7 @@ export function RoomsByType({
                 the hotel's ENT-20261129-0002: the desk moved a booking, but not the one in the way). */}
             {(answer.check?.makeRoom ?? []).map((o) => (
               <div key={o.roomTypeId} className="bt-makeroom">
-                <span className="bt-k">One {o.typeName} for {o.span}</span>
+                <span className="bt-k">To free one more {o.typeName} for all the nights</span>
                 {o.rooms.map((r) => {
                   const stuck = r.holders.some((h) => h.inHouse);
                   return (
