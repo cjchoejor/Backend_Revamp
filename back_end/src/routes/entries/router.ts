@@ -331,6 +331,23 @@ entriesRouter.get("/:id/apartments/:unitId/holders", requireActorLevel("L1"), as
   }
 });
 
+/**
+ * Who holds these rooms on these nights, and where each could go (2026-11-30) — so the desk can move
+ * them out of a room this booking needs, through the room move, from where the need is said: the
+ * by-type check's nearest room, a pick by number on another booking's night. Read-only; L1.
+ */
+entriesRouter.post("/:id/room-holders", requireActorLevel("L1"), async (req, res, next) => {
+  try {
+    res.setHeader("Cache-Control", "no-store");
+    const { describeHoldersOnNights } = await import("../../services/domain/room-holders-service.js");
+    const targets = Array.isArray(req.body?.targets) ? req.body.targets.slice(0, 10) : [];
+    const avoidRoomIds = Array.isArray(req.body?.avoidRoomIds) ? req.body.avoidRoomIds.map(String).slice(0, 100) : [];
+    res.json(await describeHoldersOnNights(prisma, req.params.id, { targets, avoidRoomIds }));
+  } catch (e) {
+    next(e);
+  }
+});
+
 /** Save the apartments picked for an apartment stay — whole apartments, every night. Inquiry; L1. */
 entriesRouter.post("/:id/apartments/pick", requireActorLevel("L1"), async (req, res, next) => {
   try {

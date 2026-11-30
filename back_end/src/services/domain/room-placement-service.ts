@@ -286,6 +286,29 @@ export type BookingRoomsAnswer = {
   rooms: Array<{ key: string; runs: BookingRunAnswer[] }>;
   /** Quiet rooms of other bookings the fit would move. */
   moves: Array<{ entryId: string; booking: string; fromRoomId: string; toRoomId: string; fromRoomNumber: string; toRoomNumber: string; span: string }>;
+  /**
+   * When a type is free every night but no one room of it is free for a room's whole stay: the rooms
+   * that would be, once the bookings in the way on a few nights move (2026-11-30). The desk offers the
+   * move from here.
+   */
+  makeRoom: MakeRoomOffer[];
+};
+
+export type MakeRoomOffer = {
+  roomTypeId: string;
+  typeName: string;
+  /** The nights the booking needs one room of the type for. */
+  nights: string[];
+  span: string;
+  /** Fewest nights in the way first; a guest in the room on those nights last (they cannot move). */
+  rooms: Array<{
+    roomId: string;
+    roomNumber: string;
+    nightsInWay: string[];
+    holders: Array<{ entryId: string; booking: string; nights: string[]; inHouse: boolean }>;
+    /** The rooms the booking would then take besides this one — never offered as a place to move a holder to. */
+    keepFree: string[];
+  }>;
 };
 
 export type HouseByTypeAnswer = {
@@ -393,6 +416,7 @@ export function checkBookingRooms(
 
   const placedRoom = new Map<string, string>();
   const moves: BookingRoomsAnswer["moves"] = [];
+  const makeRoom: MakeRoomOffer[] = [];
   const typeIds = [...new Set(runs.map((x) => x.run.roomTypeId))];
   for (const typeId of typeIds) {
     const type = world.chart.roomTypes.find((t) => t.id === typeId)!;
@@ -434,15 +458,32 @@ export function checkBookingRooms(
         refusals.push(`The ${name} rooms could not be weighed up in time — too many bookings over these nights. Choose particular rooms instead.`);
       } else {
         // Which of this booking's rooms is the one that cannot be given a single room?
-        let culprit: (typeof mine)[number] | null = null;
-        for (let k = 1; k <= mine.length && !culprit; k++) {
+        let culpritAt = -1;
+        for (let k = 1; k <= mine.length && culpritAt < 0; k++) {
           const partial = placeStays({ roomIds: type.roomIds, unusable: world.unusable, items: [...worldItems, ...mineItems.slice(0, k)] });
-          if (!partial.ok) culprit = mine[k - 1];
+          if (!partial.ok) culpritAt = k - 1;
         }
-        const who = culprit ? `${roomLabel(culprit.key)}'s stay (${spanWords(culprit.run.nights)})` : "the stay";
-        refusals.push(
-          `There is a ${name} free every night, but no one ${name} is free for all of ${who} — rooms held for other guests are in the way. Choose particular rooms night by night, or another type.`,
-        );
+        const culprit = culpritAt >= 0 ? mine[culpritAt] : null;
+        const span = culprit ? spanWords(culprit.run.nights) : spanWords(stayNights);
+        // The rooms that would hold it for the whole of it, once the bookings in the way on some
+        // nights move (2026-11-30, the hotel's ENT-20261129-0002: the desk moved a booking, but not
+        // the one in the way, because nothing said which).
+        const offer = culprit ? roomsToFree(world, type.roomIds, worldItems, mineItems, mineItems[culpritAt]) : [];
+        if (culprit && offer.length > 0) {
+          makeRoom.push({ roomTypeId: typeId, typeName: name, nights: culprit.run.nights, span, rooms: offer });
+          const near = offer[0];
+          const who = near.holders.map((h) => `${h.booking} on ${h.nights.map(dayLabel).join(", ")}`).join("; ");
+          const stuck = near.holders.some((h) => h.inHouse);
+          refusals.push(
+            stuck
+              ? `There is a ${name} free every night, but no one ${name} is free for all of ${span}. Room ${near.roomNumber} is free except when it is ${who} — their guest is in the room then. Choose particular rooms night by night, or another type.`
+              : `There is a ${name} free every night, but no one ${name} is free for all of ${span}. Room ${near.roomNumber} is free except when it is ${who} — move ${near.holders.length === 1 ? "that booking" : "those bookings"} to another room, or choose particular rooms night by night.`,
+          );
+        } else {
+          refusals.push(
+            `There is a ${name} free every night, but no one ${name} is free for all of ${span} — rooms held for other guests are in the way. Choose particular rooms night by night, or another type.`,
+          );
+        }
       }
       continue;
     }
@@ -491,5 +532,75 @@ export function checkBookingRooms(
         }),
     })),
     moves,
+    makeRoom,
   };
+}
+
+/**
+ * The rooms of a type that would hold one stay of this booking for every one of its nights, once the
+ * other bookings in that room on some of those nights move out — each with who is in the way. A room
+ * out of order on any of the nights is never offered (no move frees it). Only rooms where the rest of
+ * this booking's rooms still fit beside it are offered; nearest first.
+ */
+function roomsToFree(world: World, roomIds: string[], worldItems: WorldItem[], mineItems: PlacementItem[], target: PlacementItem): MakeRoomOffer["rooms"] {
+  const wanted = new Set(target.nights);
+  const ymdOf = (n: number) => world.chart.nights[n];
+  // entry|room|night with the guest in the room — they cannot be moved for a booking not yet made.
+  const inHouse = new Set<string>();
+  for (const b of world.chart.bars) {
+    if (b.kind !== "IN_HOUSE" && b.kind !== "CHECKED_OUT" && b.kind !== "OVERSTAY") continue;
+    for (let d = b.from; d < b.to; d = nextYmd(d)) {
+      const i = world.index.get(d);
+      if (i !== undefined) inHouse.add(`${b.entryId}|${b.roomId}|${i}`);
+    }
+  }
+  const out: MakeRoomOffer["rooms"] = [];
+  for (const roomId of roomIds) {
+    if (target.nights.some((n) => world.unusable.get(roomId)?.has(n))) continue;
+    const inWay = worldItems.filter((it) => (it.fixedRoomId ?? it.currentRoomId) === roomId && it.nights.some((n) => wanted.has(n)));
+    if (inWay.length === 0) continue;
+    // As if they moved for the nights in the way: what they keep of this room stays fixed to it.
+    const kept: WorldItem[] = [];
+    for (const it of inWay) {
+      const rest = it.nights.filter((n) => !wanted.has(n));
+      if (rest.length > 0) kept.push({ ...it, id: `${it.id}|rest`, nights: rest, fixedRoomId: roomId, currentRoomId: roomId, quiet: false });
+    }
+    const others = worldItems.filter((it) => !inWay.includes(it));
+    const mine = mineItems.map((m) => (m.id === target.id ? { ...m, fixedRoomId: roomId, currentRoomId: roomId } : m));
+    const res = placeStays({ roomIds, unusable: world.unusable, items: [...others, ...kept, ...mine], soft: world.soft });
+    if (!res.ok) continue;
+    const byEntry = new Map<string, { nights: Set<number>; inHouse: boolean }>();
+    for (const it of inWay) {
+      const row = byEntry.get(it.entryId) ?? { nights: new Set<number>(), inHouse: false };
+      for (const n of it.nights) {
+        if (!wanted.has(n)) continue;
+        row.nights.add(n);
+        if (inHouse.has(`${it.entryId}|${roomId}|${n}`)) row.inHouse = true;
+      }
+      byEntry.set(it.entryId, row);
+    }
+    const holders = [...byEntry.entries()].map(([entryId, row]) => ({
+      entryId,
+      booking: world.bookingName.get(entryId) ?? entryId,
+      nights: [...row.nights].sort((a, b) => a - b).map(ymdOf),
+      inHouse: row.inHouse,
+    }));
+    holders.sort((a, b) => a.nights[0].localeCompare(b.nights[0]));
+    out.push({
+      roomId,
+      roomNumber: world.roomNumberOf.get(roomId) ?? roomId,
+      nightsInWay: [...new Set(holders.flatMap((h) => h.nights))].sort(),
+      holders,
+      keepFree: [...new Set(mine.filter((m) => m.id !== target.id).map((m) => res.roomOf.get(m.id)).filter((r): r is string => !!r && r !== roomId))],
+    });
+  }
+  const stuck = (r: MakeRoomOffer["rooms"][number]) => r.holders.filter((h) => h.inHouse).length;
+  out.sort(
+    (a, b) =>
+      stuck(a) - stuck(b) ||
+      a.nightsInWay.length - b.nightsInWay.length ||
+      a.holders.length - b.holders.length ||
+      a.roomNumber.localeCompare(b.roomNumber, undefined, { numeric: true }),
+  );
+  return out.slice(0, 3);
 }

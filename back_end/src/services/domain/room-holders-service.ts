@@ -10,6 +10,7 @@
  * nights in that room — none of the caller's, same type first.
  */
 import type { PrismaClient } from "@prisma/client";
+import { NotFoundError, ValidationError } from "../../lib/errors.js";
 import { findRoomBookingConflicts } from "../../lib/room-booking-conflicts.js";
 import { listRoomChangeCandidates } from "./room-change-service.js";
 
@@ -133,4 +134,51 @@ export async function describeRoomHolders(
     out.set(roomId, heldBy);
   }
   return out;
+}
+
+/**
+ * Who holds these rooms on these nights, for a booking at Inquiry that needs them (2026-11-30, the
+ * hotel's ENT-20261129-0002: "even after moving the other booking … still not able to proceed"; "picked
+ * other room to swap later. that too is not working"). The desk asks it from where the need is said —
+ * the by-type check's nearest room, a pick by number on another booking's night — and moves each
+ * holder through the room move for just those nights. Read-only.
+ */
+export async function describeHoldersOnNights(
+  prisma: PrismaClient,
+  entryId: string,
+  input: { targets: Array<{ roomId: string; nights: string[] }>; avoidRoomIds?: string[] },
+) {
+  const entry = await prisma.entry.findUnique({ where: { id: entryId }, select: { id: true } });
+  if (!entry) throw new NotFoundError("Entry");
+  const ymd = /^\d{4}-\d{2}-\d{2}$/;
+  const targets = new Map<string, Set<string>>();
+  for (const t of input.targets ?? []) {
+    if (!t || typeof t.roomId !== "string" || !Array.isArray(t.nights)) throw new ValidationError("Each room needs its nights");
+    const set = targets.get(t.roomId) ?? new Set<string>();
+    for (const n of t.nights) {
+      if (typeof n !== "string" || !ymd.test(n)) throw new ValidationError("A night must be a date (YYYY-MM-DD)");
+      set.add(n);
+    }
+    targets.set(t.roomId, set);
+  }
+  if (targets.size === 0) throw new ValidationError("Name a room and its nights");
+  if (targets.size > 10) throw new ValidationError("At most 10 rooms at a time");
+  const rooms = await prisma.room.findMany({
+    where: { id: { in: [...targets.keys()] } },
+    select: { id: true, roomNumber: true, roomType: { select: { name: true } } },
+  });
+  if (rooms.length !== targets.size) throw new ValidationError("A room named is not one of the hotel's");
+  const avoid = new Set<string>([...(input.avoidRoomIds ?? []), ...targets.keys()]);
+  const out: Array<{ roomId: string; roomNumber: string; roomTypeName: string | null; nights: string[]; heldBy: RoomHolder[] }> = [];
+  for (const room of rooms) {
+    const nights = [...targets.get(room.id)!].sort();
+    if (nights.length > 90) throw new ValidationError("At most 90 nights at a time");
+    const checkIn = new Date(`${nights[0]}T00:00:00.000Z`);
+    const checkOut = new Date(`${nights[nights.length - 1]}T00:00:00.000Z`);
+    checkOut.setUTCDate(checkOut.getUTCDate() + 1);
+    const held = await describeRoomHolders(prisma, { roomIds: [room.id], checkIn, checkOut, excludeEntryId: entryId, avoidRoomIds: avoid, onlyNights: nights });
+    out.push({ roomId: room.id, roomNumber: room.roomNumber, roomTypeName: room.roomType?.name ?? null, nights, heldBy: held.get(room.id) ?? [] });
+  }
+  out.sort((a, b) => a.roomNumber.localeCompare(b.roomNumber, undefined, { numeric: true }));
+  return { entryId, targets: out };
 }
