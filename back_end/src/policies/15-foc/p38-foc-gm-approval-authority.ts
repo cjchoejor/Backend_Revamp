@@ -6,6 +6,6 @@ import { PolicyGateBlockedError } from "../../lib/errors.js";
  */
 export function enforceFocGmApprovalAuthority(input: { actorLevel: "L1" | "L2" | "L3" | "L4" }) {
   if (input.actorLevel === "L3") return;
-  throw new PolicyGateBlockedError("AUTH_REQUIRED_L3", "GM authority required");
+  throw new PolicyGateBlockedError("AUTH_REQUIRED_L3", "Free rooms for a group are approved by the GM");
 }
 

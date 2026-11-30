@@ -1,3 +1,4 @@
+import { dayWord } from "../../lib/plain-words.js";
 import { ValidationError } from "../../lib/errors.js";
 import {
   dayKey,
@@ -28,20 +29,20 @@ export function enforceNightOverridesWithinStay(
   if (overrides.length === 0) return;
   if (!input.startDate) {
     throw new ValidationError(
-      `Room ${input.roomNumber ?? ""}: per-night meal plans need the room's stay dates before they can be applied.`.trim(),
+      `Room ${input.roomNumber ?? ""}: meals set night by night need the room's dates — choose the rooms again, then set the meals`.trim(),
     );
   }
   const valid = new Set(nightKeys(input, nights));
   for (const o of overrides) {
     if (!o?.date || Number.isNaN(o.date.getTime())) {
-      throw new ValidationError(`Room ${input.roomNumber ?? ""}: a per-night meal plan has no valid date.`.trim());
+      throw new ValidationError(`Room ${input.roomNumber ?? ""}: a night's meals have no date — set them again`.trim());
     }
     const key = dayKey(o.date);
     if (!valid.has(key)) {
       const first = [...valid][0];
       const last = [...valid][valid.size - 1];
       throw new ValidationError(
-        `Room ${input.roomNumber ?? ""}: ${key} is outside this stay — nights run ${first} to ${last}.`.trim(),
+        `Room ${input.roomNumber ?? ""}: ${dayWord(key)} is not a night of this stay — its nights run ${dayWord(first)} to ${dayWord(last)}`.trim(),
       );
     }
   }
@@ -50,7 +51,7 @@ export function enforceNightOverridesWithinStay(
   for (const o of overrides) {
     const key = dayKey(o.date);
     if (seen.has(key)) {
-      throw new ValidationError(`Room ${input.roomNumber ?? ""}: ${key} has more than one meal plan set.`.trim());
+      throw new ValidationError(`Room ${input.roomNumber ?? ""}: ${dayWord(key)} has its meals set twice — set them once`.trim());
     }
     seen.add(key);
   }
@@ -93,16 +94,14 @@ export function enforceCompositionCountsConsistent(input: RoomCompositionInput &
   const peopleAssigned = totalPeopleFromComposition(input);
   if (peopleAssigned !== occupants) {
     throw new ValidationError(
-      `Room ${input.roomNumber ?? ""}: guest breakdown (${peopleAssigned}) does not equal occupant count (${occupants}). ` +
-        `Adults + CNB 6-10 + CNB under 6 must sum to occupantCount.`.trim(),
+      `Room ${input.roomNumber ?? ""}: the adults and children add up to ${peopleAssigned}, but the room has ${occupants} guests — put the counts right`.trim(),
     );
   }
 
   const mealPlanTotal = totalMealPlanAssignments(input);
   if (mealPlanTotal > occupants) {
     throw new ValidationError(
-      `Room ${input.roomNumber ?? ""}: meal-plan assignments (${mealPlanTotal}) exceed occupant count (${occupants}). ` +
-        `A room with N guests can have at most N meal-plan slots (CP + MAPL + MAPD + AP + OTHERS combined).`.trim(),
+      `Room ${input.roomNumber ?? ""}: ${mealPlanTotal} guests are on meal plans, but the room has only ${occupants} — take some off`.trim(),
     );
   }
 
@@ -119,10 +118,10 @@ export function enforceCompositionCountsConsistent(input: RoomCompositionInput &
     });
     if (nightTotal > occupants) {
       const when = night.date instanceof Date && !Number.isNaN(night.date.getTime())
-        ? night.date.toISOString().slice(0, 10)
+        ? dayWord(night.date)
         : "that night";
       throw new ValidationError(
-        `Room ${input.roomNumber ?? ""}: meal-plan assignments on ${when} (${nightTotal}) exceed occupant count (${occupants}).`.trim(),
+        `Room ${input.roomNumber ?? ""}: on ${when}, ${nightTotal} guests are on meal plans, but the room has only ${occupants} — take some off`.trim(),
       );
     }
   }

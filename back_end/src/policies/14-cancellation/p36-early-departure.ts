@@ -1,3 +1,4 @@
+import { dayWord, stepWord } from "../../lib/plain-words.js";
 import { PolicyGateBlockedError, StageGateBlockedError, ValidationError } from "../../lib/errors.js";
 import { utcDateOnly, ymdUtc } from "../../lib/stay-dates.js";
 
@@ -19,7 +20,7 @@ import { utcDateOnly, ymdUtc } from "../../lib/stay-dates.js";
 /** Early departure is only meaningful while in-stay - never after closure. */
 export function enforceEarlyDepartureAllowed(input: { currentStage: string }) {
   if (input.currentStage === "S9") {
-    throw new PolicyGateBlockedError("EARLY_DEPARTURE_POST_CLOSURE_FORBIDDEN", "Early departure is not applicable after closure");
+    throw new PolicyGateBlockedError("EARLY_DEPARTURE_POST_CLOSURE_FORBIDDEN", "This booking is at Closed — the guest has already left");
   }
 }
 
@@ -29,7 +30,7 @@ export function enforceEarlyDepartureInHouse(input: { currentStage: string }) {
   if (input.currentStage !== "S7") {
     throw new PolicyGateBlockedError(
       "EARLY_DEPARTURE_NOT_IN_HOUSE",
-      `Early departure is recorded for an in-house guest (Stay step) - this booking is at ${input.currentStage}`,
+      `Leaving early is recorded while the guest is staying — this booking is at ${stepWord(input.currentStage)}`,
     );
   }
 }
@@ -39,7 +40,7 @@ export function enforceEarlyDepartureAuthority(input: { actorLevel: string }) {
   if (input.actorLevel === "L3" || input.actorLevel === "L4") return;
   throw new PolicyGateBlockedError(
     "AUTH_REQUIRED_L3",
-    "Recording an early departure needs GM authority (Policy 36) - a GM has to record it",
+    "A guest leaving early is the GM's to record — ask the GM",
   );
 }
 
@@ -54,7 +55,7 @@ export function enforceDepartureNotBeforeBookedCheckout(input: { hotelToday: Dat
   const booked = utcDateOnly(input.checkOut).getTime();
   if (today >= booked) return;
   throw new StageGateBlockedError(
-    `The booked checkout is ${ymdUtc(input.checkOut)} and today is ${ymdUtc(input.hotelToday)} - leaving earlier is an early departure: record it on the Stay step (GM), which shortens the stay, then check out`,
+    `The guest is booked to leave on ${dayWord(input.checkOut)}, and today is ${dayWord(input.hotelToday)} — record it as Leaving early on the Stay step (the GM), then check out`,
     "EARLY_DEPARTURE_REQUIRED",
   );
 }
@@ -73,7 +74,7 @@ export function enforceArrivalNotBeforeBookedCheckIn(input: { hotelToday: Date; 
   const booked = utcDateOnly(input.checkIn).getTime();
   if (today >= booked) return;
   throw new StageGateBlockedError(
-    `The stay starts on ${ymdUtc(input.checkIn)} and today is ${ymdUtc(input.hotelToday)} - a guest arriving before the booked check-in is a change of dates: Amend dates (FOM) re-quotes the extra nights, then check in`,
+    `The stay starts on ${dayWord(input.checkIn)}, and today is ${dayWord(input.hotelToday)} — the guest has come early, so change the dates first (Change booking, the FOM), then check in`,
     "ARRIVAL_BEFORE_CHECK_IN",
   );
 }
@@ -95,15 +96,15 @@ export function enforceEarlyDepartureDateWithinStay(input: {
   const ci = utcDateOnly(input.checkIn).getTime();
   const co = utcDateOnly(input.bookedCheckOut).getTime();
   const today = utcDateOnly(input.hotelToday).getTime();
-  if (dep < ci) throw new ValidationError(`Departure ${ymdUtc(input.departure)} is before check-in ${ymdUtc(input.checkIn)}`);
+  if (dep < ci) throw new ValidationError(`${dayWord(input.departure)} is before the guest's check-in (${dayWord(input.checkIn)}) — pick another day`);
   if (dep >= co) {
     throw new ValidationError(
-      `Departure ${ymdUtc(input.departure)} is not before the booked checkout ${ymdUtc(input.bookedCheckOut)} - that is a normal checkout, not an early departure`,
+      `${dayWord(input.departure)} is not before the booked check-out (${dayWord(input.bookedCheckOut)}) — that is an ordinary check-out, not leaving early`,
     );
   }
   if (dep > today && !input.allowLater) {
     throw new ValidationError(
-      `Departure ${ymdUtc(input.departure)} is ahead of today (${ymdUtc(input.hotelToday)}) - an early departure is recorded on the day the guest leaves`,
+      `${dayWord(input.departure)} is after today (${dayWord(input.hotelToday)}) — record it on the day the guest leaves`,
     );
   }
 }
@@ -117,7 +118,7 @@ export function enforceSleptNightsAuditedForEarlyDeparture(input: { missingNight
   if (input.missingNightYmds.length === 0) return;
   throw new PolicyGateBlockedError(
     "NIGHT_AUDITS_INCOMPLETE_FOR_EARLY_DEPARTURE",
-    `Night audit not complete for the night(s) already stayed: ${input.missingNightYmds.join(", ")} - run them first`,
+    `The nights already slept are not on the bill yet (${input.missingNightYmds.map((d) => dayWord(d)).join(", ")}) — post them first`,
     { missingNightYmds: input.missingNightYmds },
   );
 }

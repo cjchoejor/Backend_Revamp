@@ -95,10 +95,10 @@ export function capCancellationPenaltyAtAdvancePayment(rawPenalty: number, advan
 
 export function enforceReservationPresentForS5CancellationPolicy35(input: { reservation: unknown | null | undefined }) {
   if (input.reservation) return;
-  throw new StageGateBlockedError("Reservation (commitment snapshot) required for S5 cancellation", "NO_RESERVATION");
+  throw new StageGateBlockedError("This booking has no reservation — cancel it at Set up instead", "NO_RESERVATION");
 }
 
 export function enforceFolioPresentForS5CancellationPolicy35(input: { folio: unknown | null | undefined }) {
   if (input.folio) return;
-  throw new StageGateBlockedError("Folio required for cancellation financial posting", "MISSING_FOLIO");
+  throw new StageGateBlockedError("This booking has no bill, so the cancellation charge can't be worked out — reload the page, and if it stays, tell an administrator", "MISSING_FOLIO");
 }

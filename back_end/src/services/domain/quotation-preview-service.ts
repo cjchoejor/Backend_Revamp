@@ -252,7 +252,7 @@ export async function buildTripQuotationPreview(prisma: PrismaClient, entryId: s
       const dates = { checkIn: on.checkInDate ? on.checkInDate.toISOString().slice(0, 10) : null, checkOut: on.checkOutDate ? on.checkOutDate.toISOString().slice(0, 10) : null };
       // Past Negotiation there is no table: the stay's price is the quotation its bill reads.
       const quotationId = s.quotationId ?? (s.billQuotation ? await billQuotationIdOf(prisma, s.entryId) : null);
-      if (s.billQuotation && !quotationId) throw new ValidationError(`${s.entryId} has no quotation yet`);
+      if (s.billQuotation && !quotationId) throw new ValidationError(`${s.entryId} has no quotation yet — save its table first`);
       if (quotationId) {
         const owner = await prisma.quotation.findUnique({ where: { id: quotationId }, select: { entryId: true } });
         if (owner?.entryId !== s.entryId) throw new ValidationError(`${quotationId} is not this stay's quotation`);

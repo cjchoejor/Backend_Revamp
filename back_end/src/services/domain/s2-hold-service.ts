@@ -39,10 +39,10 @@ export async function placeSpeculativeHold(
   enforceEntryAtS2ForSpeculativeHoldPlacement({ currentStage: entry.currentStage });
 
   const segmentId = entry.segments[0]?.id;
-  if (!segmentId) throw new ValidationError("Entry has no segment");
+  if (!segmentId) throw new ValidationError("This booking's record is incomplete — reload the page, and if it stays, tell an administrator");
 
-  if (!!input.roomId === !!input.spaceId) throw new ValidationError("Exactly one of roomId or spaceId is required");
-  if (!input.commercialBasis?.trim()) throw new ValidationError("commercialBasis is required");
+  if (!!input.roomId === !!input.spaceId) throw new ValidationError("Name a room or a hall to mark — one of the two");
+  if (!input.commercialBasis?.trim()) throw new ValidationError("Say why these rooms are marked");
 
   // A booking picked by type: its quiet rooms are placed against the house as it stands NOW
   // before any room is marked (2026-10-28); a room the system has just moved is followed.
@@ -104,7 +104,7 @@ export async function placeSpeculativeHold(
     }));
 
   const ttlSeconds = Number.isFinite(input.ttlSeconds) && Number(input.ttlSeconds) > 0 ? Number(input.ttlSeconds) : Number(defaultTtl);
-  if (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0) throw new ValidationError("ttlSeconds must be positive");
+  if (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0) throw new ValidationError("Set how long the rooms are marked — a time above zero");
 
   // Authority is measured by how many rooms the hold actually covers (2026-08-06 — was a
   // hardcoded 1 from the single-room slice): the seeded thresholds put ≤5 rooms at FRONT_DESK,
@@ -285,7 +285,7 @@ export async function releaseSpeculativeHold(
   },
 ) {
   if (!input.internalReMark) enforceSpeculativeHoldReleaseAuthority({ actorLevel: actor.actorLevel });
-  if (!input.releaseReason?.trim()) throw new ValidationError("releaseReason is required");
+  if (!input.releaseReason?.trim()) throw new ValidationError("Say why the rooms are let go");
 
   const hold = await prisma.speculativeHold.findUnique({ where: { id: holdId } });
   if (!hold || hold.entryId !== entryId) throw new NotFoundError("SpeculativeHold");

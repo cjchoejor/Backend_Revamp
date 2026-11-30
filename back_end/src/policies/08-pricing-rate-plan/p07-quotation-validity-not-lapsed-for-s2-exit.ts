@@ -9,13 +9,13 @@ export function enforceQuotationValidityNotLapsedForS2Exit(input: { validUntil: 
   if (!until) return;
   const now = input.nowMs ?? Date.now();
   if (until.getTime() >= now) return;
-  throw new PolicyGateBlockedError("QUOTATION_VALIDITY_LAPSED", "Accepted quotation validity lapsed; revalidation required");
+  throw new PolicyGateBlockedError("QUOTATION_VALIDITY_LAPSED", "The quotation has run out — set a new time under the table and save it again");
 }
 
 /** Policy 7 — active segment must have an ACCEPTED quotation before S2→S3 progression. */
 export function enforceAcceptedQuotationPresentForS2Exit(input: { hasAcceptedQuotation: boolean }) {
   if (input.hasAcceptedQuotation) return;
-  throw new StageGateBlockedError("Accepted quotation required for S2→S3", "NO_ACCEPTED_QUOTATION");
+  throw new StageGateBlockedError("The guest has not accepted a quotation yet — record their answer first", "NO_ACCEPTED_QUOTATION");
 }
 
 /**
@@ -37,7 +37,7 @@ export function enforceAcceptedQuotationPresentForS2Exit(input: { hasAcceptedQuo
 export function enforceQuotationGeneratedForS2Exit(input: { hasQuotation: boolean }) {
   if (input.hasQuotation) return;
   throw new StageGateBlockedError(
-    "A quotation must be generated for this segment before S2→S3",
+    "No quotation is made yet — press Save & quote it under the table, then move to Set up",
     "NO_QUOTATION_GENERATED",
   );
 }

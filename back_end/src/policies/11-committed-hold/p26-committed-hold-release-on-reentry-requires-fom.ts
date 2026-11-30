@@ -6,7 +6,7 @@ import { PolicyGateBlockedError } from "../../lib/errors.js";
  */
 export function enforceCommittedHoldReleaseOnReEntryAuthority(input: { actorLevel: "L1" | "L2" | "L3" | "L4" }) {
   if (input.actorLevel !== "L1") return;
-  throw new PolicyGateBlockedError("AUTH_REQUIRED_L2", "FOM authority required to release hold on re-entry");
+  throw new PolicyGateBlockedError("AUTH_REQUIRED_L2", "Sending the booking back lets its rooms go — that is the FOM's call");
 }
 
 
@@ -23,5 +23,8 @@ export function enforceCommittedHoldReleaseAuthority(input: { actorLevel: "L1" |
   if (input.actorLevel === "L3" || input.actorLevel === "L4") return;
   // Once a block's time has ended the decision is the FOM's as well as the GM's (2026-11-05).
   if (input.actorLevel === "L2" && input.timeEnded) return;
-  throw new PolicyGateBlockedError("AUTH_REQUIRED_L3", "GM authority required to release another booking's committed hold");
+  throw new PolicyGateBlockedError(
+    "AUTH_REQUIRED_L3",
+    "Letting a booking's blocked rooms go is the GM's call while its block time runs — ask the GM",
+  );
 }

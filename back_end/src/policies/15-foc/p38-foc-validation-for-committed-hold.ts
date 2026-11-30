@@ -1,3 +1,4 @@
+import { focWords } from "./foc-words.js";
 import type { PrismaClient } from "@prisma/client";
 import { PolicyGateBlockedError } from "../../lib/errors.js";
 import { validateFoc } from "../../engines/foc-validation-engine.js";
@@ -15,7 +16,7 @@ export async function enforceFocValidationForCommittedHold(
     focRoomsRequested: input.focRoomsRequested,
   });
   if (!result.isValid) {
-    throw new PolicyGateBlockedError("FOC_INVALID", `FOC validation failed: ${result.reasons.join(", ")}`);
+    throw new PolicyGateBlockedError("FOC_INVALID", focWords(result.reasons));
   }
 
   const approval = await prisma.traceEvent.findFirst({
@@ -23,7 +24,7 @@ export async function enforceFocValidationForCommittedHold(
     orderBy: { timestamp: "desc" },
   });
   if (!approval) {
-    throw new PolicyGateBlockedError("FOC_GM_APPROVAL_REQUIRED", "GM approval required for FOC inclusion");
+    throw new PolicyGateBlockedError("FOC_GM_APPROVAL_REQUIRED", "Free rooms for the group need the GM's approval first");
   }
 }
 

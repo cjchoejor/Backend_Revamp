@@ -20,7 +20,7 @@ export function enforceApprovedAmendmentChainForSettlement(
     if (!a.authorisedBy?.trim() || !a.authorityBasis?.trim()) {
       throw new PolicyGateBlockedError(
         "AMENDMENT_NOT_APPROVED_FOR_SETTLEMENT",
-        "Each AmendmentEventRecord must carry authorisedBy and authorityBasis before settlement",
+        "A change made to this booking has no record of who approved it — tell an administrator before settling",
       );
     }
   }
@@ -118,9 +118,9 @@ export function enforceRoomChargeSumMatchesFrozenRateBasis(input: {
   throw new PolicyGateBlockedError(
     "SETTLEMENT_RATE_BASIS_MISMATCH",
     composition
-      ? `Posted ROOM_CHARGE total for stay (${input.totalRoomChargesInStayWindow.toFixed(2)}) does not match the frozen per-room composition basis (${expected.toFixed(2)} = Σ room frozen subtotals${
-          accommodation != null && accommodation > 0 ? `, or ${accommodation.toFixed(2)} with the meal plan posted separately` : ""
-        })`
-      : `Posted ROOM_CHARGE total for stay (${input.totalRoomChargesInStayWindow.toFixed(2)}) does not match frozen rate basis (${expected.toFixed(2)} = ${input.frozenRatePerNight.toFixed(2)} × ${input.stayNightCount} night(s))`,
+      ? `The room charges on the bill (Nu ${input.totalRoomChargesInStayWindow.toFixed(2)}) don't match what the rooms were reserved at (Nu ${expected.toFixed(2)}${
+          accommodation != null && accommodation > 0 ? `, or Nu ${accommodation.toFixed(2)} with the meals on their own lines` : ""
+        }) — check the nights posted, put a wrong one right, then settle`
+      : `The room charges on the bill (Nu ${input.totalRoomChargesInStayWindow.toFixed(2)}) don't match what the stay was reserved at (Nu ${expected.toFixed(2)} = Nu ${input.frozenRatePerNight.toFixed(2)} × ${input.stayNightCount} night${input.stayNightCount === 1 ? "" : "s"}) — check the nights posted, put a wrong one right, then settle`,
   );
 }

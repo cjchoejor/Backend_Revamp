@@ -19,7 +19,7 @@ export function enforceSpeculativeHoldAuthority(input: {
   if (!insufficient) return;
   throw new PolicyGateBlockedError(
     "SPECULATIVE_HOLD_REQUIRES_ESCALATION",
-    `Speculative hold requires ${required} authority`,
+    `Marking this many rooms is for ${required === "GM" ? "the GM" : "the FOM or the GM"}`,
   );
 }
 
@@ -27,7 +27,7 @@ export function enforceSpeculativeHoldInventoryEligible(input: { currentClaimSta
   // SIG-S2: FREE or QUOTED inventory can be spec-held.
   if (input.currentClaimState === InventoryClaimState.FREE) return;
   if ((input.currentClaimState as any) === "QUOTED") return;
-  throw new PolicyGateBlockedError("ROOM_NOT_FREE", "Room is not available for speculative hold");
+  throw new PolicyGateBlockedError("ROOM_NOT_FREE", "This room is not free — pick another room");
 }
 
 /**
@@ -69,6 +69,6 @@ export function enforceNoOverlappingBookingForSpeculativeHold(input: {
  */
 export function enforceSpeculativeHoldReleaseAuthority(input: { actorLevel: "L1" | "L2" | "L3" | "L4" }) {
   if (input.actorLevel === "L3" || input.actorLevel === "L4") return;
-  throw new PolicyGateBlockedError("AUTH_REQUIRED_L3", "GM authority required to release a speculative hold");
+  throw new PolicyGateBlockedError("AUTH_REQUIRED_L3", "Letting marked rooms go is the GM's call — ask the GM");
 }
 

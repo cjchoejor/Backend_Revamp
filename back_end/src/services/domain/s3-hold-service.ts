@@ -1,3 +1,4 @@
+import { dayWord } from "../../lib/plain-words.js";
 import { enforceProformaNotLapsed } from "./proforma-validity-service.js";
 import { enforceEarlierAdvanceAnswered } from "../../lib/refund-money.js";
 import { ensureCancellationDisclosedTx } from "./s3-cancellation-disclosure-service.js";
@@ -133,8 +134,8 @@ export async function placeCommittedHold(
     expiresAtCarry?: Date | null;
   },
 ) {
-  if (!input.roomId?.trim()) throw new ValidationError("roomId is required");
-  if (!input.commercialJustification?.trim()) throw new ValidationError("commercialJustification is required");
+  if (!input.roomId?.trim()) throw new ValidationError("Name the room to block");
+  if (!input.commercialJustification?.trim()) throw new ValidationError("Say why the rooms are blocked");
 
   // A booking picked by type: its quiet rooms are placed against the house as it stands NOW,
   // moving other bookings' quiet rooms where that lets it fit, before any room is checked
@@ -166,7 +167,7 @@ export async function placeCommittedHold(
   enforceEntryNotSealedForWorkingAction({ status: entry.status });
   enforceEntryAtS3ForS3DomainOperations({ currentStage: entry.currentStage });
   const segmentId = entry.segments[0]?.id;
-  if (!segmentId) throw new ValidationError("Entry has no segment");
+  if (!segmentId) throw new ValidationError("This booking's record is incomplete — reload the page, and if it stays, tell an administrator");
 
   // The sealed selection, night by night, stored on the hold so downstream services can
   // reconstruct the intent. A whole-stay or single-room seal is spelled out over the stay too
@@ -585,13 +586,13 @@ export async function confirmCommittedHoldTx(
   const hold = await tx.committedHold.findUnique({ where: { id: input.holdId } });
   if (!hold || hold.entryId !== input.entryId) throw new NotFoundError("CommittedHold");
   if (hold.state !== HoldState.PLACED) {
-    throw new ValidationError("CommittedHold must be PLACED to confirm");
+    throw new ValidationError("The rooms are not blocked now — block them at Set up, then reserve the booking");
   }
   // Multi-room-safe: legacy single-room holds satisfy this via hold.roomId; per-night
   // multi-room holds satisfy it via the perNightBreakdown snapshot. Either provides the
   // rooms to transition below.
   const heldRoomIds = allHeldRoomIds(hold);
-  if (heldRoomIds.length === 0) throw new ValidationError("CommittedHold has no rooms recorded");
+  if (heldRoomIds.length === 0) throw new ValidationError("The block names no rooms — block the rooms again at Set up");
 
   const now = new Date();
 
@@ -861,8 +862,8 @@ export async function setCommittedHoldExpiry(
     if (!input.date?.trim() || !input.time?.trim()) {
       throw new ValidationError("Give the day and the time the hold should run to, or clear it back to the house window");
     }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date.trim())) throw new ValidationError("date must be YYYY-MM-DD");
-    if (!/^\d{2}:\d{2}$/.test(input.time.trim())) throw new ValidationError("time must be HH:MM");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date.trim())) throw new ValidationError("The block's day does not read as a date — pick it again");
+    if (!/^\d{2}:\d{2}$/.test(input.time.trim())) throw new ValidationError("The block's time does not read as a time — pick it again");
     target = hotelLocalTimeOn(new Date(`${input.date.trim()}T00:00:00.000Z`), input.time.trim());
     if (Number.isNaN(target.getTime())) throw new ValidationError("That is not a real date and time");
     if (target.getTime() <= now.getTime() + 60_000) {
@@ -871,7 +872,7 @@ export async function setCommittedHoldExpiry(
     // Holding rooms past the arrival means nothing: by then the booking is either reserved or gone.
     if (entry.checkInDate && target.getTime() > entry.checkInDate.getTime() + 24 * 60 * 60 * 1000) {
       throw new ValidationError(
-        `The hold cannot run past the day the guest arrives (${ymdUtc(entry.checkInDate)}) — reserve the booking instead`,
+        `The block can't run past the day the guest arrives (${dayWord(entry.checkInDate)}) — reserve the booking instead`,
       );
     }
   }
@@ -1095,7 +1096,7 @@ export async function releaseCommittedHoldByAuthority(
     timeEnded: heldNow?.state === HoldState.PLACED && heldNow.expiresAt.getTime() <= Date.now(),
   });
   const reason = input.releaseReason?.trim();
-  if (!reason) throw new ValidationError("releaseReason is required — it is recorded against the booking that loses the room");
+  if (!reason) throw new ValidationError("Say why the rooms are let go — it stays on the booking that loses them");
 
   const entry = await prisma.entry.findUnique({
     where: { id: entryId },

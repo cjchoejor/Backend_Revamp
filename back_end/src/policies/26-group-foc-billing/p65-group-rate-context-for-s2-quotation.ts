@@ -7,10 +7,10 @@ import { ValidationError } from "../../lib/errors.js";
  */
 export function enforceGroupRateContextForS2Quotation(input: { useType: EntryUseType; guestCount: number | null | undefined }) {
   if (input.useType !== EntryUseType.GROUP) {
-    throw new ValidationError("createGroupQuotation requires Entry.useType = GROUP");
+    throw new ValidationError("A group quotation is for a group booking — set the kind of stay to Group first");
   }
   const n = Number(input.guestCount);
   if (!Number.isFinite(n) || n < 1) {
-    throw new ValidationError("guestCount is required for group quotations");
+    throw new ValidationError("Put in how many guests the group has first");
   }
 }

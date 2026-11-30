@@ -6,7 +6,7 @@ import { StageGateBlockedError } from "../../lib/errors.js";
  */
 export function enforceAdvancePaymentReconciledBeforeCheckInCompletion(input: { advancePaymentReconciliationComplete: boolean }) {
   if (input.advancePaymentReconciliationComplete) return;
-  throw new StageGateBlockedError("Advance payment not reconciled", "ADVANCE_PAYMENT_UNRECONCILED");
+  throw new StageGateBlockedError("The advance is not signed off yet — open Payments: record the rest of it, or the GM marks it reconciled", "ADVANCE_PAYMENT_UNRECONCILED");
 }
 
 /**

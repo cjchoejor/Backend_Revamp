@@ -35,5 +35,5 @@ export function enforceSpeculativeHoldActiveForS2Exit(input: { segmentHolds: Arr
     return !ACTIVE_SPEC_HOLD_STATES.has(state) && !FINISHED_SPEC_HOLD_STATES.has(state);
   });
   if (!bad) return;
-  throw new PolicyGateBlockedError("SPEC_HOLD_NOT_ACTIVE", "Speculative hold is not active");
+  throw new PolicyGateBlockedError("SPEC_HOLD_NOT_ACTIVE", "The provisional block on these rooms is in a state it can't move on from — release it, then move to Set up");
 }

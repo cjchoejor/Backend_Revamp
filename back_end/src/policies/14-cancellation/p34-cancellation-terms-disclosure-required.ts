@@ -8,7 +8,7 @@ export function enforceCancellationDisclosurePresent(input: { hasCancellationDis
   if (input.hasCancellationDisclosure) return;
   throw new PolicyGateBlockedError(
     "CANCELLATION_DISCLOSURE_REQUIRED",
-    "Cancellation disclosure is required before committed hold",
+    "The cancellation terms are not on record yet — reload the page, then block the rooms again",
   );
 }
 

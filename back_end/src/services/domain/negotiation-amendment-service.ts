@@ -290,7 +290,7 @@ async function amendNegotiationConfigurationInner(
 ): Promise<NegotiationAmendmentOutcome> {
   const why = input?.reason?.trim() || null;
   if (!input.party && !input.rooms && !input.dates) {
-    throw new ValidationError("Nothing to change — send the dates, the party, the rooms, or any of them.");
+    throw new ValidationError("Nothing has changed — change the dates, the guests or the rooms first");
   }
 
   const entry = await prisma.entry.findUnique({
@@ -312,7 +312,7 @@ async function amendNegotiationConfigurationInner(
     throw new ValidationError("This booking changed on another screen — reload it and try again.");
   }
   const segmentId = entry.segments[0]?.id ?? null;
-  if (!segmentId) throw new ValidationError("Entry has no segment");
+  if (!segmentId) throw new ValidationError("This booking's record is incomplete — reload the page, and if it stays, tell an administrator");
 
   // The seeded mode is load-bearing: deactivating GUEST_COMPOSITION_CHANGE disables this act,
   // exactly as deactivating a mode disables its backflow.
@@ -1058,7 +1058,7 @@ export async function decideNegotiationAmendmentRequest(
   const req = await prisma.negotiationAmendmentRequest.findUnique({ where: { id: requestId } });
   if (!req || req.entryId !== entryId) throw new NotFoundError("NegotiationAmendmentRequest");
   if (req.state !== "REQUESTED") {
-    throw new ValidationError(`This change was already ${req.state.toLowerCase()} — nothing left to decide.`);
+    throw new ValidationError(`This change was already ${requestStateWord(req.state)} — there is nothing left to decide`);
   }
   if (input.decision === "REJECT" && !input.note?.trim()) {
     throw new ValidationError("Say why it is turned down — the desk sees the note.");
@@ -1144,7 +1144,7 @@ export async function withdrawNegotiationAmendmentRequest(
   const req = await prisma.negotiationAmendmentRequest.findUnique({ where: { id: requestId } });
   if (!req || req.entryId !== entryId) throw new NotFoundError("NegotiationAmendmentRequest");
   if (req.state !== "REQUESTED") {
-    throw new ValidationError(`This change was already ${req.state.toLowerCase()} — there is nothing to take back.`);
+    throw new ValidationError(`This change was already ${requestStateWord(req.state)} — there is nothing to take back`);
   }
   const updated = await prisma.negotiationAmendmentRequest.update({
     where: { id: requestId },
@@ -1175,4 +1175,13 @@ export async function amendNegotiationConfiguration(...args: Parameters<typeof a
   const entryId = args[1];
   if (entryId) await retireSupersededReplyWaitsBestEffort(args[0], entryId, args[2].actorId);
   return out;
+}
+
+/** How a waiting change ended, in words. */
+function requestStateWord(state: string): string {
+  if (state === "APPROVED") return "approved";
+  if (state === "REJECTED") return "turned down";
+  if (state === "WITHDRAWN") return "taken back";
+  if (state === "SUPERSEDED") return "overtaken by a newer change";
+  return state.toLowerCase();
 }

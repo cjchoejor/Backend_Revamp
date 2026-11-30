@@ -17,28 +17,28 @@ export function enforceQuotationNotLockedByProforma(input: { liveProformaId: str
   if (!input.liveProformaId) return;
   throw new PolicyGateBlockedError(
     "QUOTATION_LOCKED_BY_PROFORMA",
-    `Proforma invoice ${input.liveProformaId} has been issued on this booking — the quotation is final from that point. To change the price, re-enter the booking to Quote (new segment with a fresh quote and proforma).`,
+    `The proforma (${input.liveProformaId}) is made, so the price is fixed — to change it, use Change booking › Renegotiate the price at Set up`,
   );
 }
 
 export function enforceQuotationSupersedeAllowedState(input: { state: QuotationState }) {
   if (input.state === QuotationState.ACCEPTED) {
-    throw new StateTransitionError("Cannot supersede an ACCEPTED quotation");
+    throw new StateTransitionError("The guest has accepted this quotation, so it can't be replaced — move the booking on to Set up");
   }
   if (input.state === QuotationState.EXPIRED) {
-    throw new StateTransitionError("Cannot supersede an EXPIRED quotation");
+    throw new StateTransitionError("This quotation has run out — save the table again to make a new one");
   }
   if (input.state === QuotationState.SUPERSEDED) {
-    throw new StateTransitionError("Quotation already SUPERSEDED");
+    throw new StateTransitionError("This quotation was already replaced by a newer version — use that one");
   }
 }
 
 export function enforceQuotationInDraftToSend(input: { state: QuotationState }) {
   if (input.state === QuotationState.DRAFT) return;
-  throw new StateTransitionError("Only DRAFT quotations can be sent");
+  throw new StateTransitionError("This quotation has already gone out, been replaced or run out — send the newest version");
 }
 
 export function enforceQuotationSentToAccept(input: { state: QuotationState }) {
   if (input.state === QuotationState.SENT) return;
-  throw new StateTransitionError("Only SENT quotations can be accepted");
+  throw new StateTransitionError("Only a quotation that went to the guest can be accepted — send it first");
 }

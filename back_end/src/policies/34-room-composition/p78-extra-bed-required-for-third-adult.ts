@@ -33,6 +33,6 @@ export function enforceExtraBedForThirdAdult(input: {
   if (adults < 3) return;
   if (extraBeds > 0) return;
   throw new ValidationError(
-    `Room ${input.roomNumber ?? ""} has ${adults} adults but no extra bed. An extra bed is required for 3+ adults — add at least 1 extra bed or reduce the adult count.`.trim(),
+    `Room ${input.roomNumber ?? ""} has ${adults} adults and no extra bed — a third adult needs one. Add an extra bed, or move a guest to another room`.trim(),
   );
 }

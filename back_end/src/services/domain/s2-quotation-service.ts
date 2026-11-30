@@ -301,7 +301,7 @@ async function prepareQuotationDraft(
   enforceEntryNotSealedForWorkingAction({ status: entry.status });
   enforceEntryAtS2ForQuotationCreation({ currentStage: entry.currentStage });
   const segmentId = entry.segments[0]?.id;
-  if (!segmentId) throw new ValidationError("Entry has no segment");
+  if (!segmentId) throw new ValidationError("This booking's record is incomplete — reload the page, and if it stays, tell an administrator");
 
   const preferredCfg = entry.availabilityConfigs.find((c) => c.sealedAt != null && c.optionSelected != null) ?? null;
   enforceSealedPreferredAvailabilityConfigurationForS2Quotation({ preferred: preferredCfg });
@@ -362,7 +362,7 @@ async function prepareQuotationDraft(
     throw new ValidationError("Give the discount either as a percentage or as an amount, not both");
   }
   if (requested?.discountAmount != null && !usingCompositions) {
-    throw new ValidationError("A flat discount amount needs per-room compositions to measure against");
+    throw new ValidationError("A discount in Nu is taken off the table's rooms — fill in who sleeps where first, or give the discount as a percentage");
   }
   if (requested?.discountPercent != null) {
     await validateDiscountRequestAgainstAuthorityBands(prisma, {
@@ -1240,9 +1240,9 @@ async function discountAboveBandError(
   const aboveGm = measuredPercent != null && toDecimal(measuredPercent).gt(toDecimal(ceilings.l3MaxPercent));
   const who =
     aboveGm || actorLevel === "L3" || actorLevel === "L4"
-      ? `it is above the highest approval band (${ceilings.l3MaxPercent}%) — lower the discount`
-      : `${aboveFom ? "a GM" : "an FOM"} has to generate this quote`;
-  return new PolicyGateBlockedError("DISCOUNT_AUTHORITY", `This discount${pct} is above your approval band — ${who}`);
+      ? `it is above the most anyone may give (${ceilings.l3MaxPercent}%) — make it smaller`
+      : `${aboveFom ? "the GM" : "the FOM or the GM"} has to save this quote`;
+  return new PolicyGateBlockedError("DISCOUNT_AUTHORITY", `This discount${pct} is more than you may give — ${who}`);
 }
 
 /**
@@ -1443,7 +1443,7 @@ export async function createGroupQuotation(
   enforceGroupRateContextForS2Quotation({ useType: entry.useType, guestCount: entry.guestCount });
 
   const segmentId = entry.segments[0]?.id;
-  if (!segmentId) throw new ValidationError("Entry has no segment");
+  if (!segmentId) throw new ValidationError("This booking's record is incomplete — reload the page, and if it stays, tell an administrator");
 
   const preferredCfg = entry.availabilityConfigs.find((c) => c.sealedAt != null && c.optionSelected != null) ?? null;
   enforceSealedPreferredAvailabilityConfigurationForS2Quotation({ preferred: preferredCfg });
@@ -1491,7 +1491,7 @@ export async function createGroupQuotation(
   // Group quotations price flat, with no composition table — so there is no grand total for a
   // flat amount to be measured against. Percent only here.
   if (requested?.discountAmount != null) {
-    throw new ValidationError("A group quotation discount must be a percentage, not a flat amount");
+    throw new ValidationError("A group's discount is given as a percentage, not in Nu");
   }
   if (requested?.discountPercent != null) {
     await validateDiscountRequestAgainstAuthorityBands(prisma, {
@@ -1889,14 +1889,14 @@ export async function approveDiscount(prisma: PrismaClient, quotationId: string,
   const q = await prisma.quotation.findUnique({ where: { id: quotationId } });
   if (!q) throw new NotFoundError("Quotation");
   const discount = (q.commercialTerms as any)?.requestedDiscount;
-  if (!discount) throw new ValidationError("No requestedDiscount present on quotation");
+  if (!discount) throw new ValidationError("This quotation has no discount to approve");
   // A flat-amount discount has no discountPercent — authority is measured by its share of the
   // net value, which the pricing run stored as compositionDiscount.effectivePercent. Without
   // the fallback an amount-based request would be gated against NaN.
   const pct = Number(
     discount.discountPercent ?? (q.commercialTerms as any)?.compositionDiscount?.effectivePercent,
   );
-  if (!Number.isFinite(pct)) throw new ValidationError("Quotation's discount carries no measurable percent");
+  if (!Number.isFinite(pct)) throw new ValidationError("This quotation's discount can't be measured — save the table again, then approve it");
   await enforceDiscountApprovalAuthority(prisma, { actorLevel: actor.actorLevel, discountPercent: pct });
 
   const now = new Date();
@@ -1981,7 +1981,7 @@ export async function applyDiscount(
   const q = await prisma.quotation.findUnique({ where: { id: quotationId } });
   if (!q) throw new NotFoundError("Quotation");
   if (q.state !== QuotationState.DRAFT) {
-    throw new StateTransitionError("Discounts may only be applied to DRAFT quotations");
+    throw new StateTransitionError("A discount is changed only before the quotation is sent — save the table again to make a new version");
   }
   // Same lock as supersede — a discount re-prices the quote in place, which the issued
   // proforma would no longer reflect.
@@ -2541,8 +2541,8 @@ export async function acceptQuotation(
   const now = new Date();
 
   const method = input?.acceptanceMethod ?? "WRITTEN";
-  if (method !== "WRITTEN" && method !== "VERBAL") throw new ValidationError("acceptanceMethod must be WRITTEN or VERBAL");
-  if (method === "VERBAL" && !input?.verbatimNote?.trim()) throw new ValidationError("verbatimNote is required for VERBAL acceptance");
+  if (method !== "WRITTEN" && method !== "VERBAL") throw new ValidationError("Say how the guest answered: they wrote to us, or they told us");
+  if (method === "VERBAL" && !input?.verbatimNote?.trim()) throw new ValidationError("Write down what the guest said");
 
   return prisma.$transaction(async (tx) => {
     const updated = await tx.quotation.update({
@@ -2621,10 +2621,10 @@ export async function resolveAckOpenLoop(
 
   const resolutionType = input?.resolutionType ?? "CUSTODIAN_DECISION";
   if (!["VERBAL_ACCEPTED", "WRITTEN_ACCEPTED", "CUSTODIAN_DECISION"].includes(resolutionType)) {
-    throw new ValidationError("resolutionType must be VERBAL_ACCEPTED | WRITTEN_ACCEPTED | CUSTODIAN_DECISION");
+    throw new ValidationError("Say how the reply window is closed: the guest agreed in words, in writing, or the desk decided");
   }
   if (resolutionType === "CUSTODIAN_DECISION" && !input?.decisionReason?.trim()) {
-    throw new ValidationError("decisionReason is required for CUSTODIAN_DECISION");
+    throw new ValidationError("Say why the desk closes the reply window");
   }
 
   // Custodian resolution is an authority action (FOM+).

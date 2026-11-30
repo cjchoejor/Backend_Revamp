@@ -1,3 +1,4 @@
+import { dayWord, stepWord } from "../../lib/plain-words.js";
 import { shareTripAdvanceCover, type TripAdvanceRow } from "../../lib/trip-advance-cover.js";
 import { nextProformaNumberTx } from "../../lib/document-numbers.js";
 import { afterProformaMadeTx } from "./proforma-validity-service.js";
@@ -707,12 +708,12 @@ async function resolveRequirementChange(
   let basis: Record<string, unknown> | null = null;
 
   if (input.mode === "AMOUNT") {
-    if (!Number.isFinite(input.amount) || (input.amount ?? 0) <= 0) throw new ValidationError("amount must be positive");
+    if (!Number.isFinite(input.amount) || (input.amount ?? 0) <= 0) throw new ValidationError("Type the amount asked — above zero");
     requiredDec = round2(toDecimal(input.amount!));
     basis = { mode: "AMOUNT", setBy: actor.actorId, setAt: now.toISOString() };
   } else if (input.mode === "PERCENT") {
     if (!Number.isFinite(input.percent) || (input.percent ?? 0) <= 0 || (input.percent ?? 0) > 100) {
-      throw new ValidationError("percent must be in (0, 100]");
+      throw new ValidationError("The percentage is from above 0 up to 100");
     }
     // Percentage of the operative quotation's total (the current segment's commercial basis).
     const entry = await prisma.entry.findUnique({
@@ -1113,11 +1114,13 @@ async function resolvePlanChange(
   });
   if (!entry) throw new ValidationError("entryId invalid");
   if (entry.status !== "ACTIVE") {
-    throw new ValidationError("The payment plan can only be recorded on an active booking");
+    throw new ValidationError(
+      entry.status === "PARKED" ? "This booking is parked — resume it first" : "This booking has ended — its payment plan can't be changed",
+    );
   }
   if (!ADVANCE_COLLECTION_STAGES.has(entry.currentStage)) {
     throw new ValidationError(
-      "The advance payment plan applies between setup and check-in (S3–S6) — from the stay onward money flows through the folio",
+      `How the guest pays the advance is set from Set up to Check-in — the booking is at ${stepWord(entry.currentStage)} now, so money goes on the bill`,
     );
   }
 
@@ -1148,7 +1151,7 @@ async function resolvePlanChange(
       }
       if (input.promisedBy) {
         throw new ValidationError(
-          "A promised date needs its timing too — record the plan as due before check-in, or drop the date if the guest is paying now",
+          "A promised date goes with \"before check-in\" — pick that, or take the date off if the guest is paying now",
         );
       }
     } else if (balanceDueAt === "BEFORE_CHECKIN") {
@@ -1156,7 +1159,7 @@ async function resolvePlanChange(
         throw new ValidationError(`A before-check-in promise needs the date the guest gave for ${subject}`);
       }
       const promised = input.promisedBy instanceof Date ? input.promisedBy : new Date(input.promisedBy);
-      if (!Number.isFinite(promised.getTime())) throw new ValidationError("promisedBy is not a valid date");
+      if (!Number.isFinite(promised.getTime())) throw new ValidationError("The promised date does not read as a date — pick it again");
       if (promised.getTime() <= now.getTime()) {
         throw new ValidationError("The promised date is already in the past — pick a future date");
       }
@@ -1170,7 +1173,7 @@ async function resolvePlanChange(
       const checkInDay = checkIn ? hotelCalendarYmd(checkIn) : null;
       if (checkInDay && checkInDay < hotelCalendarYmd(now)) {
         throw new ValidationError(
-          `Check-in day (${checkInDay}) has already passed — record ${subject} as due at the check-in desk instead`,
+          `The check-in day (${dayWord(checkInDay)}) has already passed — record ${subject} as due at the check-in desk instead`,
         );
       }
       // A promise beyond the check-in day is "before check-in" in name only, so clamp it to
@@ -1495,8 +1498,8 @@ export async function recordCreditExtensionApproval(
   let expiresAt: Date | null = null;
   if (input.validUntil != null) {
     const parsed = input.validUntil instanceof Date ? input.validUntil : new Date(input.validUntil);
-    if (!Number.isFinite(parsed.getTime())) throw new ValidationError("validUntil is not a valid date");
-    if (parsed.getTime() <= now.getTime()) throw new ValidationError("validUntil is already in the past");
+    if (!Number.isFinite(parsed.getTime())) throw new ValidationError("The credit's end date does not read as a date — pick it again");
+    if (parsed.getTime() <= now.getTime()) throw new ValidationError("The credit's end date has already passed — pick a later one");
     expiresAt = parsed;
   } else if (input.validForHours != null && Number.isFinite(input.validForHours) && input.validForHours > 0) {
     expiresAt = new Date(now.getTime() + input.validForHours * 3_600_000);

@@ -8,10 +8,10 @@ import { PolicyGateBlockedError, ValidationError } from "../../lib/errors.js";
  */
 export function enforceAdvancePaymentInboundRecordAtS3(input: { folioState: FolioState; amount: number }) {
   if (!Number.isFinite(input.amount) || input.amount <= 0) {
-    throw new ValidationError("Payment amount must be a positive number");
+    throw new ValidationError("Type the amount received — above zero");
   }
   if (input.folioState !== FolioState.PROVISIONAL) {
-    throw new PolicyGateBlockedError("FOLIO_NOT_PROVISIONAL", "Advance payments require a provisional folio");
+    throw new PolicyGateBlockedError("FOLIO_NOT_PROVISIONAL", "The guest is checked in, so this is no longer an advance — take the money on the bill instead");
   }
 }
 
@@ -27,6 +27,6 @@ export function enforceEntryWithinAdvanceCollectionWindow(input: { currentStage:
   if (ADVANCE_COLLECTION_STAGES.has(input.currentStage)) return;
   throw new PolicyGateBlockedError(
     "OUTSIDE_ADVANCE_COLLECTION_WINDOW",
-    "Advance payments are collected between setup and check-in (S3–S6) — during the stay use the folio, at check-out use settlement",
+    "An advance is taken from Set up to Check-in — during the stay take money on the bill, and at Check-out settle it",
   );
 }

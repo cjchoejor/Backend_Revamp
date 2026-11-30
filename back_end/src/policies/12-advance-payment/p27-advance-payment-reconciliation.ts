@@ -12,7 +12,7 @@ export function enforceAdvancePaymentReconciliationRequiresPayment(input: {
 }) {
   if (input.isDirectBillLike) return;
   if (input.totalInPayments > 0) return;
-  throw new PolicyGateBlockedError("NO_ADVANCE_PAYMENT", "At least one IN payment is required before reconciliation");
+  throw new PolicyGateBlockedError("NO_ADVANCE_PAYMENT", "Nothing has been received yet — record a payment before signing the money off");
 }
 
 /**
@@ -29,7 +29,7 @@ export function enforceProformaDispatchedBeforeAdvancePayment(input: {
   if (dispatched) return;
   throw new PolicyGateBlockedError(
     "PROFORMA_NOT_DISPATCHED_FOR_ADVANCE",
-    "Dispatch the proforma invoice to the guest before recording an advance payment — money is taken against the bill they received",
+    "Send the proforma to the guest first — the advance is paid against the bill they have",
   );
 }
 
@@ -50,7 +50,7 @@ export function enforceProformaGuestAnswerRecordedBeforeAdvancePayment(input: {
   if (replySettled(comm.acknowledgementStatus)) return;
   throw new PolicyGateBlockedError(
     "PROFORMA_GUEST_ANSWER_REQUIRED_FOR_ADVANCE",
-    "Note down the guest's response to the proforma first — record their answer (verbal or written), then log the money received",
+    "Record the guest's answer to the proforma first, then the money received",
   );
 }
 

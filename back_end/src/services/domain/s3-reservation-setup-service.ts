@@ -136,14 +136,14 @@ export async function ensureProvisionalFolioAndBillingModel(
   // A booking split off another carries that booking's payer, whatever it was (2026-11-05).
   opts?: { carried?: boolean },
 ) {
-  if (!input.billingModel?.trim()) throw new ValidationError("billingModel is required");
+  if (!input.billingModel?.trim()) throw new ValidationError("Choose who pays");
   const entry = await prisma.entry.findUnique({ where: { id: entryId }, include: { folio: true, segments: { orderBy: { segmentNumber: "desc" }, take: 1 } } });
   if (!entry) throw new NotFoundError("Entry");
   // A lapse leaves the stage where it was, so the gate below passes on a dead booking (2026-10-01).
   enforceEntryNotSealedForWorkingAction({ status: entry.status });
   enforceEntryAtS3ForS3DomainOperations({ currentStage: entry.currentStage });
   const segmentId = entry.segments[0]?.id;
-  if (!segmentId) throw new ValidationError("Entry has no segment");
+  if (!segmentId) throw new ValidationError("This booking's record is incomplete — reload the page, and if it stays, tell an administrator");
 
   // Policy 66 safety-net: a group entry (Policy 64 already set groupBillingMode at S1) may
   // never progress through S3 folio setup without groupBillingMode still on the entry.
@@ -174,7 +174,7 @@ export async function ensureProvisionalFolioAndBillingModel(
   if (entry.groupBillingMode === "GROUP_MASTER" && !isGroupFriendly) {
     if (actorLevel !== "L3" && actorLevel !== "L4") {
       throw new AuthorizationError(
-        `Changing a group booking's billing model to ${requestedModel} requires L3+ authority (this booking was auto-classified as GROUP_MASTER at S1).`,
+        "This is a group booking — billing it any way but to the account or the voucher needs the GM",
       );
     }
   }

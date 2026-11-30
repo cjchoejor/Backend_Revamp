@@ -153,7 +153,7 @@ export async function enforceNoRefundWaiting(db: Db, folioId: string) {
   if (waiting) {
     throw new PolicyGateBlockedError(
       "REFUND_WAITING",
-      `Nu ${Number(toDecimal(waiting.amountAsked)).toLocaleString("en-US", { minimumFractionDigits: 2 })} is waiting to be refunded (${waiting.id}). The FOM or GM records it on Notifications › Refunds, or keeps it on the booking, before the guest is checked in.`,
+      `Nu ${Number(toDecimal(waiting.amountAsked)).toLocaleString("en-US", { minimumFractionDigits: 2 })} is waiting to be refunded (${waiting.id}). The FOM or GM records it under Billing › Refunds, or keeps it on the booking, before the guest checks in`,
     );
   }
 }

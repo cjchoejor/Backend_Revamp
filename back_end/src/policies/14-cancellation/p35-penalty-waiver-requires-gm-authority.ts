@@ -11,5 +11,5 @@ export function enforceGmAuthorityForCancellationPenaltyWaiver(input: {
 }) {
   if (!input.penaltyWaiverRequested) return;
   if (input.actorLevel === "L3" || input.actorLevel === "L4") return;
-  throw new AuthorizationError("Penalty waiver requires GM (L3) or executive (L4) authority");
+  throw new AuthorizationError("Only the GM can waive a cancellation charge");
 }

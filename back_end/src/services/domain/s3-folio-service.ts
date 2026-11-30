@@ -319,7 +319,7 @@ export async function issueInvoice(
     enforceEntryNotSealedForWorkingAction({ status: folio.entry.status });
     enforceEntryAtS3ForS3DomainOperations({ currentStage: folio.entry.currentStage });
     if (folio.state !== FolioState.PROVISIONAL) {
-      throw new ValidationError("issueInvoice at S3 requires a provisional folio");
+      throw new ValidationError("The bill is no longer open for a proforma — the guest is checked in, so it is a running bill now");
     }
 
     const now = new Date();

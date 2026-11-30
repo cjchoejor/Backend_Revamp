@@ -8,6 +8,6 @@ import { PolicyGateBlockedError } from "../../lib/errors.js";
 export function enforceGroupBillingSplitConfigured(input: { isGroup: boolean; hasGroupBillingMode: boolean }) {
   if (!input.isGroup) return;
   if (input.hasGroupBillingMode) return;
-  throw new PolicyGateBlockedError("GROUP_BILLING_MODE_REQUIRED", "Group billing mode must be configured for group entries");
+  throw new PolicyGateBlockedError("GROUP_BILLING_MODE_REQUIRED", "This group booking has no group billing set — reload the page, and if it stays, tell an administrator");
 }
 

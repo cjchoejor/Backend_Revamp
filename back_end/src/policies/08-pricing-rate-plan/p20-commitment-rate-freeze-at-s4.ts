@@ -10,7 +10,7 @@ export function enforceCommitmentRateFreezeAtS4(input: { frozenRate: number; has
   if (!Number.isFinite(input.frozenRate) || input.frozenRate <= 0) {
     throw new PolicyGateBlockedError(
       "MISSING_FROZEN_RATE",
-      "A positive frozen nightly rate is required for the reservation snapshot (Policy 20)",
+      "The booking has no room rate above zero to reserve at — save the table at Negotiation again, then reserve",
     );
   }
 }

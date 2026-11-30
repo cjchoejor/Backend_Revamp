@@ -1,3 +1,4 @@
+import { focWords } from "./foc-words.js";
 import type { PrismaClient } from "@prisma/client";
 import { PolicyGateBlockedError } from "../../lib/errors.js";
 import { validateFoc } from "../../engines/foc-validation-engine.js";
@@ -26,12 +27,12 @@ export async function enforceFocReverificationBeforeConfirmation(
     roomsRequested: input.roomsRequested,
     focRoomsRequested: input.focRoomsRequested,
   });
-  if (!foc.isValid) throw new PolicyGateBlockedError("FOC_INVALID", `FOC validation failed: ${foc.reasons.join(",")}`);
+  if (!foc.isValid) throw new PolicyGateBlockedError("FOC_INVALID", focWords(foc.reasons));
 
   const gm = await prisma.traceEvent.findFirst({
     where: { entryId: input.entryId, eventType: "FOC.GM_APPROVED" },
     orderBy: { timestamp: "desc" },
   });
-  if (!gm) throw new PolicyGateBlockedError("FOC_GM_APPROVAL_REQUIRED", "FOC requires GM approval before S4 confirmation");
+  if (!gm) throw new PolicyGateBlockedError("FOC_GM_APPROVAL_REQUIRED", "Free rooms for the group need the GM's approval before the booking is reserved");
 }
 

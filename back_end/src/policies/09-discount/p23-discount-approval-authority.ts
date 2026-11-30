@@ -48,7 +48,7 @@ export async function enforceDiscountApprovalAuthority(
   input: { actorLevel: "L1" | "L2" | "L3" | "L4"; discountPercent: number },
 ) {
   const pct = Number(input.discountPercent);
-  if (!Number.isFinite(pct) || pct <= 0) throw new ValidationError("Invalid requestedDiscount.discountPercent");
+  if (!Number.isFinite(pct) || pct <= 0) throw new ValidationError("The discount does not read as a figure above zero");
 
   const ceilings = await resolveActorDiscountCeilings(prisma);
   // Decimal compare — `pct > cap` on JS floats let 25.0000000001 slip past a 25 cap.
@@ -56,6 +56,6 @@ export async function enforceDiscountApprovalAuthority(
   const needsL3 = pctDec.gt(toDecimal(ceilings.l2MaxPercent));
   const needsL2 = pctDec.gt(toDecimal(ceilings.l1MaxPercent));
 
-  if (needsL3 && input.actorLevel !== "L3") throw new PolicyGateBlockedError("DISCOUNT_REQUIRES_GM", "Discount exceeds GM authority band");
-  if (!needsL3 && needsL2 && input.actorLevel === "L1") throw new PolicyGateBlockedError("DISCOUNT_REQUIRES_FOM", "Discount exceeds front desk authority band");
+  if (needsL3 && input.actorLevel !== "L3") throw new PolicyGateBlockedError("DISCOUNT_REQUIRES_GM", `A ${pct}% discount is above the FOM's limit (${ceilings.l2MaxPercent}%) — only the GM may give it`);
+  if (!needsL3 && needsL2 && input.actorLevel === "L1") throw new PolicyGateBlockedError("DISCOUNT_REQUIRES_FOM", `A ${pct}% discount is above the front desk's limit (${ceilings.l1MaxPercent}%) — the FOM or the GM approves it`);
 }

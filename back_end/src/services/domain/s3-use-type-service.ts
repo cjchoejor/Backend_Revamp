@@ -41,8 +41,8 @@ export async function confirmCoordinator(
   actor: { actorId: string; actorLevel: "L1" | "L2" | "L3" | "L4" },
   input: { coordinatorName: string; authorityScope: string; notes?: string },
 ) {
-  if (!input.coordinatorName?.trim()) throw new ValidationError("coordinatorName is required");
-  if (!input.authorityScope?.trim()) throw new ValidationError("authorityScope is required");
+  if (!input.coordinatorName?.trim()) throw new ValidationError("Name the group's coordinator");
+  if (!input.authorityScope?.trim()) throw new ValidationError("Say what the coordinator may decide for the group");
   const entry = await prisma.entry.findUnique({ where: { id: entryId } });
   if (!entry) throw new NotFoundError("Entry");
   enforceEntryNotSealedForWorkingAction({ status: entry.status });
@@ -103,7 +103,7 @@ export async function schedulePaymentMilestones(
   actor: { actorId: string; actorLevel: "L1" | "L2" | "L3" | "L4" },
   input: { templateKey: string; dueAt?: string },
 ) {
-  if (!input.templateKey?.trim()) throw new ValidationError("templateKey is required");
+  if (!input.templateKey?.trim()) throw new ValidationError("Pick the milestone plan");
   const entry = await prisma.entry.findUnique({ where: { id: entryId } });
   if (!entry) throw new NotFoundError("Entry");
   enforceEntryNotSealedForWorkingAction({ status: entry.status });
@@ -114,7 +114,7 @@ export async function schedulePaymentMilestones(
   });
   const tmpl = templates?.[input.templateKey.trim()];
   if (!tmpl || !Array.isArray(tmpl.milestones)) {
-    throw new ValidationError("Unknown templateKey or invalid template");
+    throw new ValidationError("That milestone plan is not set up in the admin console — pick another");
   }
 
   const baseDueAt = input.dueAt ? new Date(input.dueAt) : null;

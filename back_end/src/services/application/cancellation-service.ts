@@ -1,3 +1,4 @@
+import { endedWord } from "../../lib/plain-words.js";
 import { closeWaitingRefundsOnCancellationTx } from "../../lib/refund-money.js";
 import { cleanPaymentBank } from "../../lib/payment-bank.js";
 import { hotelLocalTimeOn } from "../../lib/stay-dates.js";
@@ -97,12 +98,12 @@ export async function declineEntryBeforeSetup(
 
     if (entry.status !== EntryStatus.ACTIVE && entry.status !== EntryStatus.PARKED) {
       throw new StateTransitionError(
-        `This booking is already ${entry.status === EntryStatus.CANCELLED ? "cancelled" : entry.status.toLowerCase()} — a sealed record is read-only.`,
+        `This booking ${endedWord(entry.status)} — it is a read-only record now`,
       );
     }
     if (entry.folio || entry.reservations.length > 0) {
       throw new StateTransitionError(
-        "This booking already carries a folio or a confirmed reservation from an earlier pass — end it through the cancellation route, which settles what was taken.",
+        "This booking was set up or reserved before — it has a bill, so it is cancelled with Cancel booking, which works out any charge and refund",
       );
     }
 
@@ -457,7 +458,7 @@ export async function previewCancellation(prisma: PrismaClient, entryId: string,
   ) {
     throw new ValidationError("A booking is cancelled at Set up, Reserve, Arrival or Check-in — this one is at none of them");
   }
-  if (!entry.folio) throw new ValidationError("No folio on the booking — nothing to charge or refund");
+  if (!entry.folio) throw new ValidationError("There is no bill on this booking — nothing to charge or refund");
   const now = new Date();
   if (entry.currentStage === Stage.S3) {
     return cancellationFigures(prisma, {
@@ -470,7 +471,7 @@ export async function previewCancellation(prisma: PrismaClient, entryId: string,
       now,
     });
   }
-  if (!entry.reservation) throw new ValidationError("No reservation on the booking");
+  if (!entry.reservation) throw new ValidationError("This booking has no reservation — cancel it at Set up instead");
   return cancellationFigures(prisma, {
     entryId: entry.id,
     stage: "S5",
@@ -542,16 +543,18 @@ export async function cancelEntryAtS3(
   });
   if (!entry) throw new NotFoundError("Entry");
   if (entry.status === EntryStatus.CANCELLED) {
-    throw new ValidationError("Entry is already cancelled");
+    throw new ValidationError("This booking is already cancelled");
   }
   if (entry.status !== EntryStatus.ACTIVE) {
-    throw new StateTransitionError("Cancellation is only supported for ACTIVE entries");
+    throw new StateTransitionError(
+      entry.status === EntryStatus.PARKED ? "This booking is parked — resume it first, then cancel it" : `This booking ${endedWord(entry.status)} — it can't be cancelled`,
+    );
   }
 
   enforceEntryAtS3ForS3CancellationRoute({ currentStage: entry.currentStage });
 
   const folio = entry.folio;
-  if (!folio) throw new ValidationError("No folio on the entry — S3 cancellation requires a folio");
+  if (!folio) throw new ValidationError("This booking has no bill yet — choose who pays first, or turn the booking down instead");
 
   const now = new Date();
   const checkInDate = entry.checkInDate ?? new Date(now.getTime() + 86400_000);
@@ -804,10 +807,12 @@ export async function cancelEntryAtS5(
   });
   if (!entry) throw new NotFoundError("Entry");
   if (entry.status === EntryStatus.CANCELLED) {
-    throw new ValidationError("Entry is already cancelled");
+    throw new ValidationError("This booking is already cancelled");
   }
   if (entry.status !== EntryStatus.ACTIVE) {
-    throw new StateTransitionError("Cancellation is only supported for ACTIVE entries");
+    throw new StateTransitionError(
+      entry.status === EntryStatus.PARKED ? "This booking is parked — resume it first, then cancel it" : `This booking ${endedWord(entry.status)} — it can't be cancelled`,
+    );
   }
 
   enforceEntryConfirmedForPreArrivalCancellation({ currentStage: entry.currentStage });
@@ -1050,17 +1055,19 @@ export async function cancelEntryEarlyDepartureAfterCheckIn(
   });
   if (!entry) throw new NotFoundError("Entry");
   if (entry.status === EntryStatus.CANCELLED) {
-    throw new ValidationError("Entry is already cancelled");
+    throw new ValidationError("This booking is already cancelled");
   }
   if (entry.status !== EntryStatus.ACTIVE) {
-    throw new StateTransitionError("Cancellation is only supported for ACTIVE entries");
+    throw new StateTransitionError(
+      entry.status === EntryStatus.PARKED ? "This booking is parked — resume it first, then cancel it" : `This booking ${endedWord(entry.status)} — it can't be cancelled`,
+    );
   }
 
   enforceEntryAtS7ForPostCheckInEarlyDepartureCancellation({ currentStage: entry.currentStage });
   enforceFolioPresentForS5CancellationPolicy35({ folio: entry.folio });
   const folio = entry.folio!;
   if (folio.state !== FolioState.LIVE) {
-    throw new ValidationError("Early departure cancellation requires a LIVE folio");
+    throw new ValidationError("The guest's bill is not open — record the early departure on the Stay step instead");
   }
 
   const waiver = opts?.penaltyWaiverRequested === true;

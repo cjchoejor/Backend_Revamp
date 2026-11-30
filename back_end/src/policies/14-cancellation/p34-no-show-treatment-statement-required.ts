@@ -6,6 +6,6 @@ import { PolicyGateBlockedError } from "../../lib/errors.js";
  */
 export function enforceNoShowTreatmentStatementPresent(input: { noShowTreatmentStatement: string }) {
   if (input.noShowTreatmentStatement.trim()) return;
-  throw new PolicyGateBlockedError("MISSING_NO_SHOW_TREATMENT", "noShowTreatmentStatement is required");
+  throw new PolicyGateBlockedError("MISSING_NO_SHOW_TREATMENT", "Say what happens if the guest does not come");
 }
 

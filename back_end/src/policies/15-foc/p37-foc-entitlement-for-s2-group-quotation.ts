@@ -1,3 +1,4 @@
+import { focWords } from "./foc-words.js";
 import type { PrismaClient } from "@prisma/client";
 import { PolicyGateBlockedError } from "../../lib/errors.js";
 import { validateFoc } from "../../engines/foc-validation-engine.js";
@@ -16,6 +17,6 @@ export async function enforceFocEntitlementForS2GroupQuotation(
     focRoomsRequested: input.focRoomsRequested,
   });
   if (!foc.isValid) {
-    throw new PolicyGateBlockedError("FOC_ENTITLEMENT", `FOC validation failed: ${foc.reasons.join(", ")}`);
+    throw new PolicyGateBlockedError("FOC_ENTITLEMENT", focWords(foc.reasons));
   }
 }

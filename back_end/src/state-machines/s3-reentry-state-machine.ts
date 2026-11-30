@@ -20,7 +20,7 @@ async function initiateS3ToS2BackflowInner(prisma: PrismaClient, entryId: string
   enforceEntryAtS3ForS3DomainOperations({ currentStage: existingEntry.currentStage });
   enforceEntryActiveForStageTransition({ status: existingEntry.status });
   const currentSeg = existingEntry.segments[0];
-  if (!currentSeg) throw new ValidationError("Entry has no segment");
+  if (!currentSeg) throw new ValidationError("This booking's record is incomplete — reload the page, and if it stays, tell an administrator");
   const now = new Date();
   const nextSegmentNumber = Number(existingEntry.segmentNumber ?? 1) + 1;
 
@@ -120,7 +120,7 @@ async function initiateS3ToS1BackflowInner(prisma: PrismaClient, entryId: string
   enforceEntryAtS3ForS3DomainOperations({ currentStage: entry.currentStage });
   enforceEntryActiveForStageTransition({ status: entry.status });
   const currentSeg = entry.segments[0];
-  if (!currentSeg) throw new ValidationError("Entry has no segment");
+  if (!currentSeg) throw new ValidationError("This booking's record is incomplete — reload the page, and if it stays, tell an administrator");
   const now = new Date();
   const nextSegmentNumber = Number(entry.segmentNumber ?? 1) + 1;
 

@@ -18,7 +18,7 @@ export async function enforceDiscountApprovalBeforeSend(
   });
 
   if (!approvals.length) {
-    throw new PolicyGateBlockedError("DISCOUNT_UNAPPROVED", "Quotation has a discount without recorded approval");
+    throw new PolicyGateBlockedError("DISCOUNT_UNAPPROVED", "This quotation's discount is not approved yet — the FOM or the GM approves it first");
   }
 }
 

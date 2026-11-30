@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { Stage } from "@prisma/client";
-import { NotFoundError, ValidationError } from "../lib/errors.js";
+import { NotFoundError, OptimisticLockError, ValidationError } from "../lib/errors.js";
 import { enforceNoOpenDuplicateFlagsForS2Exit } from "../policies/04-duplicate-detection/p12-open-duplicate-flag-blocks-s2-exit.js";
 import { enforceQuotationValidityNotLapsedForS2Exit } from "../policies/08-pricing-rate-plan/p07-quotation-validity-not-lapsed-for-s2-exit.js";
 import { enforceDiscountApprovalBeforeSend } from "../policies/09-discount/p23-discount-send-requires-approval.js";
@@ -34,10 +34,10 @@ export async function progressS2ToS3(prisma: PrismaClient, entryId: string, _act
   enforceEntryAtS2ForS2ToS3Progression({ currentStage: entry.currentStage });
   enforceEntryActiveForStageTransition({ status: entry.status });
   if (clientVersion == null) throw new ValidationError("version is required");
-  if (entry.version !== clientVersion) throw new ValidationError("version mismatch");
+  if (entry.version !== clientVersion) throw new OptimisticLockError();
 
   const segmentId = entry.segments[0]?.id;
-  if (!segmentId) throw new ValidationError("Entry has no segment");
+  if (!segmentId) throw new ValidationError("This booking's record is incomplete — reload the page, and if it stays, tell an administrator");
 
   // Generate-vs-send (operator ruling 2026-07-28): the gate needs a quotation to EXIST for this
   // segment, not one the guest has accepted — acceptance is only recordable on a sent quote, so

@@ -1,3 +1,4 @@
+import { dayWord } from "../../lib/plain-words.js";
 import { InventoryClaimState } from "@prisma/client";
 import { PolicyGateBlockedError } from "../../lib/errors.js";
 import { describeRoomConflicts } from "../../lib/room-conflict-words.js";
@@ -83,7 +84,7 @@ export function enforceCommittedHoldRoomPhysicallyUsable(input: {
   if (input.isBlocked) {
     throw new PolicyGateBlockedError(
       "INVENTORY_NOT_AVAILABLE",
-      `${room} is blocked${input.blockedReason ? ` — ${input.blockedReason}` : ""}`,
+      `${room} is out of order${input.blockedReason ? ` — ${input.blockedReason}` : ""}. Pick another room`,
     );
   }
   if (
@@ -94,7 +95,7 @@ export function enforceCommittedHoldRoomPhysicallyUsable(input: {
   ) {
     throw new PolicyGateBlockedError(
       "INVENTORY_NOT_AVAILABLE",
-      `${room} is under maintenance until ${input.maintenanceDeadline.toISOString().slice(0, 10)}, inside the requested stay`,
+      `${room} is under maintenance until ${dayWord(input.maintenanceDeadline)}, during this stay — pick another room`,
     );
   }
 }
@@ -110,5 +111,5 @@ export function enforceCommittedHoldInventoryAvailable(input: { currentClaimStat
   if (input.currentClaimState === InventoryClaimState.FREE) return;
   if (input.currentClaimState === InventoryClaimState.SPECULATIVELY_HELD) return;
   if (input.currentClaimState === InventoryClaimState.COMMITTED_HELD) return; // own-hold retry
-  throw new PolicyGateBlockedError("INVENTORY_NOT_AVAILABLE", "Room is not available for committed hold");
+  throw new PolicyGateBlockedError("INVENTORY_NOT_AVAILABLE", "This room is not free — pick another room");
 }

@@ -12,7 +12,7 @@ export function enforceMidStayDiscountWindowOpen(input: { currentStage: string }
 
 export function enforceDiscountNotAppliedPostClosure(input: { currentStage: string }) {
   if (input.currentStage === "S9") {
-    throw new PolicyGateBlockedError("DISCOUNT_POST_CLOSURE_FORBIDDEN", "Discounts cannot be applied post-closure");
+    throw new PolicyGateBlockedError("DISCOUNT_POST_CLOSURE_FORBIDDEN", "A discount can't be given once the booking is at Closed");
   }
 }
 
