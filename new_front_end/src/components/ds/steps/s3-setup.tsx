@@ -224,7 +224,7 @@ export function S3SetUp({
     mutationFn: (reason: string) =>
       cancelEntryAtS3(session!, entry.id, { reason, ...(gm && cancelWaive ? { penaltyWaiverRequested: true } : {}), ...refundHow.body }),
     onSuccess: () => {
-      toast.success("Cancelled — the hold is released and the proforma withdrawn");
+      toast.success("Cancelled — the rooms are let go and the proforma withdrawn");
       refresh(extraKeys);
       setLeaving(true);
       router.push("/bookings");
@@ -242,7 +242,7 @@ export function S3SetUp({
       return {};
     },
     onSuccess: (res, v) => {
-      toast.success(v.to === "S1" ? "A new pass is open at Inquiry" : together.active ? `${together.label} are back at Negotiation` : "A new pass is open at Negotiation");
+      toast.success(v.to === "S1" ? "The booking is back at Inquiry" : together.active ? `${together.label} are back at Negotiation` : "The booking is back at Negotiation");
       for (const n of res.notMoved ?? []) toast.warning(`${n.entryId} stayed at Set up — ${n.message}`);
       refresh([...extraKeys, ...together.others.map((o) => ["entry", o.id])]);
       goToStep(v.to === "S2" ? 2 : 1);
@@ -615,7 +615,7 @@ function BillingModelCard({
       }
     >
       <Choice options={options} value={model} onChange={editable ? setModel : undefined} disabled={!editable} />
-      {folio ? (
+      {folio && folio.state !== "PROVISIONAL" ? (
         <div className="sm" style={{ marginTop: 6 }}>
           {FOLIO_WORD[folio.state] ?? `The bill is ${words(folio.state).toLowerCase()}.`}
         </div>
@@ -973,7 +973,7 @@ function TogetherHold({
       {stays.map((st) => (
         <StayHoldRow key={st.id} stay={st} stayNo={stayNoOf(st.id)} tz={tz} nowMs={nowMs} roomNos={roomNos} houseWords={houseWords} />
       ))}
-      {!allHeld ? <span className="meta">Move to Reserve blocks every stay&rsquo;s rooms not blocked yet.</span> : null}
+
       {askBlock && !timeOpen ? (
         <DsDialog
           open
@@ -1230,9 +1230,15 @@ function HoldCard({
             {carried
               ? `The earlier hold was placed ${fmtStamp(carried.placedAt, tz)}.`
               : raw
-              ? `The last block ${raw.state === "EXPIRED" || raw.releaseReason === "EXPIRY" ? "ran out" : "was released"}, so the rooms are back on sale. Move to Reserve blocks them again.`
-              : `Not blocked yet. Move to Reserve blocks ${count === 1 ? "the room" : `all ${count} rooms`} for ${ownTime ? "the time set for this booking" : houseWords ? `the hotel's ${houseWords}` : "the hotel's time"}.`}
-            {!carried && !raw ? <Help label="How the rooms are blocked">To block them before that, for a time you choose, use Set block time.</Help> : null}
+              ? `The last block ${raw.state === "EXPIRED" || raw.releaseReason === "EXPIRY" ? "ran out" : "was released"} — the rooms are back on sale.`
+              : "Not blocked yet."}
+            {!carried ? (
+              <Help label="How the rooms are blocked">
+                Move to Reserve blocks {count === 1 ? "the room" : `all ${count} rooms`} for{" "}
+                {ownTime ? "the time set for this booking" : houseWords ? `the hotel's ${houseWords}` : "the hotel's time"}. To block them before that,
+                for a time you choose, use Set block time.
+              </Help>
+            ) : null}
           </span>
           {ownTime ? (
             <div className="sm" style={{ marginTop: 6 }}>
@@ -2167,7 +2173,7 @@ function MilestonesCard({ entry, editable, onChanged }: { entry: EntryDetail; ed
           <Help label="About payment stages">A company or conference booking pays in stages.</Help>
         </label>
         {noTemplates ? (
-          <span className="meta">No templates are set up yet — the admin adds them in the configuration.</span>
+          <span className="meta">No milestone plans are set up yet.</span>
         ) : (
           <select className="input" value={template} disabled={!editable} onChange={(e) => setTemplate(e.target.value)}>
             {templates.map((t) => (

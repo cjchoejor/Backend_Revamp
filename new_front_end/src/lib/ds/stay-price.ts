@@ -213,7 +213,7 @@ export function useStayPrice(entry: EntryDetail | null, billing: EntryBillingSum
       source: "TABLE",
       amount: p?.payable ?? null,
       currency: p?.currency ?? currency,
-      kind: table!.saved ? "as on the negotiation table" : quoteAmount != null ? "as on the table now · not saved yet" : "as on the negotiation table · not priced into a quotation yet",
+      kind: table!.saved ? "as on the negotiation table" : quoteAmount != null ? "as on the table now · not saved yet" : "as on the table · not quoted yet",
       unsaved: !table!.saved,
       savedQuoteAmount: !table!.saved ? quoteAmount : null,
       preview: p,

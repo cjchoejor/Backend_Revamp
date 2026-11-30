@@ -1062,10 +1062,7 @@ export function RoomCompositionsBoard({
           quote until placed in a room.
         </p>
       )}
-      <p className="rce-hint">
-        The figures are worked out when the quote is saved. Count children on the meal plans — under-6s
-        eat free and 6–10s pay the child rate, automatically.
-      </p>
+
     </div>
   );
 }

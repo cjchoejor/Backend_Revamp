@@ -813,8 +813,8 @@ function CompositionSummary({ entry }: { entry: EntryDetail }) {
     return (
       <span className="meta">
         {b.stayTotal.quotationId
-          ? "This quotation was priced as a flat rate — there is no room-by-room table."
-          : "No quotation yet — the rooms are priced when it is generated."}
+          ? "Priced as a flat rate — no room-by-room table"
+          : "No quotation yet"}
       </span>
     );
   }
@@ -867,7 +867,7 @@ function CompositionSummary({ entry }: { entry: EntryDetail }) {
       </table>
       <div className="row-acts" style={{ marginTop: 8, justifyContent: "space-between" }}>
         <span className="meta">
-          {b.rooms.some((r) => r.componentsPreDiscount) ? "room figures include the booking's discount · " : ""}service charge and GST included
+          {b.rooms.some((r) => r.componentsPreDiscount) ? "with the discount and taxes" : "with taxes"}
         </span>
         <b className="money">
           {money(b.stayTotal.amount, cur)} <span className="meta">{b.stayTotal.frozen ? "as confirmed" : "quoted"}</span>

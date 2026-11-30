@@ -591,7 +591,7 @@ export function useChangeConfiguration({
         onDone();
         return;
       }
-      toast.success(`${prefix}The configuration is changed — ${o.summary}`);
+      toast.success(`${prefix}Changed — ${o.summary}`);
       if (o.holdTimeCleared) {
         toast.info("The hold time set for this booking ran past the new arrival day — it is back to the house window.");
       }
@@ -1153,7 +1153,7 @@ export function WaitingConfigurationChange({ entry }: { entry: EntryDetail }) {
       decideNegotiationAmendment(session!, entry.id, waiting!.id, { decision, note: note.trim() || undefined }),
     onSuccess: (r) => {
       if (r.state === "APPROVED") {
-        toast.success(`Approved — ${r.outcome?.summary ?? "the configuration is changed"}`);
+        toast.success(`Approved — ${r.outcome?.summary ?? "the change is made"}`);
         if ((r.outcome?.quotationsInvalidated ?? []).length > 0) {
           toast.info("The quotation it was priced on is retired — save & quote it again before Set up.");
         }

@@ -278,7 +278,7 @@ export function PaymentPlanCard({
     >
       <RefundStanding status={status} currency={cur} tz={tz} />
       {!folio ? (
-        <span className="meta">The plan is set once the provisional bill exists — choose the billing model above.</span>
+        <span className="meta">Choose who pays first</span>
       ) : !status ? (
         <span className="meta">{statusLoading ? "Reading what has been paid…" : "The payment position could not be read."}</span>
       ) : (
@@ -829,10 +829,7 @@ function AdvanceDialog({
             )}
           </Ask>
         ) : mode === "NONE" ? (
-          <p className="meta qnote">
-            The amount is dropped, so there is nothing for the guest to pay
-            {anySaved ? <> and how they&rsquo;ll pay is cleared too</> : null}.
-          </p>
+          <p className="meta qnote">Nothing will be asked of the guest.</p>
         ) : null}
 
         {figureIn && planAsked ? (
@@ -867,11 +864,7 @@ function AdvanceDialog({
         {planIn && planAsked ? (
           <Ask n={num()} done={dueIn} label={plan === "FULL" ? "When will they pay?" : "When is the rest coming?"}>
             <Choice options={timing} value={due} onChange={setDue} />
-            {due === "AT_CHECKIN" ? (
-              <p className="meta" style={{ marginTop: 6 }}>
-                No countdown — the money is collected at the check-in desk. To check in unpaid, the FOM covers the gap with credit.
-              </p>
-            ) : null}
+
           </Ask>
         ) : null}
 
@@ -1066,9 +1059,7 @@ function PaymentDialog({
         <label>Note</label>
         <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="QR · paid from India · ref 4471…" />
       </div>
-      <p className="meta">
-        {entry.committedHold?.state === "PLACED" ? "The rooms are already blocked." : "A payment does not block the rooms by itself. You can set a block time next."}
-      </p>
+
         </>
       )}
     </DsDialog>
