@@ -54,6 +54,8 @@ const FIELD_WORD: Record<string, string> = {
   time: "the arrival time",
   subjectKey: "the guest's row",
   method: "how the guest answered",
+  pin: "the PIN",
+  username: "the username",
 };
 
 function fieldWords(path: (string | number)[]): string {
@@ -91,6 +93,8 @@ export function issueWords(issue: ZodIssue): string {
       return `${cap(f)} is not one of the choices`;
     case "invalid_string":
       if (issue.validation === "email") return `${cap(f)} does not read as an email address`;
+      // A schema's own words for its pattern (a username, a PIN) are used as they are.
+      if (issue.message && !/^(Invalid|Required|Expected)/.test(issue.message)) return issue.message;
       return `${cap(f)} does not read right`;
     case "invalid_date":
       return `${cap(f)} does not read as a date`;

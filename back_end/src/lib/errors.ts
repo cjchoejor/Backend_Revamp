@@ -23,7 +23,7 @@ export class ValidationError extends AppError {
 }
 
 export class AuthorizationError extends AppError {
-  constructor(message = "Insufficient authority") {
+  constructor(message = "Your role cannot do this — ask the FOM or the GM") {
     super(403, { error: "AuthorizationError", message });
   }
 }

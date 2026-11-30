@@ -101,7 +101,9 @@ export function requireActorLevel(min: ActorLevel): RequestHandler {
       return;
     }
     if (rank[actor.level as ActorLevel] < rank[min]) {
-      next(new AuthorizationError());
+      // Who may do it, in the desk's words (2026-11-30).
+      const who: Record<ActorLevel, string> = { L1: "the front desk", L2: "the FOM", L3: "the GM", L4: "an administrator" };
+      next(new AuthorizationError(min === "L4" ? "Only an administrator can do this" : `This needs ${who[min]} or above — ask them`));
       return;
     }
     next();
