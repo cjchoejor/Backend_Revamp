@@ -787,11 +787,7 @@ function TheStay({
       ))}
       {(entry.inquiry?.entries ?? []).length > 1 ? (
         <div className="rule-above">
-          <span className="meta">
-            The guest comes back — {(entry.inquiry?.entries ?? []).length} stays on enquiry{" "}
-            {entry.inquiry?.id ?? "—"}, each with its own rooms and its own bill.
-          </span>
-          <div style={{ marginTop: 8 }}>
+          <div>
             <TripStays entry={entry} />
           </div>
         </div>
@@ -1557,10 +1553,7 @@ function TheHouse({
                 <b>The house</b>
                 {entry.checkInDate ? <StayDates checkIn={entry.checkInDate} checkOut={entry.checkOutDate} /> : null}
                 {trip.combined ? <span className="meta">· {plural(trip.others.length + 1, "stay")}</span> : null}
-                <span className="meta" style={{ marginLeft: "auto" }}>
-                  Esc to leave
-                </span>
-                <Button kind="secondary" compact onClick={() => setHouseFull(false)}>
+                <Button kind="secondary" compact onClick={() => setHouseFull(false)} style={{ marginLeft: "auto" }}>
                   Close full screen
                 </Button>
               </div>
@@ -1720,7 +1713,7 @@ function TheHouse({
                 <span className="pb-line-k">{billTitle}</span>
                 <b className="money">{money(bill.pricing.totals.total, bill.pricing.currency)}</b>
                 <span className="meta">
-                  {plural(bill.pricing.totals.roomNights, "room-night")} · room only, taxes included
+                  {plural(bill.pricing.totals.roomNights, "room-night")} · room only
                 </span>
                 <Help label="About this figure">
                   Indicative, not a quote. Meals, extra beds and any agreed rate are set at Negotiation.

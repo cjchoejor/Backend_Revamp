@@ -285,7 +285,7 @@ function EmailPickDialog({
         </div>
         <div className="email-pick-from sm muted">
           <span>
-            {list.data?.mailbox ? <>Reading {list.data.mailbox} · </> : null}double-click an email to read it in full
+            Double-click an email to read it
           </span>
           <Button
             kind="quiet"

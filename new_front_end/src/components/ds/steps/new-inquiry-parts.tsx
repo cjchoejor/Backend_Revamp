@@ -122,7 +122,7 @@ export function CameInTicks({ value, onChange, disabled }: { value: ChannelKey |
           );
         })}
       </div>
-      <span className="hint camein-word">{none ? "None ticked — Direct voice: they rang the hotel" : null}</span>
+      <span className="hint camein-word">{none ? "None ticked: Direct voice" : null}</span>
     </div>
   );
 }
@@ -658,7 +658,7 @@ export function PartySearch({
                 ? `the first ${matches.length} shown — keep typing to narrow`
                 : term
                   ? plural(matches.length, "match", "matches")
-                  : `${matches.length} on file — type to narrow`
+                  : `${matches.length} on file`
               : null}
             {kind === "TRAVEL_AGENT" && !filing ? (
               <Button kind="quiet" compact onClick={startFiling}>
@@ -1034,7 +1034,7 @@ export function RatePackageField({
           </PickPopover>
         </>
       )}
-      {primary ? <span className="hint">{primary} prices any room type not given its own in The house</span> : null}
+
     </div>
   );
 }

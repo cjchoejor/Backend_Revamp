@@ -114,8 +114,8 @@ export function PickBill({
         </span>
         <span className="pb-sub">
           {pricing.rent?.length
-            ? `${pricing.rent[0].plan === "MONTHLY" ? "monthly" : "weekly"} rent · ${plural(pricing.stayNights, "night")} · incl. ${pct(pricing.serviceChargeRate)} service charge + ${pct(pricing.gstRate)} GST · room only`
-            : `${plural(t.roomNights, "room-night")} · ${plural(pricing.nights.length, "night")} · incl. ${pct(pricing.serviceChargeRate)} service charge + ${pct(pricing.gstRate)} GST · room only · ${basisWords(pricing)}`}
+            ? `${pricing.rent[0].plan === "MONTHLY" ? "monthly" : "weekly"} rent · with taxes`
+            : `${plural(t.roomNights, "room-night")} · room only, with taxes · ${basisWords(pricing)}`}
         </span>
       </div>
       <table className="table compact pb-ladder">
@@ -352,8 +352,7 @@ export function TripPickBill({
           <span className="money">{money(t.total, c)}</span>
         </span>
         <span className="pb-sub">
-          {plural(stays.length, "stay")} · {plural(t.roomNights, "room-night")} · {plural(nights, "night")} · incl. {pct(trip.serviceChargeRate)} service charge +{" "}
-          {pct(trip.gstRate)} GST · room only
+          {plural(stays.length, "stay")} · room only, with taxes
         </span>
       </div>
       <div className="trip-bill-switch">
@@ -514,7 +513,7 @@ export function TripPickLine({
         </span>
         <b className="money">{money(trip.totals.total, c)}</b>
         <span className="meta">
-          {plural(trip.totals.roomNights, "room-night")} · room only, taxes included{trip.complete ? "" : " · a stay has no rooms yet"}
+          room only, with taxes{trip.complete ? "" : " · a stay has no rooms yet"}
         </span>
         {help ? <Help label="About this figure">{help}</Help> : null}
         <button type="button" className="trip-line-each-btn" aria-expanded={open} onClick={() => setOpen((v) => !v)}>

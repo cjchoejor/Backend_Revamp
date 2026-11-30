@@ -181,7 +181,7 @@ export function ApartmentPlanField({
       </label>
       {plans && !plans.weekly ? (
         <span className="hint">
-          {plural(plans.nights, "night")} — under a week, so it is charged by the night
+          under a week: charged by the night
           {plan ? (
             <>
               {" "}

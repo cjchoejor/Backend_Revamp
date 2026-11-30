@@ -578,7 +578,7 @@ export function RoomsByType({
             disabled={varies}
             onChange={(v) => setByNightAsked(v === "night")}
           />
-          {varies ? <span className="bt-modebar-note">The nights differ, so each night has its own box</span> : null}
+
         </div>
       )}
       <div className="bt-scroll">
@@ -766,8 +766,7 @@ export function RoomsByType({
       ) : null}
       {answer?.fits && (answer.check?.moves.length ?? 0) > 0 ? (
         <p className="meta bt-moves">
-          To fit, the system moves {answer.check!.moves.map((m) => `${m.booking} from ${m.fromRoomNumber} to ${m.toRoomNumber}`).join(", ")} — same type,
-          nothing else changes for them.
+          To fit, the system moves {answer.check!.moves.map((m) => `${m.booking} from ${m.fromRoomNumber} to ${m.toRoomNumber}`).join(", ")}.
         </p>
       ) : null}
 

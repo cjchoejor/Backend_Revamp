@@ -73,7 +73,7 @@ export function DeskTagInput({
     <div className="field desk-tag-field">
       <label>
         Tag
-        <span className="hint-inline">{state === "saving" ? "saving…" : state === "saved" ? "saved" : "only the desk sees it"}</span>
+        {state === "saving" || state === "saved" ? <span className="hint-inline">{state === "saving" ? "saving…" : "saved"}</span> : null}
         <Help label="About the tag">
           A short note to tell this guest apart from others of the same name — their company, group or code, like BOLD/MOA. It shows greyed beside the
           name on the desk and in the lists, and is never printed on a paper or in an email. Keep it out of the name: whatever is in the name goes on

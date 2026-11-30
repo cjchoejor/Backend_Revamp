@@ -780,7 +780,7 @@ export function NewInquiryCanvas() {
               <Help label="About a new inquiry">There is no other way to see whether rooms are free: looking is recording. The lead is kept — taken or not.</Help>
             </h2>
             <span className="refno" title="The enquiry's number is given once the lead is kept">
-              <b className="ink-3">not kept yet</b>
+              <b className="ink-3">—</b>
             </span>
           </div>
         </div>
@@ -963,7 +963,6 @@ export function NewInquiryCanvas() {
                               <Icon name="check" /> <CallerLine caller={selectedCaller} />
                             </span>
                             <div className="row-acts">
-                              <span className="meta">the caller, as they rang before</span>
                               <Help label="About the caller found">
                                 Only the caller is filled in. The guest staying is named at Wrap up, where the guests this caller brought before come first.
                               </Help>
@@ -1076,7 +1075,6 @@ export function NewInquiryCanvas() {
                           if (checkIn && checkOut && diffNightsIso(checkIn, checkOut) < 1) onCheckOut(addNightsIso(checkIn, 1));
                         }}
                       />
-                      {datesSet ? <span className="hint">{`${fmtStay(checkIn, checkOut)} · ${plural(stayNights, "night")}`}</span> : null}
                     </div>
                     <div className="field">
                       <label>Adults{adultsN < 1 ? <ReqMark /> : null}</label>
@@ -1254,12 +1252,7 @@ export function NewInquiryCanvas() {
                             <Icon name="alert" />
                             The beds add up to {plural(bedSum, "room")}, and the party allows at most {roomRange.max} — take some off or grow the party.
                           </span>
-                        ) : bedSum > 0 ? (
-                          <span className="hint">
-                            {bedSum === roomsN
-                              ? `adds up to ${plural(bedSum, "room")} — the room count`
-                              : `${bedSum} of the ${plural(roomsN, "room")} have a bed setup asked; the rest are ours to pick`}
-                          </span>
+
                         ) : null}
                       </div>
                     ) : null}
@@ -1310,14 +1303,7 @@ export function NewInquiryCanvas() {
                   flow="house"
                   title={datesSet ? <>The house · <StayDates checkIn={checkIn} checkOut={checkOut} /></> : "The house"}
                   meta="The house is asked on the booking, where the free rooms for these dates and what they cost, night by night and for the stay, appear while you are still on the phone."
-                  heldFor={
-                    <>
-                      <b>{primaryLabel}</b>
-                      {nextUp ? (
-                        <span className="warn-ink"> · still to fill: {flowItems.filter((i) => !i.met).map((i) => `${i.n} ${i.label}`).join(" · ")}</span>
-                      ) : null}
-                    </>
-                  }
+                  heldFor={<b>Start the inquiry</b>}
                 />
 
                 {/* ------------------------------------------------ wrap up */}
@@ -1343,7 +1329,7 @@ export function NewInquiryCanvas() {
                         <Help label="About their phone">Needed before arrival.</Help>
                       </label>
                       <PhoneField value={arrivingPhone} onChange={setArrivingPhone} ariaLabel="Who is arriving's phone" />
-                      {!arrivingPhone && arrivingFallbackPhone ? <span className="hint">blank — {arrivingFallbackPhone}</span> : null}
+                      {!arrivingPhone && arrivingFallbackPhone ? <span className="hint">if left empty: {arrivingFallbackPhone}</span> : null}
                     </div>
                   </div>
                 </StepCard>
@@ -1396,7 +1382,7 @@ export function NewInquiryCanvas() {
         <aside className="file" aria-label="Booking file">
           <div className="fhead">
             <div className="fclocks">
-              <span className="meta">No clock running · the inquiry&rsquo;s clock starts once the lead is kept</span>
+              <span className="meta">No clock running</span>
             </div>
             <div className="fstay">
               {datesSet ? <StayDates checkIn={checkIn} checkOut={checkOut} /> : <span className="meta">No dates yet</span>}

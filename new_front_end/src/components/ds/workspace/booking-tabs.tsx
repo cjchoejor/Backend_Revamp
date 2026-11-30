@@ -165,7 +165,7 @@ export function ChargesView({
             <p className="meta">
               {sp.loading
                 ? "Pricing what is chosen…"
-                : "Nothing priced yet — the price builds up here as rooms are picked at Inquiry, and follows the table at Negotiation."}
+                : "Nothing priced yet"}
             </p>
           ) : (
             <>
@@ -282,9 +282,7 @@ export function ChargesView({
                   </div>
                 </div>
               ) : null}
-              {st.segmentNumber != null && (entry.segmentNumber ?? 1) > 1 ? (
-                <p className="meta" style={{ marginTop: 6 }}>Priced on pass {st.segmentNumber}.</p>
-              ) : null}
+
               <HelpHere label="About these figures">
                 {st.quotationId
                   ? "Set out as the quotation is: each room, with its extra beds and meals beneath it, all before tax and before any discount. The service charge, the GST and the discount follow, then the total."
@@ -304,7 +302,7 @@ export function ChargesView({
                 </>,
               content: (
                 <>
-        <StepCard title="The bill" status={entry.folio?.billingModel ? payerChoiceWord(entry.folio.billingModel, payerPartyOf(entry)) : "who pays is chosen at Set up"}>
+        <StepCard title="The bill" status={entry.folio?.billingModel ? payerChoiceWord(entry.folio.billingModel, payerPartyOf(entry)) : "who pays: not chosen yet"}>
           {!fo ? (
             <p className="meta">
               No bill yet.
