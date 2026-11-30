@@ -21,7 +21,9 @@ cancellationsRouter.post("/entries/:id/trip-cancellation-preview", requireActorL
     res.setHeader("Cache-Control", "no-store");
     const stayIds = Array.isArray(req.body?.stayIds) ? (req.body.stayIds as unknown[]).filter((x): x is string => typeof x === "string") : [];
     if (!stayIds.length || stayIds.length > 12) throw new ValidationError("Name the stays.");
-    res.json(await cancellationService.previewTripCancellation(prisma, req.params.id, { stayIds, waive: req.body?.waive === true }));
+    // A waiver is per stay (2026-11-30): waiveIds names the stays whose charge is waived; waive: true is every stay.
+    const waiveIds = Array.isArray(req.body?.waiveIds) ? (req.body.waiveIds as unknown[]).filter((x): x is string => typeof x === "string") : [];
+    res.json(await cancellationService.previewTripCancellation(prisma, req.params.id, { stayIds, waive: req.body?.waive === true, waiveIds }));
   } catch (e) {
     next(e);
   }

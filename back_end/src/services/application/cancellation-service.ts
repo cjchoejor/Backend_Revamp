@@ -363,7 +363,11 @@ async function applyTripMovesTx(
  * What cancelling several stays of a trip would charge and refund, one after another in stay order,
  * with the money that moves between them. Nothing written.
  */
-export async function previewTripCancellation(prisma: PrismaClient, entryId: string, input: { stayIds: string[]; waive?: boolean }) {
+export async function previewTripCancellation(
+  prisma: PrismaClient,
+  entryId: string,
+  input: { stayIds: string[]; waive?: boolean; waiveIds?: string[] },
+) {
   const me = await prisma.entry.findUnique({ where: { id: entryId }, select: { inquiryId: true } });
   if (!me) throw new NotFoundError("Entry");
   const stays = await prisma.entry.findMany({
@@ -373,7 +377,10 @@ export async function previewTripCancellation(prisma: PrismaClient, entryId: str
   });
   if (stays.length !== new Set(input.stayIds).size) throw new ValidationError("One of those is not a stay of this trip.");
   const now = new Date();
-  const waive = input.waive === true;
+  // Whose charge is waived (2026-11-30, operator: "when we waive, which one are we waiving it for"):
+  // the stays named in waiveIds, or every stay when waive is true (the older form).
+  const waiveSet = new Set(input.waive === true ? input.stayIds : (input.waiveIds ?? []).filter((id) => input.stayIds.includes(id)));
+  const isWaived = (id: string) => waiveSet.has(id);
   const picks: Array<{ entryId: string; folioId: string; own: number; rule: CancellationRule }> = [];
   for (const st of stays) {
     if (!st.folio) throw new ValidationError(`${st.id} has no bill yet — nothing to charge or refund.`);
@@ -396,21 +403,26 @@ export async function previewTripCancellation(prisma: PrismaClient, entryId: str
   // Each stay's charge as the policy puts it (a share of the advance is taken of what it holds once
   // its cover is home); a waiver then runs the same stays with no charge.
   // With no money paid for the trip there are no trip rows: a stay's share is of its own money.
-  const charged = simulateTripCancels(rows, picks.map((p) => ({ entryId: p.entryId, charge: (paid: Prisma.Decimal | null) => toDecimal(cancellationChargeOn(p.rule, paid ?? p.own)) })));
-  const out = waive ? simulateTripCancels(rows, picks.map((p) => ({ entryId: p.entryId, charge: toDecimal(0) }))) : charged;
+  const chargeOf = (p: (typeof picks)[number]) => (paid: Prisma.Decimal | null) => toDecimal(cancellationChargeOn(p.rule, paid ?? p.own));
+  const charged = simulateTripCancels(rows, picks.map((p) => ({ entryId: p.entryId, charge: chargeOf(p) })));
+  // The run as it will happen: a waived stay pays nothing, the others their charge, in stay order.
+  const out = waiveSet.size ? simulateTripCancels(rows, picks.map((p) => ({ entryId: p.entryId, charge: isWaived(p.entryId) ? toDecimal(0) : chargeOf(p) }))) : charged;
   const lines = await Promise.all(
     picks.map(async (p, i) => {
+      const waived = isWaived(p.entryId);
+      // What the terms ask, as if nothing were waived (shown beside a waived stay).
       const raw = Number(charged[i].charge.toFixed(2));
       const heldCharged = charged[i].held != null ? Number(charged[i].held!.toFixed(2)) : p.own;
-      const held = out[i].held != null ? Number(out[i].held!.toFixed(2)) : p.own;
       const capped = capCancellationPenaltyAtAdvancePayment(raw, heldCharged);
-      const charge = waive ? 0 : capped;
+      const held = out[i].held != null ? Number(out[i].held!.toFixed(2)) : p.own;
+      const charge = waived ? 0 : capCancellationPenaltyAtAdvancePayment(Number(out[i].charge.toFixed(2)), held);
       return {
         entryId: p.entryId,
         advanceReceived: held,
         charge,
         chargeBeforeCap: raw,
         chargeCapped: capped,
+        waived,
         rule: p.rule.label,
         refund: Number(toDecimal(held).sub(toDecimal(charge)).toFixed(2)),
         refundWayItCame: await resolveRefundMethod(prisma, p.folioId),
@@ -418,7 +430,13 @@ export async function previewTripCancellation(prisma: PrismaClient, entryId: str
     }),
   );
   const sum = (k: "charge" | "refund") => Number(lines.reduce((t, l) => t.add(toDecimal(l[k])), toDecimal(0)).toFixed(2));
-  return { stays: lines, moves: moveWords(out.flatMap((x) => x.moves), rows), totalCharge: sum("charge"), totalRefund: sum("refund"), waived: waive };
+  return {
+    stays: lines,
+    moves: moveWords(out.flatMap((x) => x.moves), rows),
+    totalCharge: sum("charge"),
+    totalRefund: sum("refund"),
+    waived: lines.length > 0 && lines.every((l) => l.waived),
+  };
 }
 
 /**
