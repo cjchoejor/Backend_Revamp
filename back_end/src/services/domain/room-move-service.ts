@@ -859,8 +859,8 @@ export async function previewRoomMove(
     ...(l.nights?.length ? { nights: [...new Set(l.nights.map((n) => String(n).trim().slice(0, 10)))].sort() } : {}),
   }));
   for (const l of asked) {
-    if (l.newCheckInDate && !/^\d{4}-\d{2}-\d{2}$/.test(l.newCheckInDate)) throw new ValidationError("newCheckInDate must be a date (YYYY-MM-DD)");
-    if (l.nights?.some((n) => !/^\d{4}-\d{2}-\d{2}$/.test(n))) throw new ValidationError("Each night must be a date (YYYY-MM-DD)");
+    if (l.newCheckInDate && !/^\d{4}-\d{2}-\d{2}$/.test(l.newCheckInDate)) throw new ValidationError("The new check-in does not read as a date — pick it again");
+    if (l.nights?.some((n) => !/^\d{4}-\d{2}-\d{2}$/.test(n))) throw new ValidationError("A night picked does not read as a date — pick it again");
     if (l.nights?.length && l.newCheckInDate) throw new ValidationError("A room's nights move on the same dates only — move the whole stay to change its dates");
   }
   // Only the rooms the desk picked count; partner legs it sends back (displacedBy) were the server's.
@@ -1421,7 +1421,7 @@ export async function executeRoomMove(
   if (!reason) throw new ValidationError("Say why the room is being moved");
   const preview = await previewRoomMove(prisma, actor, { legs: input.legs, reason });
   if (!preview.authority.ok) {
-    throw new PolicyGateBlockedError("AUTH_REQUIRED_L2", `${preview.authority.why} — you are signed in as ${actor.actorLevel}`);
+    throw new PolicyGateBlockedError("AUTH_REQUIRED_L2", preview.authority.why);
   }
   const refusals = [...preview.refusals, ...preview.legs.flatMap((l) => l.refusals)];
   if (refusals.length > 0) throw new PolicyGateBlockedError("ROOM_MOVE_REFUSED", refusals.join(" · "), { refusals });
@@ -1540,7 +1540,7 @@ export async function retryRoomMoveLeg(prisma: PrismaClient, actor: Actor, moveI
   if (!atLeast(actor.actorLevel, "L2")) throw new PolicyGateBlockedError("AUTH_REQUIRED_L2", "Retrying a room move needs the FOM");
   const m = await prisma.roomMove.findUnique({ where: { id: moveId }, include: { legs: true } });
   if (!m) throw new NotFoundError("Room move");
-  if (m.status !== "PARTIAL") throw new ValidationError(`${moveId} is ${m.status.toLowerCase().replace("_", " ")} — only a part-done move is retried`);
+  if (m.status !== "PARTIAL") throw new ValidationError(`${moveId} is ${m.status === "COMPLETED" ? "finished" : m.status === "REVERTED" ? "undone" : m.status.toLowerCase().replace("_", " ")} — only a move that stopped part-way is run again`);
   const leg = m.legs.find((l) => l.id === legId);
   if (!leg) throw new NotFoundError("Room move leg");
   if (leg.status !== "REFUSED" && leg.status !== "PLANNED") {

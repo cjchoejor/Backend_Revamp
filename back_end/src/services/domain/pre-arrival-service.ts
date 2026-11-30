@@ -527,7 +527,7 @@ export async function evaluateCreditCeiling(prisma: PrismaClient, entryId: strin
   });
   if (!entry) throw new NotFoundError("Entry");
   if (!entry.reservation?.creditCeilingIfExtended) {
-    throw new ValidationError("creditCeilingIfExtended not set on reservation; credit ceiling does not apply");
+    throw new ValidationError("This booking was reserved without credit — there is no credit limit to acknowledge");
   }
   if (!entry.folio) throw new NotFoundError("Folio");
 
@@ -613,7 +613,7 @@ export async function updatePreArrivalTask(
       if (!r.reconciled) {
         throw new PolicyGateBlockedError(
           "ADVANCE_PAYMENT_RECONCILIATION",
-          `Advance payments below configured threshold (expected ${r.expected}, received ${r.totalIn}). Record additional payment or POST /folios/:id/advance-payment/reconcile after FOM review.`,
+          `The advance is short — Nu ${Number(r.expected).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} asked, Nu ${Number(r.totalIn).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} received. Take the rest in Payments, or the GM marks it reconciled`,
         );
       }
     }
@@ -684,7 +684,7 @@ export async function acknowledgeCreditCeilingTier2(prisma: PrismaClient, entryI
   const entry = await prisma.entry.findUnique({ where: { id: entryId }, include: { reservation: true } });
   if (!entry) throw new NotFoundError("Entry");
   if (!entry.reservation?.creditCeilingIfExtended) {
-    throw new ValidationError("Credit ceiling does not apply to this entry");
+    throw new ValidationError("This booking was reserved without credit — there is no credit limit to acknowledge");
   }
   return prisma.entry.update({
     where: { id: entryId },

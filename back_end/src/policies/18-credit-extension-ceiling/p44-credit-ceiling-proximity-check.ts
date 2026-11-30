@@ -31,7 +31,7 @@ export async function enforceCreditCeilingTier2Acknowledged(
   if (ratio < tier2Ratio) return;
   if (input.hasTier2Acknowledgement) return;
   throw new StageGateBlockedError(
-    "Credit ceiling Tier 2 proximity requires FOM acknowledgement before check-in",
+    "What the guest owes is close to the credit given — the FOM acknowledges it before check-in",
     "CREDIT_CEILING_TIER2_UNACKNOWLEDGED",
   );
 }

@@ -466,7 +466,10 @@ export async function applyOcrSuggestion(
   const s = await prisma.identityOcrSuggestion.findUnique({ where: { id: suggestionId } });
   if (!s) throw new NotFoundError("OCR suggestion");
   if (!s.subjectKey) throw new ValidationError("This photo is not filed under a guest — pick the guest first, then apply");
-  if (s.status !== "READY") throw new ValidationError(`Suggestion is ${s.status} — nothing to apply`);
+  if (s.status !== "READY")
+    throw new ValidationError(
+      s.status === "PENDING" ? "The photo is still being read — wait a moment" : "There is nothing read from this photo to apply",
+    );
   const f = { ...((s.fields as IdentitySuggestedFields | null) ?? {}), ...overrides };
   const documentNumber = f.documentNumber?.trim() || null;
   // The detail row's gender vocabulary is MALE / FEMALE / OTHER; documents print M / F / X.

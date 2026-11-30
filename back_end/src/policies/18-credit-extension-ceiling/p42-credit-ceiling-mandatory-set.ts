@@ -6,10 +6,10 @@ export function enforceCreditExtensionConstraints(input: {
   ceilingAmount: number;
   reason: string;
 }) {
-  if (input.actorLevel === "L1") throw new PolicyGateBlockedError("AUTH_REQUIRED_L2", "FOM authority required");
+  if (input.actorLevel === "L1") throw new PolicyGateBlockedError("AUTH_REQUIRED_L2", "Giving credit is the FOM's call — ask the FOM");
   if (!Number.isFinite(input.ceilingAmount) || input.ceilingAmount <= 0) {
-    throw new PolicyGateBlockedError("MISSING_CEILING_AMOUNT", "ceilingAmount must be > 0");
+    throw new PolicyGateBlockedError("MISSING_CEILING_AMOUNT", "Type how much credit is given — more than Nu 0");
   }
-  if (!input.reason?.trim()) throw new ValidationError("reason is required");
+  if (!input.reason?.trim()) throw new ValidationError("Say why the credit is given");
 }
 

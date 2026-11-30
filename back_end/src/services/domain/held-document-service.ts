@@ -203,7 +203,7 @@ export async function decideHeldDocument(
     }
   } else if (input.action === "WHATSAPP") {
     if (row.kind === "PROFORMA") {
-      throw new ValidationError("A bill is sent by email — WhatsApp is not recorded for a bill. Send it by email, or don't send it.");
+      throw new ValidationError("A bill is sent by email — pick Send by email");
     }
     sentTo = cleanPhone(input.sentTo, "The number it went to");
     // It has gone out now, so the guest's answer is awaited from now (a held voucher's clock

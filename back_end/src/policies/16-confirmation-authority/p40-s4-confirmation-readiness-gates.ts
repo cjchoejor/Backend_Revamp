@@ -12,7 +12,7 @@ export function enforceEntryAtS3ForReservationConfirmation(input: { currentStage
 /** SIG-S4: active segment must have an ACCEPTED quotation. Spec-strict form — see below. */
 export function enforceAcceptedQuotationPresentForS4Confirmation(input: { hasAcceptedQuotation: boolean }) {
   if (input.hasAcceptedQuotation) return;
-  throw new StageGateBlockedError("Accepted quotation required", "NO_ACCEPTED_QUOTATION");
+  throw new StageGateBlockedError("The guest has not accepted the quotation yet — record their answer first", "NO_ACCEPTED_QUOTATION");
 }
 
 /**
@@ -30,7 +30,7 @@ export function enforceAcceptedQuotationPresentForS4Confirmation(input: { hasAcc
 export function enforceQuotationPresentForS4Confirmation(input: { hasQuotation: boolean }) {
   if (input.hasQuotation) return;
   throw new StageGateBlockedError(
-    "A quotation must be generated for this segment before confirmation",
+    "There is no quotation for this booking yet — save the table at Negotiation to make one",
     "NO_QUOTATION_GENERATED",
   );
 }
@@ -38,19 +38,19 @@ export function enforceQuotationPresentForS4Confirmation(input: { hasQuotation: 
 /** Policy 31 — provisional folio must exist before confirmation (this slice). */
 export function enforceProvisionalFolioPresentForS4Confirmation(input: { folio: unknown | null | undefined }) {
   if (input.folio) return;
-  throw new StageGateBlockedError("Provisional folio required", "MISSING_FOLIO");
+  throw new StageGateBlockedError("This booking has no bill yet — set who pays at Set up first", "MISSING_FOLIO");
 }
 
 /** Policy 33 — billing model fixation (latest transition) required before confirmation. */
 export function enforceBillingModelFixatedForS4Confirmation(input: { billingModel: unknown | null | undefined }) {
   if (input.billingModel) return;
-  throw new StageGateBlockedError("Billing model fixation required", "MISSING_BILLING_MODEL");
+  throw new StageGateBlockedError("Who pays is not set yet — set it at Set up first", "MISSING_BILLING_MODEL");
 }
 
 /** Policy 33 — at least one proforma invoice on folio before confirmation (slice default; waive not implemented). */
 export function enforceProformaInvoicePresentForS4Confirmation(input: { hasProformaInvoice: boolean }) {
   if (input.hasProformaInvoice) return;
-  throw new StageGateBlockedError("Proforma invoice required", "MISSING_PROFORMA_INVOICE");
+  throw new StageGateBlockedError("There is no proforma yet — make it at Set up first", "MISSING_PROFORMA_INVOICE");
 }
 
 /**
@@ -85,7 +85,7 @@ export function enforceProformaDispatchedWhenAdvancePaid(input: {
   );
   if (dispatched) return;
   throw new StageGateBlockedError(
-    `An advance payment of ${input.totalAdvanceReceived.toFixed(2)} has been received — dispatch the proforma invoice to the guest before confirming.`,
+    `Nu ${input.totalAdvanceReceived.toFixed(2)} of advance is received, but the proforma has not gone to the guest — send it first, then reserve`,
     "PROFORMA_INVOICE_NOT_DISPATCHED",
   );
 }
@@ -113,7 +113,7 @@ export function enforceDispatchedProformaGuestAnswerRecordedForS4Confirmation(in
   if (!comm) return; // never sent → nothing the guest was asked to answer
   if (replySettled(comm.acknowledgementStatus)) return;
   throw new StageGateBlockedError(
-    "The proforma invoice was sent to the guest — record the guest's answer before confirming.",
+    "The proforma went to the guest — record their answer to it first, then reserve",
     "PROFORMA_GUEST_ANSWER_NOT_RECORDED",
   );
 }
@@ -135,9 +135,9 @@ export function enforceCommittedHoldReadyForS4Confirmation(input: {
     | null
     | undefined;
 }) {
-  if (!input.hold) throw new StageGateBlockedError("CommittedHold required before confirmation", "MISSING_COMMITTED_HOLD");
+  if (!input.hold) throw new StageGateBlockedError("The rooms are not blocked yet — block them first (Move to Reserve does it)", "MISSING_COMMITTED_HOLD");
   if (input.hold.state !== HoldState.PLACED) {
-    throw new StageGateBlockedError("CommittedHold must be PLACED to confirm", "HOLD_NOT_PLACED");
+    throw new StageGateBlockedError("The rooms are not blocked for this pass — block them again first", "HOLD_NOT_PLACED");
   }
   // The rooms are still held past the block's time, but the FOM or GM decides what happens next
   // (2026-11-05): cancel the booking, release the rooms, or give it a new time.
@@ -166,6 +166,6 @@ export function enforceCommittedHoldReadyForS4Confirmation(input: {
     }
   }
   if (!hasRoomId && !hasPerNightRoom) {
-    throw new StageGateBlockedError("CommittedHold must have at least one room bound", "HOLD_MISSING_ROOM");
+    throw new StageGateBlockedError("The block has no room on it — block the rooms again first", "HOLD_MISSING_ROOM");
   }
 }

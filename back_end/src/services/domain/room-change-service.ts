@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { HandoffState, HandoffType, InventoryClaimState, Prisma, Stage } from "@prisma/client";
 import { NotFoundError, ValidationError } from "../../lib/errors.js";
+import { dayWord, stepWord } from "../../lib/plain-words.js";
 import { requireActiveConfigValue } from "../../lib/config-store.js";
 import { readOptionSelected } from "../../lib/option-selected-reader.js";
 import { foldIsoNightsToRanges } from "../../lib/entry-inventory-claim.js";
@@ -54,7 +55,7 @@ import {
 import { confirmReservation } from "./s4-confirmation-service.js";
 import { recordCommunicationAcknowledgement } from "./communication-acknowledgement-service.js";
 import { assignRoomsFromSealedPerNight } from "./room-assignment-service.js";
-import { runPreArrivalWindowActivationWorker } from "../../workers/w4-pre-arrival-window-activation-worker.js";
+import { arrivalSkipWords, runPreArrivalWindowActivationWorker } from "../../workers/w4-pre-arrival-window-activation-worker.js";
 import { getTimerEngine } from "../infrastructure/timer-management-service.js";
 import { hotelTodayUtc } from "../../lib/stay-dates.js";
 import { carryBookingRooms, readBookingRooms, sealHasBookingRooms } from "../../lib/booking-rooms.js";
@@ -362,7 +363,7 @@ async function loadRoomChangeContext(
   // committed there as well, and the governed way to change them is the same walk.
   const ORIGINS: Stage[] = [Stage.S3, Stage.S4, Stage.S5, Stage.S6, Stage.S7];
   if (!ORIGINS.includes(stage)) {
-    throw new ValidationError(`A room change runs from Set up, Reserve, Arrival, Check-in or Stay — this booking is at ${stage}`);
+    throw new ValidationError(`A room is changed from Set up to Stay — this booking is at ${stepWord(stage)}`);
   }
   enforceEntryActiveForStageTransition({ status: entry.status });
 
@@ -388,7 +389,7 @@ async function loadRoomChangeContext(
       throw new ValidationError(
         stage === Stage.S6 || stage === Stage.S7
           ? "The guest is checking in or in house — the stay changes length through Extend the stay or Leaving early, not by moving its dates"
-          : `A booking's dates move from Set up, Reserve or Arrival — this booking is at ${stage}`,
+          : `A booking's dates move here from Set up, Reserve or Arrival — this booking is at ${stepWord(stage)}`,
       );
     }
     if (!priorCheckIn || !currentCheckOut) throw new ValidationError("This booking has no stay dates to move");
@@ -1166,14 +1167,14 @@ async function changeRoomToNewSegmentInner(
   const reason = why ?? "changed at the desk";
   const whyColon = why ? `: ${why}` : "";
   const whyParen = why ? ` (${why})` : "";
-  if (!input.fromRoomId?.trim()) throw new ValidationError("fromRoomId is required");
+  if (!input.fromRoomId?.trim()) throw new ValidationError("Pick the room to change first");
   const hasPerNightForm = Array.isArray(input.perNight) && input.perNight.length > 0;
   const hasSetup =
     !!input.adjustments && Object.values(input.adjustments).some((v) => v !== undefined && v !== null);
   // Naming the from-room itself as the single target is the same ask as naming no target.
   const hasSingle = !!input.toRoomId?.trim() && input.toRoomId!.trim() !== input.fromRoomId.trim();
   if (hasSingle && hasPerNightForm) {
-    throw new ValidationError("Provide either toRoomId (one room for every night) or perNight (a room per night) — not both");
+    throw new ValidationError("Pick one room for every night, or a room for each night — not both");
   }
   const isExtension = !!input.extension;
   if (isExtension && hasPerNightForm) throw new ValidationError("An extension names its rooms per night on the request itself");
@@ -1225,8 +1226,8 @@ async function changeRoomToNewSegmentInner(
   if (setupOnly && !hasSetup && !hasReprice && !hasDiscountEdit && !repairSeating && !isAddRooms) {
     throw new ValidationError(
       input.toRoomId?.trim()
-        ? "The replacement room is the same room — to change only its setup, send adjustments (extra beds / meals) or roomCompositions"
-        : "Provide toRoomId (one room for every night), perNight (a room per night), or roomCompositions / adjustments alone to re-price this booking in place",
+        ? "That is the room the guest already has — pick another room, or change its extra beds or meals"
+        : "Pick the room to move to, or change the extra beds or meals",
     );
   }
   if (setupOnly && input.roomSetups?.length) {
@@ -1257,7 +1258,7 @@ async function changeRoomToNewSegmentInner(
     dateShift: input.dateShift ?? null,
   });
   const { entry, stage } = ctx;
-  if (isExtension && stage !== Stage.S7) throw new ValidationError("A stay is extended in-house (S7)");
+  if (isExtension && stage !== Stage.S7) throw new ValidationError(`A stay is extended while the guest is staying — this booking is at ${stepWord(stage)}`);
 
   // A date move's rooms: every room that changes row, old → new. One room's move (toRoomId) is
   // the map of one; the block (2026-10-13) names every room of the booking.
@@ -1284,7 +1285,7 @@ async function changeRoomToNewSegmentInner(
   let splitRoomNumbers: string[] = [];
   if (isSplitOff) {
     if (!([Stage.S3, Stage.S4, Stage.S5] as Stage[]).includes(stage)) {
-      throw new ValidationError(`Rooms split off to their own booking from Set up, Reserve or Arrival — this booking is at ${stage}`);
+      throw new ValidationError(`Rooms split off to a booking of their own from Set up, Reserve or Arrival — this booking is at ${stepWord(stage)}`);
     }
     for (const id of splitSet) {
       if (!ctx.claimedRoomIds.has(id)) throw new ValidationError("A room to split off is not part of this booking's room plan");
@@ -1348,7 +1349,7 @@ async function changeRoomToNewSegmentInner(
     : [];
   if (extMoves.length > 0) {
     if (extMoves[0].fromRoomId !== input.fromRoomId.trim() || (hasSingle && extMoves[0].toRoomId !== input.toRoomId!.trim())) {
-      throw new ValidationError("The extension's first move must be the room the change names");
+      throw new ValidationError("The extension's moves do not match the room asked about — ask for the extension again");
     }
     const froms = new Set(extMoves.map((m) => m.fromRoomId));
     const tos = new Set(extMoves.map((m) => m.toRoomId));
@@ -1392,14 +1393,14 @@ async function changeRoomToNewSegmentInner(
   } else {
     for (const n of input.perNight!) {
       const date = String(n.date).slice(0, 10);
-      if (!n.roomId?.trim()) throw new ValidationError(`perNight: roomId missing for ${date}`);
-      if (targetsByNight.has(date)) throw new ValidationError(`perNight lists ${date} twice`);
+      if (!n.roomId?.trim()) throw new ValidationError(`No room is picked for ${dayWord(date)} — pick one for every night`);
+      if (targetsByNight.has(date)) throw new ValidationError(`${dayWord(date)} is picked twice — one room a night`);
       targetsByNight.set(date, n.roomId.trim());
     }
     const missing = ctx.substitutionNights.filter((d) => !targetsByNight.has(d));
     const extras = [...targetsByNight.keys()].filter((d) => !ctx.substitutionNights.includes(d));
-    if (missing.length > 0) throw new ValidationError(`perNight must cover every night of the change — missing ${missing.join(", ")}`);
-    if (extras.length > 0) throw new ValidationError(`perNight includes nights outside the change: ${extras.join(", ")}`);
+    if (missing.length > 0) throw new ValidationError(`No room is picked for ${missing.map(dayWord).join(", ")} — pick one for every night`);
+    if (extras.length > 0) throw new ValidationError(`${extras.map(dayWord).join(", ")} ${extras.length === 1 ? "is" : "are"} not a night of this change — ask the house again`);
   }
 
   // Distinct NEW rooms (the from-room may appear per-night: those nights the guest KEEPS).
@@ -1659,7 +1660,7 @@ async function changeRoomToNewSegmentInner(
   // other end silently carried SEGMENT 1's compositions into every later change (verified live:
   // a second swap resurrected the room the first swap had removed).
   const currentSegment = entry.segments[0];
-  if (!currentSegment) throw new ValidationError("Entry has no segment");
+  if (!currentSegment) throw new ValidationError("This booking could not be read as it stands — reload the page and try again");
   const operative = resolveOperativeQuotation(entry.quotations, currentSegment.id)
     ?? entry.quotations.find((q) => q.state === "ACCEPTED")
     ?? null;
@@ -2143,12 +2144,12 @@ async function changeRoomToNewSegmentInner(
     const missing = substitutedDistinct.filter((id) => !suppliedIds.includes(id));
     if (strays.length > 0 || missing.length > 0) {
       throw new ValidationError(
-        `roomCompositions must cover exactly the booking's rooms — ${
+        `The table must have a row for each of the booking's rooms, and no others — ${
           [
-            strays.length > 0 ? `${strays.map(label).join(", ")} ${strays.length === 1 ? "is" : "are"} not part of the plan` : null,
+            strays.length > 0 ? `${strays.map(label).join(", ")} ${strays.length === 1 ? "is" : "are"} not on the booking` : null,
             missing.length > 0 ? `${missing.map(label).join(", ")} ${missing.length === 1 ? "is" : "are"} missing` : null,
           ].filter(Boolean).join("; ")
-        }. Adding or removing a room is a room change, not a re-price.`,
+        }. To add or take off a room, use Change booking`,
       );
     }
     // The table must seat everyone and leave no room empty, like every other basis.
@@ -2301,7 +2302,7 @@ async function changeRoomToNewSegmentInner(
     if (adj.bedType != null) {
       const bedType = String(adj.bedType).trim().toUpperCase();
       if (!ROOM_BED_TYPES.includes(bedType as RoomBedType)) {
-        throw new ValidationError(`bedType must be one of: ${ROOM_BED_TYPES.join(", ")}`);
+        throw new ValidationError(`That is not a bed setup the hotel has — it has ${ROOM_BED_TYPES.map((t) => t.charAt(0) + t.slice(1).toLowerCase()).join(", ")}`);
       }
       assertBedTypeAllowedForRoom(
         room.roomNumber,
@@ -2329,7 +2330,7 @@ async function changeRoomToNewSegmentInner(
     const row = newCompositions?.find((c) => c.roomId === roomId) ?? null;
     if (!row) {
       throw new ValidationError(
-        "This booking has no per-room composition recorded — meals and extra beds can only be adjusted through a fresh quote, not during the room change",
+        "This booking has no guests recorded room by room — set the meals and extra beds on the quotation first, then change the room",
       );
     }
     const maxExtraBeds = (room.roomType as { maxExtraBeds?: number } | null)?.maxExtraBeds ?? null;
@@ -3050,7 +3051,7 @@ async function changeRoomToNewSegmentInner(
       where: { entryId: input.entryId },
       orderBy: { segmentNumber: "desc" },
     });
-    if (!newSegment) throw new ValidationError("Re-entry did not open a segment");
+    if (!newSegment) throw new ValidationError("The change could not start — reload the page and try again");
     const priorCriteria = (ctx.sealedConfig?.searchCriteria ?? {}) as Record<string, unknown>;
     await prisma.availabilityConfiguration.create({
       data: {
@@ -3518,7 +3519,7 @@ async function changeRoomToNewSegmentInner(
       const engine = await getTimerEngine();
       const activation = await runPreArrivalWindowActivationWorker(prisma, engine, { entryId: input.entryId }, { skipTaskReset: true });
       if (activation.skipped) {
-        throw new ValidationError(`Pre-arrival activation skipped: ${activation.reason}`);
+        throw new ValidationError(arrivalSkipWords(activation));
       }
     } catch (e) {
       return blockedOutcome("S4_TO_S5", e);

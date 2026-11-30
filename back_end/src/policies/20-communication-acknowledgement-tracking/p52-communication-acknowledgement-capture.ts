@@ -41,13 +41,13 @@ export function enforceCommunicationIsAcknowledgeable(input: {
 }) {
   if (input.direction && input.direction !== "OUTBOUND") {
     throw new StateTransitionError(
-      "Only an outbound communication can carry a guest acknowledgement",
+      "Only a paper the hotel sent can have the guest's answer recorded",
       "COMMUNICATION_NOT_OUTBOUND",
     );
   }
   if (!ACKNOWLEDGEABLE_COMM_TYPES.includes(input.commType)) {
     throw new StateTransitionError(
-      `${input.commType} does not carry a guest acknowledgement loop`,
+      "This paper does not ask for the guest's answer",
       "COMMUNICATION_TYPE_NOT_ACKNOWLEDGEABLE",
     );
   }
@@ -70,13 +70,13 @@ export function enforceAcknowledgementNotAlreadyReceived(input: { acknowledgemen
   // A replaced paper awaits no reply (2026-10-13): the answer belongs to the one in force.
   if (input.acknowledgementStatus === "SUPERSEDED") {
     throw new StateTransitionError(
-      "That paper was replaced by a newer one — record the guest's answer against the paper in force",
+      "That paper was replaced by a newer one — record the guest's answer against the newest one",
       "PAPER_REPLACED",
     );
   }
   if (input.acknowledgementStatus !== "RECEIVED") return;
   throw new StateTransitionError(
-    "Acknowledgement is already recorded for this communication",
+    "The guest's answer to this paper is already recorded",
     "ACKNOWLEDGEMENT_ALREADY_RECEIVED",
   );
 }
@@ -91,14 +91,14 @@ export function enforceAcknowledgementEvidence(input: { method: string; verbatim
   verbatimNote: string | null;
 } {
   if (input.method !== "WRITTEN" && input.method !== "VERBAL") {
-    throw new ValidationError("acknowledgementMethod must be WRITTEN or VERBAL");
+    throw new ValidationError("Say how the guest answered: they wrote, or they told the desk");
   }
   const note = input.verbatimNote?.trim() ?? "";
   if (input.method === "VERBAL" && !note) {
-    throw new ValidationError("verbatimNote is required for a VERBAL acknowledgement — record what the guest said");
+    throw new ValidationError("Type what the guest said");
   }
   if (note.length > 1000) {
-    throw new ValidationError("verbatimNote must be 1000 characters or fewer");
+    throw new ValidationError("What the guest said is too long — keep it under 1000 characters");
   }
   return { method: input.method, verbatimNote: note ? note : null };
 }

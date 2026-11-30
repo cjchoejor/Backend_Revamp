@@ -23,6 +23,6 @@ export async function enforceQuotationAckOpenLoopResolvedForS2Exit(
 
   throw new PolicyGateBlockedError(
     "ACK_OPEN_LOOP_UNRESOLVED",
-    "Acknowledgement window exceeded; open loop must be resolved before exit",
+    "The time for the guest's answer to the quotation has passed — record their answer, or the FOM closes the wait, then move on",
   );
 }

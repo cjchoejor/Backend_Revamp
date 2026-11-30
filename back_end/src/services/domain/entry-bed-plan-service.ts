@@ -340,7 +340,7 @@ export async function setEntryBedPlanRoom(
   enforceEntryNotSealedForWorkingAction({ status: entry.status as never });
 
   const roomId = input.roomId?.trim();
-  if (!roomId) throw new ValidationError("roomId is required");
+  if (!roomId) throw new ValidationError("Pick the room first");
   if (!roomsEverHeld(entry).has(roomId)) {
     throw new ValidationError("That room is not part of this booking — a bed setup is planned for the rooms it holds");
   }
@@ -364,7 +364,7 @@ export async function setEntryBedPlanRoom(
     delete plan[roomId];
   } else {
     bedType = normaliseBedType(input.bedType);
-    if (!bedType) throw new ValidationError(`bedType must be one of: ${ROOM_BED_TYPES.join(", ")}`);
+    if (!bedType) throw new ValidationError(`That is not a bed setup the hotel has — it has ${ROOM_BED_TYPES.map((t) => t.charAt(0) + t.slice(1).toLowerCase()).join(", ")}`);
     assertBedTypeAllowedForRoom(
       room.roomNumber,
       bedType,

@@ -8,7 +8,7 @@ export function enforceAdvancePaymentSatisfiedOrCreditExtensionPresent(input: { 
   if (input.isAdvancePaymentSatisfied) return;
   throw new PolicyGateBlockedError(
     "ADVANCE_PAYMENT_NOT_SATISFIED",
-    "Advance payment threshold not satisfied (credit extension required)",
+    "The advance is not paid yet — take the payment, or ask the FOM to give credit",
   );
 }
 

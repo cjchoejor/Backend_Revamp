@@ -9,6 +9,29 @@ import { scheduleS5StageDwellWarningMonitor } from "../lib/schedule-s5-dwell-war
 import { latestDispatchedInForce } from "../lib/reply-waits.js";
 import { replySettled } from "../lib/guest-reply-settings.js";
 
+/**
+ * Why Arrival did not open, in the desk's words (2026-11-30) — for the walks that move a booking
+ * back to Arrival and the route that opens it.
+ */
+export function arrivalSkipWords(activation: { reason?: string | null; detail?: { message?: string } | null }): string {
+  const detailMessage = activation.detail?.message;
+  if (detailMessage) return detailMessage;
+  switch (activation.reason) {
+    case "ENTRY_PARKED":
+      return "This booking is parked — resume it first, then open Arrival";
+    case "ENTRY_NOT_ACTIVE":
+      return "This booking has ended — Arrival cannot open";
+    case "NOT_AT_S4":
+      return "Arrival opens from Reserve — this booking is not at Reserve";
+    case "ENTRY_NOT_FOUND":
+      return "That booking could not be found";
+    case "ALREADY_FIRED":
+      return "Arrival has already opened for this booking";
+    default:
+      return "Arrival could not open for this booking — open it again from Reserve";
+  }
+}
+
 export async function runPreArrivalWindowActivationWorker(
   prisma: PrismaClient,
   engine: TimerEngine,
@@ -95,7 +118,7 @@ async function activate(
       detail: {
         missingName: !contactName,
         missingPhone: !contactPhone,
-        message: "Contact person name and phone are mandatory before S5 activation. Update the entry with the on-site contact's details.",
+        message: "Name who is arriving and give their phone before Arrival — the desk needs someone to ring on the day.",
       },
     } as const;
   }

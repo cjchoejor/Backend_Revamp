@@ -15,7 +15,7 @@ export async function enforceHighValueConfirmationAuthority(
     .catch(() => null);
 
   if (actorLevel === "L1" || actorLevel == null) {
-    throw new PolicyGateBlockedError("AUTH_REQUIRED_L2", "High-value confirmation requires FOM");
+    throw new PolicyGateBlockedError("AUTH_REQUIRED_L2", "A booking this large is reserved by the FOM — ask the FOM to reserve it");
   }
 }
 

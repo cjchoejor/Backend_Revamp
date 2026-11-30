@@ -88,6 +88,10 @@ const THING_WORD: Record<string, string> = {
   VipNotificationRoutingConfig: "VIP alert setting",
   RoomTypePackageOverride: "room type's package rate",
   "OCR suggestion": "reading of the ID photo",
+  CommunicationRecord: "paper",
+  "Held document": "paper waiting to be sent",
+  "Identity proof file": "ID photo",
+  "Identity proof photo": "ID photo",
 };
 
 function thingWords(resource: string): string {

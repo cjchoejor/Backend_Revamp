@@ -17,7 +17,7 @@ export function enforceCreditCeilingFinalBalanceForSettlement(input: {
   if (input.creditCeilingTier2AcknowledgedAt) return;
   throw new PolicyGateBlockedError(
     "CEILING_EXCEEDED_FOM_ACKNOWLEDGEMENT_REQUIRED",
-    "Outstanding exceeds approved credit ceiling — provide fomAcknowledgementRef or prior tier-2 acknowledgement",
+    "What the guest owes is more than the credit given — the FOM signs it off first",
   );
 }
 
@@ -44,19 +44,19 @@ export function enforcePartialSettlementRequiresFomOrCreditExtension(input: {
   if (!credit) {
     throw new PolicyGateBlockedError(
       "PARTIAL_SETTLEMENT_REQUIRES_FOM",
-      `A partial settlement leaves ${input.remainder.toFixed(2)} owing — that needs FOM (L2+) authority, or an FOM-recorded credit extension covering the remainder.`,
+      `Settling for less leaves Nu ${input.remainder.toFixed(2)} owing — the FOM lets the guest leave owing, or settles it themselves`,
     );
   }
   if (credit.expiresAt && credit.expiresAt.getTime() <= Date.now()) {
     throw new PolicyGateBlockedError(
       "PARTIAL_SETTLEMENT_REQUIRES_FOM",
-      `The credit extension on file expired ${credit.expiresAt.toISOString()} — it no longer covers the ${input.remainder.toFixed(2)} remainder. An FOM has to re-approve it or settle this themselves.`,
+      `The credit given ran out on ${credit.expiresAt.getUTCDate()} ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][credit.expiresAt.getUTCMonth()]} — it no longer covers the Nu ${input.remainder.toFixed(2)} still owed. The FOM gives it again, or settles it themselves`,
     );
   }
   if (!(Number.isFinite(credit.ceilingAmount) && credit.ceilingAmount >= input.remainder)) {
     throw new PolicyGateBlockedError(
       "PARTIAL_SETTLEMENT_REQUIRES_FOM",
-      `The credit extension ceiling (${credit.ceilingAmount.toFixed(2)}) does not cover the ${input.remainder.toFixed(2)} remainder — an FOM has to raise it or settle this themselves.`,
+      `The credit given (Nu ${credit.ceilingAmount.toFixed(2)}) does not cover the Nu ${input.remainder.toFixed(2)} still owed — the FOM raises it, or settles it themselves`,
     );
   }
   return { sanction: "CREDIT_EXTENSION" };

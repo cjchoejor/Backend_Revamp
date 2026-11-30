@@ -156,7 +156,7 @@ export async function describeHoldersOnNights(
     if (!t || typeof t.roomId !== "string" || !Array.isArray(t.nights)) throw new ValidationError("Each room needs its nights");
     const set = targets.get(t.roomId) ?? new Set<string>();
     for (const n of t.nights) {
-      if (typeof n !== "string" || !ymd.test(n)) throw new ValidationError("A night must be a date (YYYY-MM-DD)");
+      if (typeof n !== "string" || !ymd.test(n)) throw new ValidationError("A night picked does not read as a date — pick it again");
       set.add(n);
     }
     targets.set(t.roomId, set);

@@ -10,5 +10,5 @@ export function enforceNoShowDeterminationPresentForS9Closure(input: {
 }) {
   if (input.folioState !== FolioState.NO_SHOW_CLOSED) return;
   if (input.noShowDetermination) return;
-  throw new StageGateBlockedError("No-show entries require NoShowDeterminationRecord", "NO_SHOW_DETERMINATION_MISSING");
+  throw new StageGateBlockedError("This no-show has no record of why — record the no-show on the Arrival step first", "NO_SHOW_DETERMINATION_MISSING");
 }

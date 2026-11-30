@@ -22,6 +22,6 @@ export function enforceCustodianReassignmentAuthority(input: CustodianReassignme
     (typeof input.guestCount === "number" && Number.isFinite(input.guestCount) && input.guestCount >= 50);
 
   if (needsFom && level === "L1") {
-    throw new AuthorizationError("Custodian reassignment for conference/catering or large party requires FOM (L2) or above");
+    throw new AuthorizationError("Handing a conference, catering or large-party booking to another person is the FOM's call");
   }
 }

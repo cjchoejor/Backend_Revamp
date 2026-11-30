@@ -6,5 +6,5 @@ import { StageGateBlockedError } from "../../lib/errors.js";
  */
 export function enforceIdentityVerifiedBeforeCheckInCompletion(input: { identityVerifiedAt: Date | null | undefined }) {
   if (input.identityVerifiedAt) return;
-  throw new StageGateBlockedError("Guest identity not verified", "IDENTITY_NOT_VERIFIED");
+  throw new StageGateBlockedError("The lead guest's ID check is not recorded — confirm the guest details on the guest table first", "IDENTITY_NOT_VERIFIED");
 }

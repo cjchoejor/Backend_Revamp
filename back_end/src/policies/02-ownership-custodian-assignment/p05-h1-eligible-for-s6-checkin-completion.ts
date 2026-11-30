@@ -13,5 +13,5 @@ export function enforceH1EligibleForS6CheckInCompletion(input: {
   if (isWalkIn) return;
   const s = input.h1!.state;
   if (s === HandoffState.FULFILLED || s === HandoffState.CLOSED) return;
-  throw new StageGateBlockedError("H1 must be FULFILLED or CLOSED", "H1_INVALID");
+  throw new StageGateBlockedError("The front-desk handoff at Arrival is not done yet — finish it on the Arrival step", "H1_INVALID");
 }

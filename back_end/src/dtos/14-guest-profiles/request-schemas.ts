@@ -15,7 +15,7 @@ export const createGuestProfileRequestSchema = z
   })
   .refine((data) => !!(data.name || data.firstName), { message: "The guest's name is needed", path: ["name"] })
   .refine((data) => !data.email || z.string().email().safeParse(data.email).success, {
-    message: "Invalid email address",
+    message: "That email does not read as an email address",
     path: ["email"],
   });
 export type CreateGuestProfileRequestDto = z.infer<typeof createGuestProfileRequestSchema>;
@@ -29,7 +29,7 @@ export const addGuestProfileContactRequestSchema = z
   })
   .refine((d) => !!d.phone || !!d.email, { message: "Give the phone, the email, or both" })
   .refine((d) => !d.email || z.string().email().safeParse(d.email).success, {
-    message: "Invalid email address",
+    message: "That email does not read as an email address",
     path: ["email"],
   });
 export type AddGuestProfileContactRequestDto = z.infer<typeof addGuestProfileContactRequestSchema>;

@@ -6,5 +6,5 @@ import { StageGateBlockedError } from "../../lib/errors.js";
  */
 export function enforceGuestPhysicallyPresentForS5ToS6(input: { guestPhysicallyPresent: boolean | undefined }) {
   if (input.guestPhysicallyPresent === true) return;
-  throw new StageGateBlockedError("Guest physical presence is required for S5→S6", "GUEST_NOT_PRESENT");
+  throw new StageGateBlockedError("The guest has to be at the desk to move to Check-in — press The guest is here first", "GUEST_NOT_PRESENT");
 }

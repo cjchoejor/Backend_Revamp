@@ -18,7 +18,9 @@ import {
   s6RoomChangeReEnterS1RequestSchema,
   schedulePaymentMilestonesRequestSchema,
 } from "../../dtos/06-reservations/request-schemas.js";
-import { AuthorizationError, NotFoundError, ValidationError } from "../../lib/errors.js";
+import { AuthorizationError, NotFoundError, StageGateBlockedError, ValidationError } from "../../lib/errors.js";
+import { notAtStepWords } from "../../lib/plain-words.js";
+import { arrivalSkipWords } from "../../workers/w4-pre-arrival-window-activation-worker.js";
 import { enforceEntryNotClosedForStageProgression } from "../../policies/01-availability/p01-entry-progression-stage-gates.js";
 import { requireActorLevel } from "../../middleware/auth.js";
 import { validateBody } from "../../middleware/validate-body.js";
@@ -74,27 +76,8 @@ reservationsRouter.post("/entries/:id/activate-pre-arrival", requireActorLevel("
         activation.reason === "ALREADY_FIRED" ||
         (activation.reason === "NOT_AT_S4" && entry.currentStage === Stage.S5);
       if (!ok && entry.currentStage !== Stage.S5) {
-        // Special-case the contact-person block so the operator sees a clear, actionable
-        // message rather than the raw enum name.
-        if (activation.reason === "MISSING_CONTACT_PERSON") {
-          const detail = (activation as unknown as { detail?: { message?: string } }).detail;
-          next(new ValidationError(detail?.message ?? "Contact person is mandatory before S5 activation."));
-          return;
-        }
-        if (activation.reason === "ENTRY_PARKED") {
-          next(new ValidationError("This booking is parked — resume it before activating pre-arrival."));
-          return;
-        }
-        if (activation.reason === "VOUCHER_ANSWER_MISSING") {
-          const detail = (activation as unknown as { detail?: { message?: string } }).detail;
-          next(
-            new ValidationError(
-              detail?.message ?? "Record the guest's answer to the confirmation voucher before opening Arrival.",
-            ),
-          );
-          return;
-        }
-        next(new ValidationError(`Pre-arrival activation could not run: ${activation.reason ?? "unknown"}`));
+        // Every reason Arrival could not open, in the desk's words (the worker's own sentence).
+        next(new ValidationError(arrivalSkipWords(activation as unknown as { reason?: string | null; detail?: { message?: string } | null })));
         return;
       }
     }
@@ -109,11 +92,7 @@ reservationsRouter.post("/entries/:id/activate-pre-arrival", requireActorLevel("
     }
 
     if (!entry || entry.currentStage !== Stage.S5) {
-      next(
-        new ValidationError(
-          "Entry must be at S4 (with confirmed reservation) to activate pre-arrival, or already at S5.",
-        ),
-      );
+      next(new StageGateBlockedError(notAtStepWords("S4", entry?.currentStage ?? null), "NOT_AT_S4"));
       return;
     }
 

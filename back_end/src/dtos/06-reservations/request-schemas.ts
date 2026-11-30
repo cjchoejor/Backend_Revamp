@@ -99,7 +99,7 @@ export const setCommittedHoldExpiryRequestSchema = z
     blockNow: z.boolean().optional(),
   })
   .refine((v) => (v.clear === true ? !v.date && !v.time : !!v.date && !!v.time), {
-    message: "Give the day and the time the hold should run to, or clear it back to the house window",
+    message: "Give the day and the time the block runs to, or set it back to the hotel's time",
   });
 export type SetCommittedHoldExpiryRequestDto = z.infer<typeof setCommittedHoldExpiryRequestSchema>;
 
@@ -239,7 +239,7 @@ export const stayExtensionRequestSchema = z
     /** When the extension's payment is expected (ISO datetime, ahead of now). Omitted = `interimPayment.reminder` default (before the held nights lapse). */
     dueBy: z.string().trim().min(10).max(40).optional(),
   })
-  .refine((v) => v.askMode !== "PERCENT" || v.askValue <= 100, { message: "A percentage ask is at most 100" });
+  .refine((v) => v.askMode !== "PERCENT" || v.askValue <= 100, { message: "A percentage is at most 100" });
 export type StayExtensionRequestDto = z.infer<typeof stayExtensionRequestSchema>;
 
 /** Extend the stay in one press: paid at the desk now, or nothing now and paid at check-out (2026-11-25). */
@@ -255,7 +255,7 @@ export const stayExtensionNowRequestSchema = z
     notes: z.string().trim().max(500).optional(),
     reason: z.string().trim().max(500).optional(),
   })
-  .refine((v) => v.askMode !== "PERCENT" || v.askValue == null || v.askValue <= 100, { message: "A percentage ask is at most 100" });
+  .refine((v) => v.askMode !== "PERCENT" || v.askValue == null || v.askValue <= 100, { message: "A percentage is at most 100" });
 
 export const stayExtensionCommitRequestSchema = z.object({
   reason: z.string().trim().max(300).optional(),

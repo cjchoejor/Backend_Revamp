@@ -119,7 +119,7 @@ export async function setExpectedArrival(
   time: string | null,
   dayAfterAsked = false,
 ) {
-  if (time !== null && !isTimeOfDay(time)) throw new ValidationError("The arrival time must be a 24-hour time, HH:MM");
+  if (time !== null && !isTimeOfDay(time)) throw new ValidationError("That arrival time does not read as a time — pick it again");
   const entry = await load(prisma, entryId);
   enforceEntryNotSealedForWorkingAction({ status: entry.status });
   if (!EDITABLE.includes(entry.currentStage)) {

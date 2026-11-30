@@ -216,7 +216,7 @@ export async function previewDateMove(prisma: PrismaClient, actor: Actor, input:
   const priorOut = reservationOfPass?.frozenCheckOutDate ?? entry.checkOutDate;
   if (!priorIn || !priorOut) throw new ValidationError("This booking has no stay dates to move");
   const newIn = new Date(`${input.newCheckInDate.slice(0, 10)}T00:00:00.000Z`);
-  if (Number.isNaN(newIn.getTime())) throw new ValidationError("newCheckInDate must be a date (YYYY-MM-DD)");
+  if (Number.isNaN(newIn.getTime())) throw new ValidationError("The new check-in does not read as a date — pick it again");
   const shiftDays = Math.round((newIn.getTime() - priorIn.getTime()) / DAY);
   const newOut = new Date(priorOut.getTime() + shiftDays * DAY);
   const nights = Math.round((priorOut.getTime() - priorIn.getTime()) / DAY);
@@ -481,12 +481,12 @@ export async function executeDateMove(
   input: DateMoveRequest & { reason: string },
 ): Promise<DateMoveResult> {
   const reason = input.reason?.trim();
-  if (!reason) throw new ValidationError("A reason is required to move a booking's dates");
+  if (!reason) throw new ValidationError("Say why the dates are moving");
   const entry = await loadEntry(prisma, input.entryId);
   const refusal = stageRefusal(entry);
   if (refusal) throw new ValidationError(refusal);
   const newIn = new Date(`${input.newCheckInDate.slice(0, 10)}T00:00:00.000Z`);
-  if (Number.isNaN(newIn.getTime())) throw new ValidationError("newCheckInDate must be a date (YYYY-MM-DD)");
+  if (Number.isNaN(newIn.getTime())) throw new ValidationError("The new check-in does not read as a date — pick it again");
   const roomMap = roomMapOf(input);
 
   if (entry.currentStage === Stage.S2) {

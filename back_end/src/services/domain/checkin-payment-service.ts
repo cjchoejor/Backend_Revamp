@@ -347,7 +347,7 @@ export async function decideCheckInPaymentDeferral(
     if (!input.dueBy) throw new ValidationError(payBy === "DURING_STAY" ? "Pick the day and time the guest will pay by" : "Pick the date the guest will pay by");
     dueBy = new Date(input.dueBy);
     if (!Number.isFinite(dueBy.getTime())) throw new ValidationError("That date is not a real date");
-    if (dueBy.getTime() <= now.getTime() + 60_000) throw new ValidationError("The date must be ahead of now");
+    if (dueBy.getTime() <= now.getTime() + 60_000) throw new ValidationError("That time has already passed — pick a later one");
     if (payBy === "DURING_STAY" && checkout && dueBy.getTime() > checkout.getTime() + 24 * 3_600_000) {
       throw new ValidationError("That is after the guest leaves — pick a time during the stay, or let them pay at check-out or after the stay");
     }

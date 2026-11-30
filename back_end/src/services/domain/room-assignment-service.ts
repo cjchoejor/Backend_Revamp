@@ -87,7 +87,7 @@ export async function assignRoom(
 
   // Refused here rather than after the room has moved below.
   if (isDeficient) requireDeficientRoomAcknowledgement(deficientAcknowledgement);
-  else if (deficientAcknowledgement) throw new ValidationError("deficientAcknowledgement must not be sent when room is not DEFICIENT");
+  else if (deficientAcknowledgement) throw new ValidationError("This room has no fault reported — there is nothing to acknowledge");
 
   // A room other than the one the booking holds: the booking's records move to it first, so the
   // row below freezes the guests and the figures they were priced at.
@@ -125,7 +125,7 @@ export async function assignRoom(
   }
 
   if (deficientAcknowledgement) {
-    throw new ValidationError("deficientAcknowledgement must not be sent when room is not DEFICIENT");
+    throw new ValidationError("This room has no fault reported — there is nothing to acknowledge");
   }
 
   const roomAssignmentId = await allocateReadableId(prisma, "ROOM_ASSIGNMENT" as const);

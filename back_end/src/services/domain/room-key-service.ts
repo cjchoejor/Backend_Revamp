@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { NotFoundError, StageGateBlockedError, ValidationError } from "../../lib/errors.js";
+import { endedWord, stepWord } from "../../lib/plain-words.js";
 import { effectiveCheckOutDate, hotelCalendarYmd } from "../../lib/stay-dates.js";
 
 /**
@@ -139,9 +140,9 @@ export function dayOneRoomIds(
  */
 export async function issueRoomKey(prisma: PrismaClient, entryId: string, roomId: string, actorId: string) {
   const entry = await loadEntryForKeys(prisma, entryId);
-  if (entry.status !== "ACTIVE") throw new ValidationError(`Entry is ${entry.status} — keys can only move on an active booking`);
+  if (entry.status !== "ACTIVE") throw new ValidationError(entry.status === "PARKED" ? "This booking is parked — resume it first" : `This booking ${endedWord(entry.status)} — its keys can no longer be changed`);
   if (entry.currentStage !== "S6" && entry.currentStage !== "S7") {
-    throw new ValidationError(`Key issuance is an S6/S7 act (entry is at ${entry.currentStage})`);
+    throw new ValidationError(`Keys are handed out at Check-in and during the stay — this booking is at ${stepWord(entry.currentStage)}`);
   }
   const rows = entry.roomAssignments.filter((a) => a.roomId === roomId);
   if (rows.length === 0) throw new NotFoundError("RoomAssignment");
@@ -273,9 +274,9 @@ export async function issueRoomKeysBulk(
   opts?: { roomIds?: string[] },
 ): Promise<BulkKeyIssueOutcome> {
   const entry = await loadEntryForKeys(prisma, entryId);
-  if (entry.status !== "ACTIVE") throw new ValidationError(`Entry is ${entry.status} — keys can only move on an active booking`);
+  if (entry.status !== "ACTIVE") throw new ValidationError(entry.status === "PARKED" ? "This booking is parked — resume it first" : `This booking ${endedWord(entry.status)} — its keys can no longer be changed`);
   if (entry.currentStage !== "S6" && entry.currentStage !== "S7") {
-    throw new ValidationError(`Key issuance is an S6/S7 act (entry is at ${entry.currentStage})`);
+    throw new ValidationError(`Keys are handed out at Check-in and during the stay — this booking is at ${stepWord(entry.currentStage)}`);
   }
   const byRoom = groupByRoom(entry.roomAssignments);
   if (byRoom.size === 0) throw new NotFoundError("RoomAssignment");
@@ -283,7 +284,7 @@ export async function issueRoomKeysBulk(
   const explicit = opts?.roomIds?.length ? Array.from(new Set(opts.roomIds)) : null;
   if (explicit) {
     const unknown = explicit.filter((id) => !byRoom.has(id));
-    if (unknown.length > 0) throw new ValidationError("roomIds names a room that is not part of this booking");
+    if (unknown.length > 0) throw new ValidationError("A room named is not one of this booking's rooms");
   }
 
   const todayIso = hotelCalendarYmd();
@@ -403,9 +404,9 @@ export async function issueRoomKeysBulk(
  */
 export async function returnRoomKey(prisma: PrismaClient, entryId: string, roomId: string, actorId: string) {
   const entry = await loadEntryForKeys(prisma, entryId);
-  if (entry.status !== "ACTIVE") throw new ValidationError(`Entry is ${entry.status} — keys can only move on an active booking`);
+  if (entry.status !== "ACTIVE") throw new ValidationError(entry.status === "PARKED" ? "This booking is parked — resume it first" : `This booking ${endedWord(entry.status)} — its keys can no longer be changed`);
   if (!["S6", "S7", "S8"].includes(entry.currentStage)) {
-    throw new ValidationError(`Key return is an S6–S8 act (entry is at ${entry.currentStage})`);
+    throw new ValidationError(`Keys are taken back from Check-in to Check-out — this booking is at ${stepWord(entry.currentStage)}`);
   }
   const rows = entry.roomAssignments.filter((a) => a.roomId === roomId);
   if (rows.length === 0) throw new NotFoundError("RoomAssignment");
@@ -471,12 +472,12 @@ export async function declareRoomKeyLost(prisma: PrismaClient, entryId: string, 
   const note = input.note?.trim();
   if (!note) throw new ValidationError("Say what happened to the key");
   const entry = await loadEntryForKeys(prisma, entryId);
-  if (entry.status !== "ACTIVE") throw new ValidationError(`Entry is ${entry.status} — keys can only move on an active booking`);
+  if (entry.status !== "ACTIVE") throw new ValidationError(entry.status === "PARKED" ? "This booking is parked — resume it first" : `This booking ${endedWord(entry.status)} — its keys can no longer be changed`);
   if (entry.currentStage !== "S7") {
     throw new ValidationError(
       entry.currentStage === "S8"
         ? "At Check-out a lost key is recorded with the keys returned"
-        : `A key is declared lost while the guest is staying (the booking is at ${entry.currentStage})`,
+        : `A lost key is recorded during the stay — this booking is at ${stepWord(entry.currentStage)}`,
     );
   }
   const rows = entry.roomAssignments.filter((a) => a.roomId === roomId);

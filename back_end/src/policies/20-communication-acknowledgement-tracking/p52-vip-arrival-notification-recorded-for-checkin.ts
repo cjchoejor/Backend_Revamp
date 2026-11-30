@@ -11,5 +11,5 @@ export function enforceVipArrivalNotificationRecordedForCheckInCompletion(input:
   const tier = input.vipTier?.trim();
   if (!tier) return;
   if (input.hasVipArrivalNotification) return;
-  throw new StageGateBlockedError("VIP Arrival notification must be issued for VIP check-in", "VIP_NOTIFICATION_NOT_ISSUED");
+  throw new StageGateBlockedError("This is a VIP — send the VIP arrival alert on the Check-in step first", "VIP_NOTIFICATION_NOT_ISSUED");
 }

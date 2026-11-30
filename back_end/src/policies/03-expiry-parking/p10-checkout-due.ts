@@ -9,6 +9,6 @@ import { PolicyGateBlockedError } from "../../lib/errors.js";
 export function enforceCheckoutNotOverdue(input: { now: Date; checkoutDueAt: Date | null | undefined }) {
   if (!input.checkoutDueAt) return;
   if (input.now.getTime() <= input.checkoutDueAt.getTime()) return;
-  throw new PolicyGateBlockedError("CHECKOUT_OVERDUE", "Checkout is overdue");
+  throw new PolicyGateBlockedError("CHECKOUT_OVERDUE", "The guest's check-out day has passed — check them out, or extend the stay");
 }
 

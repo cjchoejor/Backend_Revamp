@@ -7,7 +7,7 @@ import { PolicyGateBlockedError } from "../../lib/errors.js";
  */
 export function enforceRoomChangeNotDirectEdit(input: { isDirectEdit: boolean }) {
   if (!input.isDirectEdit) return;
-  throw new PolicyGateBlockedError("ROOM_CHANGE_FORBIDDEN_DIRECT_EDIT", "Room change must be governed; direct edit is forbidden");
+  throw new PolicyGateBlockedError("ROOM_CHANGE_FORBIDDEN_DIRECT_EDIT", "A room is changed through Change booking, not by editing it");
 }
 
 const RANK: Record<string, number> = { L1: 1, L2: 2, L3: 3, L4: 4 };
@@ -30,7 +30,7 @@ export function enforceRoomChangeAuthorityForStage(input: {
   if ((RANK[input.actorLevel] ?? 0) >= need) return;
   throw new PolicyGateBlockedError(
     "AUTH_REQUIRED_L2",
-    `Moving to a different room type is an upgrade/downgrade — it re-prices the stay, so it needs FOM authority (L2+); the acting user is ${input.actorLevel}. A same-type swap needs no approval.`,
+    "A room of another type changes the price, so it is the FOM's call. A room of the same type needs no one's approval",
   );
 }
 
@@ -45,7 +45,7 @@ export function enforceDateMoveAuthority(input: { actorLevel: "L1" | "L2" | "L3"
   if ((RANK[input.actorLevel] ?? 0) >= 2) return;
   throw new PolicyGateBlockedError(
     "AUTH_REQUIRED_L2",
-    `Moving a booking to other dates needs the FOM (L2+) from Set up on — the acting user is ${input.actorLevel}.`,
+    "From Set up on, moving a booking to other dates is the FOM's call",
   );
 }
 
@@ -82,7 +82,7 @@ export function enforceRepriceAuthorityForStage(input: {
   throw new PolicyGateBlockedError(
     inHouse ? "AUTH_REQUIRED_L3" : "AUTH_REQUIRED_L2",
     inHouse
-      ? `Changing a rate, a room's package, a waiver or the discount while the guest is in-house is a mid-stay rate revision — that is the GM's call (L3+); the acting user is ${input.actorLevel}. Occupancy, meals and extra beds can still be changed here.`
-      : `Changing a rate, a room's package, a waiver or the discount on a confirmed booking is a rate revision — it needs FOM authority (L2+); the acting user is ${input.actorLevel}. Occupancy, meals and extra beds can still be changed here.`,
+      ? "While the guest is staying, a rate, a room's package, a waiver or the discount is changed only by the GM. Guests, meals and extra beds can still be changed"
+      : "On a reserved booking, a rate, a room's package, a waiver or the discount is changed only by the FOM. Guests, meals and extra beds can still be changed",
   );
 }

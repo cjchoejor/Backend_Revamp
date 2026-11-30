@@ -51,6 +51,9 @@ const FIELD_WORD: Record<string, string> = {
   documentNumber: "the document number",
   dateOfBirth: "the date of birth",
   version: "the booking's version",
+  time: "the arrival time",
+  subjectKey: "the guest's row",
+  method: "how the guest answered",
 };
 
 function fieldWords(path: (string | number)[]): string {

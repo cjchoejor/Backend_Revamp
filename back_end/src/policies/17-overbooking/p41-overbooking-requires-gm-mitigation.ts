@@ -22,7 +22,7 @@ export async function enforceOverbookingRequiresGmMitigationBeforeConfirmation(
     prisma,
     input.entryId,
     over,
-    `Overbooking detected (${over.triggerType}): GM approval + mitigation required before confirmation`,
+    "A room this booking holds is also another booking's on the same nights — the GM approves the overbooking first, then reserve",
   );
 }
 
@@ -49,6 +49,6 @@ export async function enforceNoOverbookingForPlannedStay(
     prisma,
     input.entryId,
     over,
-    `${detail} — the change would overbook it (${over.triggerType}); GM approval and a mitigation plan are needed first. Nothing was changed.`,
+    `${detail} — the change would overbook it, so the GM approves it first. Nothing was changed`,
   );
 }

@@ -128,7 +128,7 @@ async function confirmReservationInner(
   enforceEntryVersionMatchesClientForOptimisticLock({ entryVersion: entry.version, clientVersion: input.version });
 
   const segmentId = entry.segments[0]?.id;
-  if (!segmentId) throw new ValidationError("Entry has no segment");
+  if (!segmentId) throw new ValidationError("This booking could not be read as it stands — reload the page and try again");
 
   // Generate-vs-send: freeze from the operative quotation (ACCEPTED when there is one, otherwise
   // the newest live SENT/DRAFT). Requiring ACCEPTED here would have re-imposed "must send" one
@@ -246,7 +246,7 @@ async function confirmReservationInner(
   if (!advanceStatus.satisfied && !input?.carryAdvanceCondition) {
     throw new PolicyGateBlockedError(
       "ADVANCE_OR_CREDIT_REQUIRED",
-      "Advance payment threshold or approved credit extension must be satisfied before confirmation (Policy 42 slice)",
+      "The advance is not paid yet — take the payment, or ask the FOM to give credit, then reserve",
     );
   }
 
@@ -291,7 +291,7 @@ async function confirmReservationInner(
     if (existingForSegment) {
       throw new PolicyGateBlockedError(
         "RESERVATION_ALREADY_CONFIRMED_FOR_SEGMENT",
-        "A Reservation already exists for this segment; re-confirmation requires a new segment via re-entry",
+        "This booking is already reserved — to reserve it again, change the booking first (Change booking)",
       );
     }
     const isReconfirmation = (await tx.reservation.count({ where: { entryId } })) > 0;

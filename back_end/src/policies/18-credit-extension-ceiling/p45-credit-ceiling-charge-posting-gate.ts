@@ -41,13 +41,13 @@ export async function enforceCreditCeilingChargePostingGate(
   if (ratio >= tier2Ratio && !input.creditCeilingTier2AcknowledgedAt && input.allowSoftGateBypass !== true) {
     throw new PolicyGateBlockedError(
       "CREDIT_CEILING_ACTIVE_INTERRUPTION",
-      `Credit ceiling ${Math.round(tier2Ratio * 100)}% threshold reached — FOM acknowledgement required`,
+      `What the guest owes has reached ${Math.round(tier2Ratio * 100)}% of the credit given — the FOM acknowledges it before more is charged`,
     );
   }
   if (ratio >= softGateRatio && !input.isMandatoryCharge && input.allowSoftGateBypass !== true) {
     throw new PolicyGateBlockedError(
       "CREDIT_CEILING_SOFT_GATE",
-      "Credit ceiling reached — FOM acknowledgement required for non-mandatory charges",
+      "What the guest owes has reached the credit given — the FOM acknowledges it before more is charged",
     );
   }
 }

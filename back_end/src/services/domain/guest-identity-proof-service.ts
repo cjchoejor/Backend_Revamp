@@ -176,10 +176,10 @@ export async function storeIdentityProof(
   if (!entry) throw new NotFoundError("Entry");
   enforceEntryNotSealedForWorkingAction({ status: entry.status });
   if (!entry.guestProfileId) {
-    throw new ValidationError("This booking has no guest profile to attach the ID proof to");
+    throw new ValidationError("No guest is named on this booking yet — name the guest staying first");
   }
 
-  if (!input.bytes?.length) throw new ValidationError("The upload is empty — no file bytes received");
+  if (!input.bytes?.length) throw new ValidationError("The file sent was empty — take the photo again");
   if (input.bytes.length > MAX_BYTES) {
     throw new ValidationError(`The file is ${(input.bytes.length / 1024 / 1024).toFixed(1)} MB — the limit is ${MAX_BYTES / 1024 / 1024} MB`);
   }
@@ -187,7 +187,7 @@ export async function storeIdentityProof(
   const ext = EXT_BY_MIME[mimeType];
   if (!ext) {
     throw new ValidationError(
-      `Unsupported file type "${input.mimeType}" — send a JPEG/PNG/WebP/HEIC photo or a PDF scan`,
+      "That file is not a photo or a PDF — send a photo of the ID, or a PDF scan",
     );
   }
 
@@ -311,14 +311,14 @@ export async function saveGuestIdentityDetail(
   if (!entry) throw new NotFoundError("Entry");
   enforceEntryNotSealedForWorkingAction({ status: entry.status });
   if (!entry.guestProfileId) {
-    throw new ValidationError("This booking has no guest profile to attach guest details to");
+    throw new ValidationError("No guest is named on this booking yet — name the guest staying first");
   }
   const subjectKey = input.subjectKey.trim();
-  if (!subjectKey) throw new ValidationError("subjectKey is required");
+  if (!subjectKey) throw new ValidationError("Pick the guest's row first");
 
   const dateOfBirth = input.dateOfBirth?.trim() ? new Date(`${input.dateOfBirth.trim()}T00:00:00.000Z`) : null;
   if (dateOfBirth && Number.isNaN(dateOfBirth.getTime())) {
-    throw new ValidationError("dateOfBirth must be a calendar date (yyyy-mm-dd)");
+    throw new ValidationError("That date of birth is not a real date — put it right");
   }
 
   // Same acceptance rule as the S6 verification (p16): permissive when the allowlist is
@@ -452,16 +452,16 @@ export async function setGuestIdentityDetailConfirmation(
   if (!entry) throw new NotFoundError("Entry");
   enforceEntryNotSealedForWorkingAction({ status: entry.status });
   if (!entry.guestProfileId) {
-    throw new ValidationError("This booking has no guest profile to attach guest details to");
+    throw new ValidationError("No guest is named on this booking yet — name the guest staying first");
   }
 
   const slots = derivePartySlots(entry);
   const labelByKey = new Map(slots.map((s) => [s.key, s.label]));
   const keys = Array.from(new Set(input.subjectKeys.map((k) => k.trim()).filter(Boolean)));
-  if (!keys.length) throw new ValidationError("subjectKeys is required");
+  if (!keys.length) throw new ValidationError("Pick at least one guest's row");
   const stray = keys.filter((k) => !labelByKey.has(k));
   if (stray.length) {
-    throw new ValidationError(`Not part of this booking's party: ${stray.join(", ")}`);
+    throw new ValidationError("A row picked is not one of this booking's guests — reload the page and pick again");
   }
 
   const rows = await prisma.guestIdentityDocument.findMany({
@@ -620,7 +620,7 @@ export async function clearGuestIdentitySlot(
   enforceEntryNotSealedForWorkingAction({ status: entry.status });
   const key = input.subjectKey.trim();
   const slot = derivePartySlots(entry).find((s) => s.key === key);
-  if (!slot) throw new ValidationError(`Not part of this booking's party: ${key}`);
+  if (!slot) throw new ValidationError("That row is not one of this booking's guests — reload the page and pick again");
   if (!input.details && !input.photo) throw new ValidationError("Say what to clear: the details, the photo, or both");
 
   const rows = await prisma.guestIdentityDocument.findMany({
@@ -1108,7 +1108,7 @@ export async function setLeadGuest(prisma: PrismaClient, entryId: string, actorI
   const key = input.subjectKey.trim();
   const slots = derivePartySlots(entry);
   const slot = slots.find((s) => s.key === key);
-  if (!slot) throw new ValidationError(`Not part of this booking's party: ${key}`);
+  if (!slot) throw new ValidationError("That row is not one of this booking's guests — reload the page and pick again");
   if (!adultSubjectKeys(entry).includes(key)) throw new ValidationError(`${slot.label} is a child — the lead is an adult`);
 
   const previous = resolveLeadSubjectKey(entry);
@@ -1222,7 +1222,7 @@ export async function swapGuestRows(
   const bKey = input.b.trim();
   const aSlot = slots.find((x) => x.key === aKey);
   const bSlot = slots.find((x) => x.key === bKey);
-  if (!aSlot || !bSlot) throw new ValidationError(`Not part of this booking's party: ${[aSlot ? null : aKey, bSlot ? null : bKey].filter(Boolean).join(", ")}`);
+  if (!aSlot || !bSlot) throw new ValidationError("A row picked is not one of this booking's guests — reload the page and pick again");
   if (aKey === bKey) throw new ValidationError("Pick two different guests' rows to swap");
 
   const rows = await prisma.guestIdentityDocument.findMany({
@@ -1324,7 +1324,7 @@ export async function readIdentityProofFile(prisma: PrismaClient, proofId: strin
   if (row.checksum) {
     const check = await verifyChecksum(row.storageKey, row.checksum);
     if (!check.ok) {
-      throw new ValidationError("Stored file failed its integrity check — the bytes on disk no longer match the recorded checksum");
+      throw new ValidationError("This ID photo's file has been damaged on the server — take the photo again");
     }
   }
   const bytes = await readDocument(row.storageKey);

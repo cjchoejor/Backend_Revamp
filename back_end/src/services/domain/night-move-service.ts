@@ -256,7 +256,7 @@ async function planNightMove(prisma: PrismaClient, actor: Actor, input: NightMov
 
   const g = picks[0];
   const newFirst = String(input.newFirstNight ?? "").slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(newFirst)) throw new ValidationError("newFirstNight must be a date (YYYY-MM-DD)");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(newFirst)) throw new ValidationError("The new night does not read as a date — pick it again");
   const shiftDays = Math.round((Date.parse(`${newFirst}T00:00:00.000Z`) - Date.parse(`${g.moved[0]}T00:00:00.000Z`)) / DAY);
   const mode: NightMoveMode = shiftDays === 0 ? "ROOM_CHANGE" : "SPLIT";
   for (const p of picks) p.movedNew = p.moved.map((d) => shiftIsoDate(d, shiftDays));
@@ -1068,7 +1068,7 @@ export async function executeNightMove(
   input: NightMoveRequest & { reason: string },
 ): Promise<NightMoveResult> {
   const reason = input.reason?.trim();
-  if (!reason) throw new ValidationError("A reason is required to move a night");
+  if (!reason) throw new ValidationError("Say why the night is moving");
   const b = await planNightMove(prisma, actor, input);
   const { entry, stage, no } = b;
 

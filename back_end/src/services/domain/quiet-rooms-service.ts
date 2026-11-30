@@ -286,7 +286,7 @@ export async function sealBookingRoomsByType(
 ): Promise<SealByTypeAnswer> {
   const e = await loadEntry(prisma, entryId);
   if (!e) throw new NotFoundError("Entry");
-  if (e.status !== "ACTIVE" && e.status !== "PARKED") throw new ValidationError("This booking has ended — a sealed record is read-only");
+  if (e.status !== "ACTIVE" && e.status !== "PARKED") throw new ValidationError("This booking has ended — it can no longer be changed");
   if (e.currentStage !== "S1") throw new ValidationError("Rooms are picked by type on the Inquiry step");
   const { checkIn, checkOut, nights } = stayOf(e);
   const cfg = await prisma.availabilityConfiguration.findUnique({ where: { id: input.configurationId }, select: { id: true, entryId: true, isStale: true, searchCriteria: true } });
@@ -353,7 +353,7 @@ export async function planRoomsByTypeForStay(
 ): Promise<SealByTypeAnswer> {
   const e = await loadEntry(prisma, entryId);
   if (!e) throw new NotFoundError("Entry");
-  if (e.status !== "ACTIVE" && e.status !== "PARKED") throw new ValidationError("This booking has ended — a sealed record is read-only");
+  if (e.status !== "ACTIVE" && e.status !== "PARKED") throw new ValidationError("This booking has ended — it can no longer be changed");
   const checkIn = utcDateOnly(new Date(`${input.checkInDate.slice(0, 10)}T00:00:00.000Z`));
   const checkOut = utcDateOnly(new Date(`${input.checkOutDate.slice(0, 10)}T00:00:00.000Z`));
   if (!(checkOut > checkIn)) throw new ValidationError("The check-out has to be after the check-in");

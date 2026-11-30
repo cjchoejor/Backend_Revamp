@@ -13,7 +13,7 @@ import { enforceEntryActiveForStageTransition } from "../../policies/01-availabi
 import { backflowRoomChangeToS2 } from "../../state-machines/backflows-state-machine.js";
 import { enforceFloorBeforeWalk } from "../../lib/msr-floor.js";
 import { progressS2ToS3 } from "../../state-machines/s2-s3-state-machine.js";
-import { runPreArrivalWindowActivationWorker } from "../../workers/w4-pre-arrival-window-activation-worker.js";
+import { arrivalSkipWords, runPreArrivalWindowActivationWorker } from "../../workers/w4-pre-arrival-window-activation-worker.js";
 import { getTimerEngine } from "../infrastructure/timer-management-service.js";
 import { validateCapacity } from "./capacity-validation-service.js";
 import { normalizeAndValidateBedTypeRequest } from "./s1-entry-service.js";
@@ -476,7 +476,7 @@ export async function changeBookingInPlace(
       await step("ARRIVAL", async () => {
         const engine = await getTimerEngine();
         const activation = await runPreArrivalWindowActivationWorker(prisma, engine, { entryId }, { skipTaskReset: true });
-        if (activation.skipped) throw new ValidationError(`Arrival did not open: ${activation.reason}`);
+        if (activation.skipped) throw new ValidationError(arrivalSkipWords(activation));
       });
       if (!blocked) {
         await step("ASSIGN_ROOMS", async () => assignRoomsFromSealedPerNight(prisma, entryId, actor.actorId));

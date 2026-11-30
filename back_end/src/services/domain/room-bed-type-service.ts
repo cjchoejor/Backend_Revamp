@@ -42,7 +42,7 @@ export function normaliseBedType(value: string | null | undefined): RoomBedType 
   const bedType = value?.trim().toUpperCase();
   if (!bedType) return null;
   if (!ROOM_BED_TYPES.includes(bedType as RoomBedType)) {
-    throw new ValidationError(`bedType must be one of: ${ROOM_BED_TYPES.join(", ")}`);
+    throw new ValidationError(`That is not a bed setup the hotel has — it has ${ROOM_BED_TYPES.map((t) => t.charAt(0) + t.slice(1).toLowerCase()).join(", ")}`);
   }
   return bedType as RoomBedType;
 }
@@ -98,7 +98,7 @@ export function defaultBedCountForBedType(bedType: RoomBedType): number {
 /** Guard for an explicitly supplied count, shared by the desk and admin write paths. */
 export function assertValidBedCount(bedCount: number): void {
   if (!Number.isInteger(bedCount) || bedCount < 1 || bedCount > 6) {
-    throw new ValidationError("bedCount must be a whole number between 1 and 6");
+    throw new ValidationError("The number of beds must be a whole number from 1 to 6");
   }
 }
 
@@ -236,7 +236,7 @@ export async function setRoomBedType(
   input: { bedType: string; bedCount?: number | null; entryId?: string | null },
 ) {
   const bedType = normaliseBedType(input.bedType);
-  if (!bedType) throw new ValidationError(`bedType must be one of: ${ROOM_BED_TYPES.join(", ")}`);
+  if (!bedType) throw new ValidationError(`That is not a bed setup the hotel has — it has ${ROOM_BED_TYPES.map((t) => t.charAt(0) + t.slice(1).toLowerCase()).join(", ")}`);
   const room = await prisma.room.findUnique({
     where: { id: roomId },
     select: {

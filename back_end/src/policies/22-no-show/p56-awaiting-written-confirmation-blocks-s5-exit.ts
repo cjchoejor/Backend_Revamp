@@ -6,6 +6,6 @@ import { StageGateBlockedError } from "../../lib/errors.js";
  */
 export function enforceNotAwaitingWrittenConfirmation(input: { hasAwaitingWrittenConfirmationTimer: boolean }) {
   if (!input.hasAwaitingWrittenConfirmationTimer) return;
-  throw new StageGateBlockedError("Awaiting written confirmation — cannot progress", "AWAITING_WRITTEN_CONFIRMATION");
+  throw new StageGateBlockedError("The guest's written confirmation has not come yet — record it first", "AWAITING_WRITTEN_CONFIRMATION");
 }
 

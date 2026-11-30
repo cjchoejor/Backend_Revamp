@@ -321,9 +321,9 @@ export type HouseByTypeAnswer = {
 };
 
 function parseYmd(value: string, field: string): Date {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new ValidationError(`${field} must be a date (YYYY-MM-DD)`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new ValidationError("A date does not read as a date — pick it again");
   const d = new Date(`${value}T00:00:00.000Z`);
-  if (Number.isNaN(d.getTime())) throw new ValidationError(`${field} is not a real date`);
+  if (Number.isNaN(d.getTime())) throw new ValidationError("A date picked is not a real date — pick it again");
   return d;
 }
 
@@ -344,7 +344,7 @@ export async function answerHouseByType(
   const checkIn = input.checkInDate ? parseYmd(input.checkInDate, "checkInDate") : entry.checkInDate ? utcDateOnly(entry.checkInDate) : null;
   const checkOut = input.checkOutDate ? parseYmd(input.checkOutDate, "checkOutDate") : entry.checkOutDate ? utcDateOnly(entry.checkOutDate) : null;
   if (!checkIn || !checkOut) throw new ValidationError("The booking has no stay dates yet");
-  if (checkOut <= checkIn) throw new ValidationError("Check-out must be after check-in");
+  if (checkOut <= checkIn) throw new ValidationError("The check-out must be after the check-in");
 
   const world = await buildWorld(prisma, { from: checkIn, to: checkOut, excludeEntryId: entryId });
   const stayNights = listNightYmdsUtc(checkIn, checkOut);

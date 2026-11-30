@@ -6,5 +6,5 @@ import { StageGateBlockedError } from "../../lib/errors.js";
  */
 export function enforceRoomAssignmentPresentForS5ToS6(input: { assignment: unknown | null | undefined }) {
   if (input.assignment) return;
-  throw new StageGateBlockedError("Room assignment is required", "NO_ROOM_ASSIGNMENT");
+  throw new StageGateBlockedError("Hand out the rooms first — press Confirm and assign on the Arrival step", "NO_ROOM_ASSIGNMENT");
 }

@@ -23,7 +23,7 @@ import {
 } from "../../policies/11-committed-hold/p26-committed-hold-inventory-availability.js";
 import { progressS1ToS2 } from "../../state-machines/s1-state-machine.js";
 import { progressS2ToS3 } from "../../state-machines/s2-s3-state-machine.js";
-import { runPreArrivalWindowActivationWorker } from "../../workers/w4-pre-arrival-window-activation-worker.js";
+import { arrivalSkipWords, runPreArrivalWindowActivationWorker } from "../../workers/w4-pre-arrival-window-activation-worker.js";
 import { getTimerEngine } from "../infrastructure/timer-management-service.js";
 import { changeRoomToNewSegment, shiftIsoDate, type RoomChangeOutcome } from "./room-change-service.js";
 import { buildQuotationPreview } from "./quotation-preview-service.js";
@@ -265,7 +265,7 @@ async function planSplit(prisma: PrismaClient, actor: Actor, input: RoomSplitReq
   const priorOut = reservationOfPass?.frozenCheckOutDate ?? entry.checkOutDate;
   if (!priorIn || !priorOut) throw new ValidationError("This booking has no stay dates");
   const newIn = new Date(`${input.newCheckInDate.slice(0, 10)}T00:00:00.000Z`);
-  if (Number.isNaN(newIn.getTime())) throw new ValidationError("newCheckInDate must be a date (YYYY-MM-DD)");
+  if (Number.isNaN(newIn.getTime())) throw new ValidationError("The new check-in does not read as a date — pick it again");
   const shiftDays = Math.round((newIn.getTime() - priorIn.getTime()) / DAY);
   if (shiftDays === 0) refusals.push("The rooms keep the booking's own dates — that is a room change, not a move to other dates");
 
@@ -1029,7 +1029,7 @@ export async function walkPiece(
           }
           const engine = await getTimerEngine();
           const activation = await runPreArrivalWindowActivationWorker(prisma, engine, { entryId: newId }, { skipTaskReset: true });
-          if (activation.skipped) throw new ValidationError(`Arrival did not open: ${activation.reason}`);
+          if (activation.skipped) throw new ValidationError(arrivalSkipWords(activation));
         });
       }
     }
@@ -1057,7 +1057,7 @@ export async function executeRoomSplit(
   input: RoomSplitRequest & { reason: string; target: SplitTarget },
 ): Promise<RoomSplitResult> {
   const reason = input.reason?.trim();
-  if (!reason) throw new ValidationError("A reason is required to split rooms off to other dates");
+  if (!reason) throw new ValidationError("Say why the rooms are moving to other dates");
   const target: SplitTarget = input.target === "NEW_ENQUIRY" ? "NEW_ENQUIRY" : "SAME_ENQUIRY";
   const plan = await planSplit(prisma, actor, input);
   if (plan.refusals.length) throw new ValidationError(plan.refusals[0]);

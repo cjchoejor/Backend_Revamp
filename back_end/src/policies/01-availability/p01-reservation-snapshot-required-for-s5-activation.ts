@@ -5,5 +5,5 @@ import { StageGateBlockedError } from "../../lib/errors.js";
  */
 export function enforceReservationSnapshotPresentForS5Activation(input: { reservation: { id: string } | null | undefined }) {
   if (input.reservation?.id) return;
-  throw new StageGateBlockedError("Reservation snapshot required before pre-arrival activation (S4→S5)", "MISSING_RESERVATION");
+  throw new StageGateBlockedError("This booking is not reserved yet — reserve it first, then open Arrival", "MISSING_RESERVATION");
 }

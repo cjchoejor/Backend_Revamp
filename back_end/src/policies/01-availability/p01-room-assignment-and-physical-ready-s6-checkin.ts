@@ -7,7 +7,7 @@ import { StageGateBlockedError } from "../../lib/errors.js";
  */
 export function enforceRoomAssignmentPresentForCheckInCompletion(input: { assignment: unknown | null | undefined }) {
   if (input.assignment) return;
-  throw new StageGateBlockedError("No room assignment", "NO_ROOM_ASSIGNMENT");
+  throw new StageGateBlockedError("No room is handed out to this booking yet — confirm the rooms at Arrival first", "NO_ROOM_ASSIGNMENT");
 }
 
 function notReadyWords(physicalState: RoomPhysicalState, roomNumber?: string | null): string {

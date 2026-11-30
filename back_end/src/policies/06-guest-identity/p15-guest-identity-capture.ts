@@ -7,7 +7,7 @@ import { PolicyGateBlockedError } from "../../lib/errors.js";
  */
 export function enforceIdentityCaptured(input: { hasIdentityDocumentOnFile: boolean }) {
   if (input.hasIdentityDocumentOnFile) return;
-  throw new PolicyGateBlockedError("IDENTITY_NOT_CAPTURED", "Guest identity document must be captured");
+  throw new PolicyGateBlockedError("IDENTITY_NOT_CAPTURED", "The guest's ID is not recorded yet — record it on the guest table");
 }
 
 /**
@@ -23,7 +23,7 @@ export function enforceGuestDetailsCapturedForCheckIn(input: {
   const names = input.missing.map((m) => m.label).join(", ");
   throw new PolicyGateBlockedError(
     "GUEST_DETAILS_INCOMPLETE",
-    `Guest details are required before check-in — missing for: ${names}. Record each guest's document number or ID photo on the guest-detail table (Arrival or Check-in step).`,
+    `Every guest's details are needed before check-in — still missing for ${names}. Type their document number or take a photo of their ID on the guest table`,
   );
 }
 

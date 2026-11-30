@@ -9,16 +9,16 @@ export function enforceNoShowDeterminationPrereqs(input: {
   contactAttemptCount: number;
 }) {
   if (input.contactAttemptCount < 1) {
-    throw new PolicyGateBlockedError("CONTACT_ATTEMPTS_REQUIRED", "At least one contact attempt is required");
+    throw new PolicyGateBlockedError("CONTACT_ATTEMPTS_REQUIRED", "Try to reach the guest first, and note the call or message");
   }
   if (!input.hasCutoffReached) {
-    throw new PolicyGateBlockedError("CUTOFF_NOT_REACHED", "No-show cutoff has not been recorded for this entry");
+    throw new PolicyGateBlockedError("CUTOFF_NOT_REACHED", "The no-show cut-off has not come yet — a no-show is recorded only after it");
   }
 }
 
 /** Policy 56 — at most one no-show determination per entry in this slice. */
 export function enforceNoShowDeterminationNotAlreadyRecorded(input: { hasExistingDetermination: boolean }) {
   if (!input.hasExistingDetermination) return;
-  throw new StateTransitionError("No-show determination already recorded for this entry");
+  throw new StateTransitionError("This booking is already recorded as a no-show");
 }
 
