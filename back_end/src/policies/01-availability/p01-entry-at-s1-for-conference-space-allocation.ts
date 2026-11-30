@@ -1,3 +1,4 @@
+import { notAtStepWords } from "../../lib/plain-words.js";
 import { Stage } from "@prisma/client";
 import { StageGateBlockedError } from "../../lib/errors.js";
 
@@ -7,7 +8,7 @@ import { StageGateBlockedError } from "../../lib/errors.js";
  */
 export function enforceEntryAtS1ForConferenceSpaceAllocation(input: { currentStage: Stage }) {
   if (input.currentStage === Stage.S1) return;
-  throw new StageGateBlockedError("Entry must be at S1", "NOT_AT_S1");
+  throw new StageGateBlockedError(notAtStepWords("S1", input.currentStage), "NOT_AT_S1");
 }
 
 /**

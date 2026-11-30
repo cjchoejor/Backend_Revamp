@@ -198,7 +198,7 @@ export async function recordVerification(
   const entry = await prisma.entry.findUnique({ where: { id: body.entryId } });
   if (!entry) throw new NotFoundError("Entry");
   if (entry.guestProfileId !== guestProfileId) {
-    throw new ValidationError("Guest profile is not linked to this entry");
+    throw new ValidationError("That guest is not on this booking");
   }
 
   const profile = await prisma.guestProfile.findUnique({ where: { id: guestProfileId } });
@@ -226,11 +226,11 @@ export async function recordVerification(
 
   if (body.verificationPath === "FIRST_TIME" || body.verificationPath === "RETURNING_EXPIRED") {
     if (!body.documentType?.trim()) {
-      throw new ValidationError("documentType is required for this verification path");
+      throw new ValidationError("Pick the document type on the lead guest's row first");
     }
     enforceAcceptedIdentityDocumentType({ documentType: body.documentType, acceptedDocumentTypeCodes: activeCodes });
     if (body.verificationPath === "FIRST_TIME" && !body.documentNumber?.trim()) {
-      throw new ValidationError("documentNumber is required for FIRST_TIME");
+      throw new ValidationError("A first-time guest's check needs the lead guest's document number — type it on their row first");
     }
 
     const docType = body.documentType;

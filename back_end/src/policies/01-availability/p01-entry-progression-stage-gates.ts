@@ -1,3 +1,4 @@
+import { endedWord, notAtStepWords, stepWord } from "../../lib/plain-words.js";
 import type { ActorLevel } from "@prisma/client";
 import { EntryStatus, Stage } from "@prisma/client";
 import { PolicyGateBlockedError, StageGateBlockedError, StateTransitionError } from "../../lib/errors.js";
@@ -5,25 +6,25 @@ import { PolicyGateBlockedError, StageGateBlockedError, StateTransitionError } f
 /** Policy 1 — S5→S6 progression requires entry at S5. */
 export function enforceEntryAtS5ForS5ToS6Progression(input: { currentStage: Stage }) {
   if (input.currentStage === Stage.S5) return;
-  throw new StageGateBlockedError("Entry is not at S5", "NOT_AT_S5");
+  throw new StageGateBlockedError(notAtStepWords("S5", input.currentStage), "NOT_AT_S5");
 }
 
 /** Policy 1 — S6→S1 re-entry (room change) requires entry at S6. */
 export function enforceEntryAtS6ForS6ToS1ReEntry(input: { currentStage: Stage }) {
   if (input.currentStage === Stage.S6) return;
-  throw new StageGateBlockedError("Entry must be at S6 for re-entry", "NOT_AT_S6");
+  throw new StageGateBlockedError(notAtStepWords("S6", input.currentStage), "NOT_AT_S6");
 }
 
 /** Policy 1 — check-in completion (S6→S7) requires entry at S6. */
 export function enforceEntryAtS6ForCheckInCompletionToS7(input: { currentStage: Stage }) {
   if (input.currentStage === Stage.S6) return;
-  throw new StageGateBlockedError("Entry must be at S6 to complete check-in", "NOT_AT_S6");
+  throw new StageGateBlockedError(notAtStepWords("S6", input.currentStage), "NOT_AT_S6");
 }
 
 /** Policy 1 — S7→S8 progression requires entry at S7. */
 export function enforceEntryAtS7ForS7ToS8Progression(input: { currentStage: Stage }) {
   if (input.currentStage === Stage.S7) return;
-  throw new StageGateBlockedError("Entry is not at S7", "NOT_AT_S7");
+  throw new StageGateBlockedError(notAtStepWords("S7", input.currentStage), "NOT_AT_S7");
 }
 
 /**
@@ -54,7 +55,7 @@ export function enforceEntryConfirmedForPreArrivalCancellation(input: { currentS
 export function enforceEntryAtS5ForS5CancellationRoute(input: { currentStage: Stage }) {
   if (input.currentStage === Stage.S5) return;
   throw new StageGateBlockedError(
-    "Cancellation at this route is only supported for entries at S5",
+    notAtStepWords("S5", input.currentStage),
     "NOT_AT_S5",
   );
 }
@@ -63,7 +64,7 @@ export function enforceEntryAtS5ForS5CancellationRoute(input: { currentStage: St
 export function enforceEntryAtS3ForS3CancellationRoute(input: { currentStage: Stage }) {
   if (input.currentStage === Stage.S3) return;
   throw new StageGateBlockedError(
-    "S3 cancellation is only supported for entries currently at S3",
+    notAtStepWords("S3", input.currentStage),
     "NOT_AT_S3",
   );
 }
@@ -88,7 +89,7 @@ export function enforceEntryBeforeSetupForDecline(input: { currentStage: Stage }
 export function enforceEntryAtS7ForPostCheckInEarlyDepartureCancellation(input: { currentStage: Stage }) {
   if (input.currentStage === Stage.S7) return;
   throw new StageGateBlockedError(
-    "Early departure cancellation is only supported for checked-in entries at S7",
+    notAtStepWords("S7", input.currentStage),
     "NOT_AT_S7",
   );
 }
@@ -96,37 +97,41 @@ export function enforceEntryAtS7ForPostCheckInEarlyDepartureCancellation(input: 
 /** Policy 1 — no-show determination flow requires entry at S5. */
 export function enforceEntryAtS5ForNoShowActions(input: { currentStage: Stage }) {
   if (input.currentStage === Stage.S5) return;
-  throw new StateTransitionError("No-show actions are only valid at S5");
+  throw new StateTransitionError(notAtStepWords("S5", input.currentStage), "NOT_AT_S5");
 }
 
 /** Policy 1 — H4 initiation requires entry at S7. */
 export function enforceEntryAtS7ForH4Initiation(input: { currentStage: Stage }) {
   if (input.currentStage === Stage.S7) return;
-  throw new StateTransitionError("Entry must be at S7 to initiate H4", "NOT_AT_S7");
+  throw new StateTransitionError(notAtStepWords("S7", input.currentStage), "NOT_AT_S7");
 }
 
 /** Policy 1 — H4 initiation requires ACTIVE entry. */
 export function enforceEntryActiveForH4Initiation(input: { status: EntryStatus }) {
   if (input.status === EntryStatus.ACTIVE) return;
-  throw new StateTransitionError("Entry must be ACTIVE to initiate H4");
+  throw new StateTransitionError(
+    input.status === EntryStatus.PARKED
+      ? "This booking is parked — resume it first"
+      : `This booking ${endedWord(input.status)} — nothing more can be done on it`,
+  );
 }
 
 /** Policy 1 — createH2 requires active entry at S6. */
 export function enforceEntryAtS6AndActiveForCreateH2(input: { currentStage: Stage; status: EntryStatus }) {
   if (input.currentStage === Stage.S6 && input.status === EntryStatus.ACTIVE) return;
-  throw new StateTransitionError("createH2 is only available for active entries at S6");
+  throw new StateTransitionError(notAtStepWords("S6", input.currentStage), "NOT_AT_S6");
 }
 
 /** Policy 1 — S7 room-change re-entry (application slice) requires entry at S7. */
 export function enforceEntryAtS7ForRoomChangeReEntry(input: { currentStage: Stage }) {
   if (input.currentStage === Stage.S7) return;
-  throw new StateTransitionError("Room change re-entry is only supported from S7", "NOT_AT_S7");
+  throw new StateTransitionError(notAtStepWords("S7", input.currentStage), "NOT_AT_S7");
 }
 
 /** Policy 1 — generic progressive stage route must not operate on CLOSED entries. */
 export function enforceEntryNotClosedForStageProgression(input: { status: EntryStatus }) {
   if (input.status !== EntryStatus.CLOSED) return;
-  throw new StateTransitionError("Cannot progress stage for CLOSED entry", "ENTRY_ALREADY_CLOSED");
+  throw new StateTransitionError("This booking is closed — it cannot move to another step", "ENTRY_ALREADY_CLOSED");
 }
 
 /**
@@ -145,12 +150,12 @@ export function enforceEntryActiveForStageTransition(input: { status: EntryStatu
   if (input.status === EntryStatus.ACTIVE) return;
   if (input.status === EntryStatus.PARKED) {
     throw new StateTransitionError(
-      "Entry is PARKED — resume it before progressing the stage",
+      "This booking is parked — press Resume first, then move it on",
       "ENTRY_PARKED",
     );
   }
   throw new StateTransitionError(
-    `Cannot progress a ${input.status} entry`,
+    `This booking ${endedWord(input.status)} — it cannot move to another step`,
     "ENTRY_NOT_ACTIVE",
   );
 }
@@ -186,7 +191,7 @@ export function enforceEntryAtS2ForNegotiationAmendment(input: { currentStage: S
     throw new StateTransitionError(
       input.currentStage === Stage.S1
         ? "The booking is still at Inquiry — change the rooms and the party there"
-        : `The rooms and the party are changed at Negotiation — this booking is at ${input.currentStage}. Re-enter to Negotiation first, then change it there.`,
+        : `The rooms and the party are changed here only at Negotiation — this booking is at ${stepWord(input.currentStage)}. Use Change booking on that step`,
       "NOT_AT_S2",
     );
   }
@@ -218,7 +223,7 @@ export function enforceNegotiationAmendmentAuthority(input: {
   if (input.quotationAccepted) {
     throw new PolicyGateBlockedError(
       "AUTH_REQUIRED_L2",
-      `The guest has ACCEPTED this quotation — changing the rooms or the party now needs the approval of ${who}.`,
+      `The guest has accepted this quotation — changing the rooms or the party now needs ${who}'s approval`,
     );
   }
   if (input.quotationSent) {
@@ -262,5 +267,5 @@ export function enforceEntryStageForHoldExpiryChange(input: { currentStage: Stag
 /** Policy 1 — S2→S3 progression requires entry at S2 (StateTransitionError matches prior service). */
 export function enforceEntryAtS2ForS2ToS3Progression(input: { currentStage: Stage }) {
   if (input.currentStage === Stage.S2) return;
-  throw new StateTransitionError("Entry is not at S2");
+  throw new StateTransitionError(notAtStepWords("S2", input.currentStage), "NOT_AT_S2");
 }

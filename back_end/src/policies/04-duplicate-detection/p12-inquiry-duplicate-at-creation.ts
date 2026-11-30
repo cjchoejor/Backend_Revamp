@@ -1,3 +1,4 @@
+import { dayWord } from "../../lib/plain-words.js";
 import type { PrismaClient } from "@prisma/client";
 import { EntryStatus } from "@prisma/client";
 import { PolicyGateBlockedError, ValidationError } from "../../lib/errors.js";
@@ -38,7 +39,7 @@ export async function assertNoConfirmedDuplicateInquiryForCreation(
   const newStart = parseDay(input.proposedCheckIn.trim());
   const newEnd = parseDay(input.proposedCheckOut.trim());
   if (newStart.getTime() >= newEnd.getTime()) {
-    throw new ValidationError("proposedCheckIn must be before proposedCheckOut for duplicate detection");
+    throw new ValidationError("The check-out must be after the check-in");
   }
 
   const others = await prisma.inquiry.findMany({
@@ -59,7 +60,7 @@ export async function assertNoConfirmedDuplicateInquiryForCreation(
       if (rangesOverlap(newStart, newEnd, en.checkInDate, en.checkOutDate)) {
         throw new PolicyGateBlockedError(
           "DUPLICATE_INQUIRY_CONFIRMED",
-          "An active entry on another inquiry overlaps the proposed stay window for this guest profile.",
+          `This guest already has a booking over these nights (${en.id}, ${dayWord(en.checkInDate)} to ${dayWord(en.checkOutDate)}) — open that booking, or name another guest`,
           { conflictingInquiryId: inq.id, conflictingEntryId: en.id, referenceNumber: inq.referenceNumber },
         );
       }

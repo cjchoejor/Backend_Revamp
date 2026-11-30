@@ -16,7 +16,7 @@ const discountObject = z.object({
 /** Exactly one of the two — they are two ways of saying the same thing. */
 const exactlyOneDiscountForm = (d: { discountPercent?: number; discountAmount?: number }) =>
   (d.discountPercent != null) !== (d.discountAmount != null);
-const oneFormMessage = { message: "Provide exactly one of discountPercent or discountAmount" };
+const oneFormMessage = { message: "Give the discount as a percentage or an amount, not both" };
 export const discountShape = discountObject.refine(exactlyOneDiscountForm, oneFormMessage);
 
 const belowMsrGmWaiverSchema = z.object({
@@ -211,7 +211,7 @@ export const placeSpeculativeHoldRequestSchema = z
     if (hasRoom === hasSpace) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Exactly one of roomId or spaceId is required",
+        message: "Name a room or a hall — one of the two",
       });
     }
   });

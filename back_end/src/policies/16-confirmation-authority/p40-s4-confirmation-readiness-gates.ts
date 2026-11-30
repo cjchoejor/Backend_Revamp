@@ -1,3 +1,4 @@
+import { notAtStepWords } from "../../lib/plain-words.js";
 import { HoldState, InvoiceState, Stage } from "@prisma/client";
 import { StageGateBlockedError } from "../../lib/errors.js";
 import { replySettled } from "../../lib/guest-reply-settings.js";
@@ -5,7 +6,7 @@ import { replySettled } from "../../lib/guest-reply-settings.js";
 /** SIG-S4: entry must be at S3 before reservation confirmation. */
 export function enforceEntryAtS3ForReservationConfirmation(input: { currentStage: Stage }) {
   if (input.currentStage === Stage.S3) return;
-  throw new StageGateBlockedError("Entry must be at S3 to confirm", "NOT_AT_S3");
+  throw new StageGateBlockedError(notAtStepWords("S3", input.currentStage), "NOT_AT_S3");
 }
 
 /** SIG-S4: active segment must have an ACCEPTED quotation. Spec-strict form — see below. */

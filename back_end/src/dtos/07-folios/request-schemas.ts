@@ -51,7 +51,7 @@ export const recordCreditExtensionRequestSchema = z
     validUntil: z.string().datetime({ offset: true }).optional().nullable(),
   })
   .refine((b) => !(b.validForHours != null && b.validUntil != null), {
-    message: "Give validForHours or validUntil, not both",
+    message: "Give the credit's end as hours or as a date, not both",
   });
 export type RecordCreditExtensionRequestDto = z.infer<typeof recordCreditExtensionRequestSchema>;
 
@@ -100,8 +100,8 @@ export const setAdvanceRequirementRequestSchema = z
       .refine((n) => Number.isFinite(n) && n > 0 && n <= 100, "percent must be in (0, 100]")
       .optional(),
   })
-  .refine((b) => (b.mode === "AMOUNT" ? b.amount != null : true), { message: "amount is required for mode AMOUNT" })
-  .refine((b) => (b.mode === "PERCENT" ? b.percent != null : true), { message: "percent is required for mode PERCENT" });
+  .refine((b) => (b.mode === "AMOUNT" ? b.amount != null : true), { message: "Type the amount" })
+  .refine((b) => (b.mode === "PERCENT" ? b.percent != null : true), { message: "Type the percentage" });
 export type SetAdvanceRequirementRequestDto = z.infer<typeof setAdvanceRequirementRequestSchema>;
 
 /**
@@ -113,7 +113,7 @@ export const setAdvanceTermsRequestSchema = z
     requirement: setAdvanceRequirementRequestSchema.optional(),
     plan: setAdvancePaymentPlanRequestSchema.optional(),
   })
-  .refine((b) => b.requirement != null || b.plan != null, { message: "give the amount asked, how the guest will pay, or both" });
+  .refine((b) => b.requirement != null || b.plan != null, { message: "Give the amount asked, how the guest will pay, or both" });
 export type SetAdvanceTermsRequestDto = z.infer<typeof setAdvanceTermsRequestSchema>;
 
 /** Same route serves S7 charges and S9 post-stay charges; only `entryId` is universally required before stage split. */
@@ -154,14 +154,14 @@ export const correctFolioChargeRequestSchema = z
     if (hasDelta && hasTarget) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Provide either correctionAmount or correctToAmount, not both",
+        message: "Give the correction as a change or as the new amount, not both",
       });
       return;
     }
     if (!hasDelta && !hasTarget) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Provide correctionAmount (signed delta) or correctToAmount (target net for the charge line)",
+        message: "Give the correction: how much to change the charge by, or its new amount",
       });
     }
   });
@@ -222,7 +222,7 @@ export const recordTargetPaymentRequestSchema = z
     path: ["advanceApplication"],
   })
   .refine((v) => !(v.roomId && v.spaceId), {
-    message: "A payment settles a room OR a space, not both — omit one",
+    message: "A payment is for a room or a hall, not both — take one off",
     path: ["spaceId"],
   });
 export type RecordTargetPaymentRequestDto = z.infer<typeof recordTargetPaymentRequestSchema>;

@@ -1,3 +1,4 @@
+import { issueWords } from "../../middleware/validate-body.js";
 import { Router } from "express";
 import { prisma } from "../../db.js";
 import {
@@ -23,7 +24,7 @@ export const inquiriesRouter = Router();
 inquiriesRouter.get("/", requireActorLevel("L1"), async (req, res, next) => {
   try {
     const parsed = listInquiriesQuerySchema.safeParse(req.query);
-    if (!parsed.success) throw new ValidationError("Invalid query parameters", parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(issueWords(parsed.error.issues[0]!), parsed.error.flatten());
     const items = await s1InquiryService.listInquiries(prisma, parsed.data);
     res.json({ items, count: items.length });
   } catch (e) {

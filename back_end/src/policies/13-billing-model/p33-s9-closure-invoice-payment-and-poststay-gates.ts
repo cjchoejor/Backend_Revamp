@@ -1,3 +1,4 @@
+import { notAtStepWords } from "../../lib/plain-words.js";
 import { FolioState, InvoiceState, Stage } from "@prisma/client";
 import { StageGateBlockedError, ValidationError } from "../../lib/errors.js";
 
@@ -71,5 +72,5 @@ export function enforcePostStayChargeNotWithinStayWindow(input: {
 
 export function enforceEntryAtS9ForPostStayCharge(input: { currentStage: Stage }) {
   if (input.currentStage === Stage.S9) return;
-  throw new StageGateBlockedError("Entry must be at S9 for post-stay charges", "NOT_AT_S9");
+  throw new StageGateBlockedError(notAtStepWords("S9", input.currentStage), "NOT_AT_S9");
 }

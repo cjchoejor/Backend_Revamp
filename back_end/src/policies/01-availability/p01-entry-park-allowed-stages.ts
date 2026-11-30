@@ -1,3 +1,4 @@
+import { stepWord } from "../../lib/plain-words.js";
 import { EntryStatus, Stage } from "@prisma/client";
 import { StateTransitionError } from "../../lib/errors.js";
 
@@ -42,7 +43,7 @@ export function isEntryParkAllowedForStage(currentStage: Stage): boolean {
 export function enforceEntryParkAllowedForCurrentStage(input: { currentStage: Stage }) {
   if (isEntryParkAllowedForStage(input.currentStage)) return;
   throw new StateTransitionError(
-    `Entry park is not supported at ${input.currentStage}`,
+    `A booking at ${stepWord(input.currentStage)} cannot be parked`,
     "PARK_STAGE_NOT_ALLOWED",
   );
 }

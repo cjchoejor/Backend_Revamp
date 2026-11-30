@@ -11,20 +11,20 @@ export function enforceAvailabilityQueryParamsForS1(input: {
   guestCount?: number | null;
 }): { checkIn: Date; checkOut: Date; guestCount: number } {
   if (!input.checkInDate?.trim() || !input.checkOutDate?.trim()) {
-    throw new ValidationError("checkInDate and checkOutDate are required");
+    throw new ValidationError("Put in the check-in and check-out dates first");
   }
   const checkIn = new Date(input.checkInDate);
   const checkOut = new Date(input.checkOutDate);
   if (Number.isNaN(checkIn.getTime()) || Number.isNaN(checkOut.getTime())) {
-    throw new ValidationError("Invalid checkInDate or checkOutDate");
+    throw new ValidationError("The check-in or check-out date does not read as a date");
   }
   if (checkIn.getTime() >= checkOut.getTime()) {
-    throw new ValidationError("checkInDate must be before checkOutDate");
+    throw new ValidationError("The check-out must be after the check-in");
   }
   const gc = input.guestCount;
   if (gc != null) {
     if (!Number.isFinite(gc) || gc < 1) {
-      throw new ValidationError("guestCount must be a positive integer when provided");
+      throw new ValidationError("The number of guests must be a whole number above 0");
     }
   }
   return { checkIn, checkOut, guestCount: gc != null && Number.isFinite(gc) ? Math.floor(gc) : 1 };

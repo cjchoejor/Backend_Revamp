@@ -670,7 +670,7 @@ export async function recallConfiguration(prisma: PrismaClient, configurationId:
     seatingConfig: typeof sc.seatingConfig === "string" ? sc.seatingConfig : undefined,
   };
   if (!input.checkInDate?.trim() || !input.checkOutDate?.trim()) {
-    throw new ValidationError("searchCriteria missing checkInDate/checkOutDate");
+    throw new ValidationError("This search has no dates — ask the house again");
   }
 
   const { engineOut, resultForApi, checkIn, checkOut, guestCount } = await runAvailabilityEngineForEntry(prisma, cfg.entry, input, actorLevel);

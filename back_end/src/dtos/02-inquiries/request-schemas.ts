@@ -69,11 +69,11 @@ export const createInquiryRequestSchema = z
     ratePackageIds: z.array(z.string().min(1)).max(20).nullable().optional(),
   })
   .refine((v) => !!(v.sourceChannel || v.cameInAs), {
-    message: "Say how the guest came in: cameInAs, or sourceChannel",
+    message: "Say how the guest came in",
     path: ["cameInAs"],
   })
   .refine((v) => !(v.travelAgentId && v.corporateAccountId), {
-    message: "An inquiry can be linked to a travel agent OR a corporate account, not both",
+    message: "A booking comes through a travel agent or a company, not both — take one of the two off",
     path: ["travelAgentId"],
   });
 export type CreateInquiryRequestDto = z.infer<typeof createInquiryRequestSchema>;

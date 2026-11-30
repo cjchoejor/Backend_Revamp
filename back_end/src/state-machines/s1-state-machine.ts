@@ -1,7 +1,7 @@
 import { ensureCancellationDisclosedTx } from "../services/domain/s3-cancellation-disclosure-service.js";
 import type { PrismaClient } from "@prisma/client";
 import { Stage } from "@prisma/client";
-import { NotFoundError, ValidationError } from "../lib/errors.js";
+import { NotFoundError, ValidationError, OptimisticLockError } from "../lib/errors.js";
 import {
   enforceDeficientAcknowledgementsWhenRequiredForS1Exit,
   enforcePreferredAvailabilityConfigurationNotStaleForS1Exit,
@@ -84,7 +84,7 @@ export async function progressS1ToS2(prisma: PrismaClient, entryId: string, acto
   enforceEntryAtS1ForS1ToS2Progression({ status: entry.status, currentStage: entry.currentStage });
   enforceEntryActiveForStageTransition({ status: entry.status });
   if (clientVersion == null) throw new ValidationError("version is required");
-  if (entry.version !== clientVersion) throw new ValidationError("version mismatch");
+  if (entry.version !== clientVersion) throw new OptimisticLockError();
 
   enforceGuestProfileLinkedForS1Exit({ guestProfileId: entry.guestProfileId });
   enforceUseTypePresentForS1Exit({ useType: entry.useType });
@@ -212,7 +212,7 @@ export async function autoFulfilS2ToS3(prisma: PrismaClient, entryId: string, ac
   if (!entry) throw new NotFoundError("Entry");
   enforceEntryAtS1ForAutoFulfilS2ToS3({ currentStage: entry.currentStage });
   if (clientVersion == null) throw new ValidationError("version is required");
-  if (entry.version !== clientVersion) throw new ValidationError("version mismatch");
+  if (entry.version !== clientVersion) throw new OptimisticLockError();
 
   const preferredCfg = await currentPassPreferredConfig(prisma, entryId, entry.availabilityConfigs);
   enforcePreferredAvailabilityConfigurationSelectedForS1Exit({ preferred: preferredCfg });

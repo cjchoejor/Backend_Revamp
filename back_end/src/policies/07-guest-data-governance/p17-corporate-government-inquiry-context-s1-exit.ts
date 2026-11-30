@@ -12,9 +12,9 @@ export function enforceCorporateOrGovernmentInquiryContextForS1Exit(input: {
   const source = String(input.sourceChannel ?? "").toUpperCase();
   if (source !== "CORPORATE" && source !== "GOVERNMENT") return;
   if (!String(input.corporateClientRef ?? "").trim()) {
-    throw new StageGateBlockedError("Corporate/Government client reference required", "MISSING_CORP_CLIENT_REF");
+    throw new StageGateBlockedError("Type the company's reference for this booking before Negotiation", "MISSING_CORP_CLIENT_REF");
   }
   if (!String(input.corporateCoordinator ?? "").trim()) {
-    throw new StageGateBlockedError("Corporate/Government coordinator required", "MISSING_CORP_COORDINATOR");
+    throw new StageGateBlockedError("Name the company's coordinator for this booking before Negotiation", "MISSING_CORP_COORDINATOR");
   }
 }

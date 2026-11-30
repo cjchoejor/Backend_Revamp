@@ -1,3 +1,4 @@
+import { issueWords } from "../../middleware/validate-body.js";
 import { enforceMayApprove } from "../../lib/approval-roles.js";
 import { s3ReEntryRequestSchema } from "../../dtos/06-reservations/request-schemas.js";
 import { Router } from "express";
@@ -1216,7 +1217,7 @@ entriesRouter.post("/:id/segments/:segmentNumber/duplicate", requireActorLevel("
 entriesRouter.get("/", requireActorLevel("L1"), async (req, res, next) => {
   try {
     const parsed = listEntriesQuerySchema.safeParse(req.query);
-    if (!parsed.success) throw new ValidationError("Invalid query parameters", parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(issueWords(parsed.error.issues[0]!), parsed.error.flatten());
     const items = await s1EntryService.listEntries(prisma, parsed.data);
     res.json({ items, count: items.length });
   } catch (e) {

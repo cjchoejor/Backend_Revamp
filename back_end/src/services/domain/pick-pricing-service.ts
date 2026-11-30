@@ -1,3 +1,4 @@
+import { dayWord } from "../../lib/plain-words.js";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { NotFoundError, ValidationError } from "../../lib/errors.js";
 import { resolveRatePackageForBooking } from "../../lib/rate-package-resolution.js";
@@ -133,7 +134,7 @@ export async function priceRoomPick(prisma: PrismaClient, entryId: string, input
       : [];
   const byDate = new Map<string, Set<string>>();
   for (const n of raw) {
-    if (!inStay.has(n.date)) throw new ValidationError(`${n.date} is not a night of this stay`);
+    if (!inStay.has(n.date)) throw new ValidationError(`${dayWord(n.date)} is not a night of this stay — ask the house again`);
     const set = byDate.get(n.date) ?? new Set<string>();
     for (const id of n.roomIds) set.add(id);
     byDate.set(n.date, set);
@@ -148,7 +149,7 @@ export async function priceRoomPick(prisma: PrismaClient, entryId: string, input
     : [];
   const roomById = new Map(rooms.map((r) => [r.id, r]));
   const missing = allRoomIds.filter((id) => !roomById.has(id));
-  if (missing.length) throw new ValidationError(`Unknown room${missing.length === 1 ? "" : "s"}: ${missing.join(", ")}`);
+  if (missing.length) throw new ValidationError("A room picked is not on file any more — ask the house again");
 
   const party = entry.inquiry?.travelAgent
     ? ({ type: "TRAVEL_AGENT", id: entry.inquiry.travelAgent.id, name: entry.inquiry.travelAgent.displayName } as const)

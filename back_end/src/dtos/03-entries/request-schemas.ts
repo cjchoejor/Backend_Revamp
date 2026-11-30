@@ -141,14 +141,14 @@ export const negotiationAmendmentRequestSchema = z
           .optional(),
       })
       .refine((r) => !!r.roomId || (r.roomIds?.length ?? 0) > 0 || (r.perNight?.length ?? 0) > 0 || !!r.byType, {
-        message: "Name the rooms — roomId, roomIds, perNight or byType.",
+        message: "Name the rooms first",
       })
       .optional(),
     reason: z.string().trim().max(500).optional(),
     expectedVersion: z.coerce.number().int().optional(),
   })
   .refine((b) => !!b.party || !!b.rooms || !!b.dates, {
-    message: "Nothing to change — send the dates, the party, the rooms, or any of them.",
+    message: "Nothing has changed — change the dates, the guests or the rooms first",
   });
 export type NegotiationAmendmentRequestDto = z.infer<typeof negotiationAmendmentRequestSchema>;
 

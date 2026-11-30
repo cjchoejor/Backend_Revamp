@@ -8,6 +8,6 @@ import { PolicyGateBlockedError } from "../../lib/errors.js";
 export function enforceInquiryNotExpired(input: { now: Date; expiresAt: Date | null | undefined }) {
   if (!input.expiresAt) return;
   if (input.now.getTime() <= input.expiresAt.getTime()) return;
-  throw new PolicyGateBlockedError("INQUIRY_EXPIRED", "Inquiry is expired");
+  throw new PolicyGateBlockedError("INQUIRY_EXPIRED", "This enquiry has lapsed — start a new one");
 }
 

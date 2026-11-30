@@ -14,12 +14,12 @@ export function enforceGuestProfileLinkedForS1Exit(input: { guestProfileId: stri
 
 export function enforceUseTypePresentForS1Exit(input: { useType: string | null | undefined }) {
   if (input.useType?.trim()) return;
-  throw new StageGateBlockedError("useType is required", "MISSING_USE_TYPE");
+  throw new StageGateBlockedError("Say what kind of stay it is before Negotiation", "MISSING_USE_TYPE");
 }
 
 export function enforceGuestCountPresentForS1Exit(input: { guestCount: number | null | undefined }) {
   if (input.guestCount != null && input.guestCount >= 1) return;
-  throw new StageGateBlockedError("guestCount is required", "MISSING_GUEST_COUNT");
+  throw new StageGateBlockedError("Put in how many guests are coming before Negotiation", "MISSING_GUEST_COUNT");
 }
 
 export function enforceStayDatesPresentForS1Exit(input: {
@@ -27,7 +27,7 @@ export function enforceStayDatesPresentForS1Exit(input: {
   checkOutDate: Date | null | undefined;
 }) {
   if (input.checkInDate && input.checkOutDate) return;
-  throw new StageGateBlockedError("checkInDate/checkOutDate are required", "MISSING_STAY_DATES");
+  throw new StageGateBlockedError("Put in the stay's dates before Negotiation", "MISSING_STAY_DATES");
 }
 
 /**

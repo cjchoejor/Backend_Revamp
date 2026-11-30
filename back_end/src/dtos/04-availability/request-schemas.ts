@@ -51,7 +51,7 @@ export const selectAvailabilityOptionRequestSchema = z
       !!v.roomId ||
       (Array.isArray(v.roomIds) && v.roomIds.length > 0) ||
       (Array.isArray(v.perNight) && v.perNight.length > 0),
-    { message: "One of roomId, roomIds, or perNight must be provided" },
+    { message: "Pick at least one room" },
   );
 /** The rooms on the table, priced night by night (2026-10-10) — nothing is saved. */
 export const priceRoomPickRequestSchema = z
@@ -67,7 +67,7 @@ export const priceRoomPickRequestSchema = z
       .max(366)
       .optional(),
   })
-  .refine((v) => !(v.roomIds?.length && v.perNight?.length), { message: "Send roomIds or perNight, not both" });
+  .refine((v) => !(v.roomIds?.length && v.perNight?.length), { message: "Pick the rooms one way — the same every night, or night by night" });
 export type PriceRoomPickRequestDto = z.infer<typeof priceRoomPickRequestSchema>;
 
 /** A trip's stays priced together at Inquiry (2026-11-07): each stay's rooms per night, saved or not. */
@@ -116,7 +116,7 @@ export const houseByTypeRequestSchema = z
       .max(100)
       .optional(),
   })
-  .refine((v) => !v.checkInDate === !v.checkOutDate, { message: "Send both dates, or neither" })
+  .refine((v) => !v.checkInDate === !v.checkOutDate, { message: "Put in both dates, or neither" })
   .refine((v) => !v.bookingRooms || new Set(v.bookingRooms.map((r) => r.key)).size === v.bookingRooms.length, {
     message: "Each booking room needs its own key",
   });
@@ -158,7 +158,7 @@ export const chooseQuietRoomRequestSchema = z
     picks: z.array(z.object({ fromRoomId: z.string().min(1), toRoomId: z.string().min(1) })).min(1).max(30).optional(),
   })
   .refine((v) => (v.picks ? !v.fromRoomId && !v.toRoomId : !!v.fromRoomId && !!v.toRoomId), {
-    message: "Name one room (fromRoomId and toRoomId) or several (picks)",
+    message: "Name the room to move and where it goes",
   });
 
 export type SelectAvailabilityOptionRequestDto = z.infer<typeof selectAvailabilityOptionRequestSchema>;

@@ -2,6 +2,7 @@
  * Reads for the redesigned desk (2026-09-17) — see services/domain/desk-read-service.ts.
  * All L1, all read-only.
  */
+import { issueWords } from "../../middleware/validate-body.js";
 import { Router } from "express";
 import { z } from "zod";
 import { EntryStatus, Stage } from "@prisma/client";
@@ -39,7 +40,7 @@ const listQuery = z.object({
 deskRouter.get("/bookings", L1, async (req, res, next) => {
   try {
     const parsed = listQuery.safeParse(req.query);
-    if (!parsed.success) throw new ValidationError("Invalid query parameters", parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(issueWords(parsed.error.issues[0]!), parsed.error.flatten());
     const items = await listDeskBookings(prisma, parsed.data);
     // Which emails' replies are off, so the lists do not say an answer is missing.
     const repliesOff = [...(await guestRepliesOff(prisma)).keys()];
@@ -106,7 +107,7 @@ const activityQuery = z.object({
 deskRouter.get("/activity", requireActorLevel("L2"), async (req, res, next) => {
   try {
     const parsed = activityQuery.safeParse(req.query);
-    if (!parsed.success) throw new ValidationError("Invalid query parameters", parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(issueWords(parsed.error.issues[0]!), parsed.error.flatten());
     const [y, m, d] = parsed.data.date.split("-").map(Number);
     // Noon UTC falls on the same calendar day at the hotel (UTC+6); the day ends at its midnight.
     const to = hotelDayEndUtc(new Date(Date.UTC(y, m - 1, d, 12)));
@@ -140,7 +141,7 @@ deskRouter.get("/waiting-for-fom", L1, async (_req, res, next) => {
 deskRouter.get("/alerts", L1, async (req, res, next) => {
   try {
     const parsed = alertsQuery.safeParse(req.query);
-    if (!parsed.success) throw new ValidationError("Invalid query parameters", parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(issueWords(parsed.error.issues[0]!), parsed.error.flatten());
     const to = hotelDayEndUtc(new Date());
     const from = new Date(to.getTime() - parsed.data.days * 86_400_000);
     const items = await listDeskAlerts(prisma, { from, to, limit: parsed.data.limit });

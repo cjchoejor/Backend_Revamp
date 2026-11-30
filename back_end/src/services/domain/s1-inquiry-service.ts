@@ -61,7 +61,7 @@ export async function createInquiry(
   const guestProfileId = input.guestProfileId?.trim() || null;
   if (guestProfileId) {
     const g = await prisma.guestProfile.findUnique({ where: { id: guestProfileId }, select: { id: true } });
-    if (!g) throw new ValidationError(`Guest profile ${guestProfileId} not found`);
+    if (!g) throw new ValidationError("That guest is not on file any more — pick the guest again");
   }
   // The caller (2026-10-12): someone must be reachable from the first call — a phone or an
   // email — except on an OTA booking, which comes through the OTA. A booking with a known guest
@@ -195,17 +195,17 @@ export async function validateInquiryParty(
   const travelAgentId = input.travelAgentId?.trim() || null;
   const corporateAccountId = input.corporateAccountId?.trim() || null;
   if (travelAgentId && corporateAccountId) {
-    throw new ValidationError("An inquiry can be linked to a travel agent OR a corporate account, not both");
+    throw new ValidationError("A booking comes through a travel agent or a company, not both — take one of the two off");
   }
   if (travelAgentId) {
     const agent = await prisma.travelAgent.findUnique({ where: { id: travelAgentId } });
-    if (!agent) throw new ValidationError(`Travel agent ${travelAgentId} not found`);
-    if (!agent.isActive) throw new ValidationError(`Travel agent ${travelAgentId} is inactive`);
+    if (!agent) throw new ValidationError("That travel agent is not on file — pick the agency again");
+    if (!agent.isActive) throw new ValidationError(`${agent.displayName} is switched off in the admin console — pick another agency, or ask an administrator to switch it on`);
   }
   if (corporateAccountId) {
     const corp = await prisma.corporateAccount.findUnique({ where: { id: corporateAccountId } });
-    if (!corp) throw new ValidationError(`Corporate account ${corporateAccountId} not found`);
-    if (!corp.isActive) throw new ValidationError(`Corporate account ${corporateAccountId} is inactive`);
+    if (!corp) throw new ValidationError("That company is not on file — pick the company again");
+    if (!corp.isActive) throw new ValidationError(`${corp.displayName} is switched off in the admin console — pick another company, or ask an administrator to switch it on`);
   }
 
   // A package must belong to the party it is being quoted for. Without this check a booking
@@ -238,7 +238,7 @@ async function checkPartyPackage(
       where: { id: ratePackageId },
       select: { id: true, name: true, travelAgentId: true, corporateAccountId: true, scope: true, effectiveTo: true },
     });
-    if (!pkg) throw new ValidationError(`Rate package ${ratePackageId} not found`);
+    if (!pkg) throw new ValidationError("That rate package is not on file — pick the package again");
     if (pkg.effectiveTo && pkg.effectiveTo <= new Date()) {
       // A screen opened before the package was saved again names its old version: the booking takes
       // the package as it stands now (2026-11-04). Retired with nothing after it is a refusal.
@@ -259,17 +259,17 @@ async function checkPartyPackage(
             orderBy: { effectiveFrom: "desc" },
             select: { id: true },
           });
-      if (!current) throw new ValidationError(`Rate package "${pkg.name}" is no longer active`);
+      if (!current) throw new ValidationError(`The package "${pkg.name}" is no longer in use — pick another`);
       ratePackageId = current.id;
     }
     if (!travelAgentId && !corporateAccountId) {
-      throw new ValidationError("A rate package can only be chosen for a travel agent or corporate booking");
+      throw new ValidationError("A rate package is chosen only for a booking through a travel agent or a company");
     }
     const belongs =
       (travelAgentId && pkg.travelAgentId === travelAgentId) ||
       (corporateAccountId && pkg.corporateAccountId === corporateAccountId);
     if (!belongs) {
-      throw new ValidationError(`Rate package "${pkg.name}" does not belong to the selected party`);
+      throw new ValidationError(`"${pkg.name}" is not one of this agency's or company's packages — pick one of theirs`);
     }
   }
   return ratePackageId;
@@ -423,8 +423,8 @@ export async function captureCorporateContext(
   actorId: string,
   input: { corporateClientRef: string; corporateCoordinator: string },
 ) {
-  if (!input.corporateClientRef?.trim()) throw new ValidationError("corporateClientRef is required");
-  if (!input.corporateCoordinator?.trim()) throw new ValidationError("corporateCoordinator is required");
+  if (!input.corporateClientRef?.trim()) throw new ValidationError("Type the company's reference for this booking");
+  if (!input.corporateCoordinator?.trim()) throw new ValidationError("Name the company's coordinator for this booking");
   const now = new Date();
   const updated = await prisma.inquiry.update({
     where: { id: inquiryId },
@@ -527,8 +527,8 @@ export async function resolveDuplicateFlag(
  */
 export async function parkInquiry(prisma: PrismaClient, inquiryId: string, actorId: string, reason?: string) {
   const trimmedReason = reason?.trim();
-  if (!trimmedReason) throw new ValidationError("A reason is required to park an inquiry.");
-  if (trimmedReason.length > 500) throw new ValidationError("Park reason must be 500 characters or fewer.");
+  if (!trimmedReason) throw new ValidationError("Say why the enquiry is parked");
+  if (trimmedReason.length > 500) throw new ValidationError("The reason is too long — keep it under 500 characters");
 
   const inquiry = await prisma.inquiry.findUnique({ where: { id: inquiryId }, include: { entries: true } });
   if (!inquiry) throw new NotFoundError("Inquiry");

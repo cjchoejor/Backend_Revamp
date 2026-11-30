@@ -1,3 +1,4 @@
+import { issueWords } from "../../middleware/validate-body.js";
 import express, { Router } from "express";
 import { networkInterfaces } from "node:os";
 import { prisma } from "../../db.js";
@@ -30,7 +31,7 @@ export const guestProfilesRouter = Router();
 guestProfilesRouter.get("/guest-profiles", requireActorLevel("L1"), async (req, res, next) => {
   try {
     const parsed = searchGuestProfilesQuerySchema.safeParse(req.query);
-    if (!parsed.success) throw new ValidationError("Invalid query parameters", parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(issueWords(parsed.error.issues[0]!), parsed.error.flatten());
     const result = await guestProfileService.searchGuestProfiles(prisma, parsed.data);
     res.json(result);
   } catch (e) {

@@ -1,7 +1,7 @@
 import { raiseRefundForLapsedBookingTx } from "../../lib/refund-money.js";
 import type { ActorLevel, PrismaClient } from "@prisma/client";
 import { EntryStatus, Prisma, Stage, StageDwellMode } from "@prisma/client";
-import { NotFoundError, ValidationError } from "../../lib/errors.js";
+import { NotFoundError, ValidationError, OptimisticLockError } from "../../lib/errors.js";
 import { getActiveConfigEntry } from "../../lib/config-store.js";
 import { getRegistryPolicy } from "../../lib/policy-registry-runtime.js";
 import { getTimerEngine } from "../infrastructure/timer-management-service.js";
@@ -30,7 +30,8 @@ import { scheduleS1StageDwellWarningMonitor } from "../../lib/schedule-s1-dwell-
 import { armNegotiationExpiryTx, lapseNegotiationRecordsTx } from "../../lib/negotiation-expiry.js";
 import { armInquiryExpiryTx, hasBeenToSetup } from "../../lib/inquiry-expiry.js";
 import { ENTRY_ENDINGS } from "../../lib/entry-ending.js";
-import { ROOM_BED_TYPES, checkBedRequestAgainstRooms, loadRoomBedOptions } from "./room-bed-type-service.js";
+import { ROOM_BED_TYPES, bedWord, checkBedRequestAgainstRooms, loadRoomBedOptions } from "./room-bed-type-service.js";
+import { endedWord, stepWord } from "../../lib/plain-words.js";
 
 /** "5 King + 2 Twin" — the human wording every bed-request error uses. */
 function describeBedTypeRequest(req: Record<string, number>): string {
@@ -65,10 +66,10 @@ export async function normalizeAndValidateBedTypeRequest(
   for (const [key, value] of Object.entries(raw)) {
     const type = key.trim().toUpperCase();
     if (!(ROOM_BED_TYPES as readonly string[]).includes(type)) {
-      throw new ValidationError(`Unknown bed setup "${key}" — the hotel's setups are: ${ROOM_BED_TYPES.join(", ")}`);
+      throw new ValidationError(`"${key}" is not a bed setup the hotel has — it has ${ROOM_BED_TYPES.map(bedWord).join(", ")}`);
     }
     if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 50) {
-      throw new ValidationError(`The count for ${type} rooms must be a whole number between 0 and 50`);
+      throw new ValidationError(`Beds asked for: ${bedWord(type)} takes a whole number from 0 to 50`);
     }
     if (value > 0) clean[type] = (clean[type] ?? 0) + value;
   }
@@ -77,7 +78,7 @@ export async function normalizeAndValidateBedTypeRequest(
   const requestedTotal = Object.values(clean).reduce((a, b) => a + b, 0);
   if (typeof numberOfRooms === "number" && numberOfRooms > 0 && requestedTotal > numberOfRooms) {
     throw new ValidationError(
-      `The bed setup asks for ${requestedTotal} rooms (${describeBedTypeRequest(clean)}) but the booking requests ${numberOfRooms} room${numberOfRooms === 1 ? "" : "s"} — raise the room count or trim the bed setup`,
+      `The beds asked for (${describeBedTypeRequest(clean)}) need ${requestedTotal} rooms, but the booking asks for ${numberOfRooms} room${numberOfRooms === 1 ? "" : "s"} — ask for more rooms, or fewer beds`,
     );
   }
 
@@ -155,7 +156,7 @@ export async function createEntry(
   },
 ) {
   if (!input.inquiryId?.trim()) throw new ValidationError("inquiryId is required");
-  if (!input.useType?.trim()) throw new ValidationError("useType is required");
+  if (!input.useType?.trim()) throw new ValidationError("Say what kind of stay it is");
   const inquiry = await prisma.inquiry.findUnique({ where: { id: input.inquiryId } });
   if (!inquiry) throw new NotFoundError("Inquiry");
 
@@ -524,8 +525,8 @@ export async function parkEntry(
   // SIG-S1 §3.3 / SIG-S2 §3.3 + the Park API DTO mandate a reason (max 500 chars). Previously the
   // reason was accepted then silently discarded; it is now required and recorded on the trace.
   const trimmedReason = reason?.trim();
-  if (!trimmedReason) throw new ValidationError("A reason is required to park an entry.");
-  if (trimmedReason.length > 500) throw new ValidationError("Park reason must be 500 characters or fewer.");
+  if (!trimmedReason) throw new ValidationError("Say why the booking is parked");
+  if (trimmedReason.length > 500) throw new ValidationError("The reason is too long — keep it under 500 characters");
 
   const entry = await prisma.entry.findUnique({ where: { id: entryId } });
   if (!entry) throw new NotFoundError("Entry");
@@ -613,10 +614,12 @@ export async function updateEntryIntakeFields(
   const stageAllowed =
     entry.currentStage === Stage.S1 || (opts?.allowAtNegotiation === true && entry.currentStage === Stage.S2);
   if (!stageAllowed) {
-    throw new ValidationError(`Cannot edit intake fields — entry has advanced to ${entry.currentStage}. Use the stage-specific amendment flow.`);
+    throw new ValidationError(
+      `The stay can't be changed here — the booking is at ${stepWord(entry.currentStage)} now. Change it with Change booking on that step`,
+    );
   }
   if (input.expectedVersion != null && entry.version !== input.expectedVersion) {
-    throw new ValidationError("version mismatch");
+    throw new OptimisticLockError();
   }
   // Re-run capacity checks against the new composition. Same fallback-maxCapacity approach
   // as createEntry — validate against the largest maxCapacity so the S1 envelope is generous;
@@ -1077,16 +1080,18 @@ export async function updateApartmentContext(
   const entry = await prisma.entry.findUnique({ where: { id: entryId } });
   if (!entry) throw new NotFoundError("Entry");
   if (entry.status === EntryStatus.CANCELLED || entry.status === EntryStatus.EXPIRED || entry.status === EntryStatus.CLOSED) {
-    throw new ValidationError(`Cannot edit apartment context — entry is ${entry.status}.`);
+    throw new ValidationError(`This booking ${endedWord(entry.status)} — it can no longer be changed`);
   }
   // Apartment terms are commercial fields — the spec expects them locked once the entry has left
   // pre-confirmation stages. Allow through S3 (still negotiating) but block from S4 onward.
   const editableStages = new Set<string>([Stage.S1, Stage.S2, Stage.S3]);
   if (!editableStages.has(entry.currentStage)) {
-    throw new ValidationError(`Cannot edit apartment context at stage ${entry.currentStage}. Use S7 amendment flow.`);
+    throw new ValidationError(
+      `How the apartment is let is changed up to Set up — the booking is at ${stepWord(entry.currentStage)} now`,
+    );
   }
   if (input.expectedVersion != null && entry.version !== input.expectedVersion) {
-    throw new ValidationError("version mismatch");
+    throw new OptimisticLockError();
   }
   return prisma.$transaction(async (tx) => {
     const updated = await tx.entry.update({

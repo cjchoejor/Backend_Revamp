@@ -1,3 +1,4 @@
+import { notAtStepWords } from "../../lib/plain-words.js";
 import { FolioState, Stage } from "@prisma/client";
 import { StateTransitionError } from "../../lib/errors.js";
 
@@ -10,7 +11,7 @@ export function enforceFolioLiveForS7ChargePosting(input: { folioState: FolioSta
 /** Policy 1 — S7 charge posting requires entry at S7. */
 export function enforceEntryAtS7ForChargePosting(input: { currentStage: Stage }) {
   if (input.currentStage === Stage.S7) return;
-  throw new StateTransitionError("Entry must be at S7 to post charges", "NOT_AT_S7");
+  throw new StateTransitionError(notAtStepWords("S7", input.currentStage), "NOT_AT_S7");
 }
 
 /**
@@ -21,7 +22,7 @@ export function enforceEntryAtS7ForChargePosting(input: { currentStage: Stage })
  */
 export function enforceEntryAtS7OrS8ForChargePosting(input: { currentStage: Stage }) {
   if (input.currentStage === Stage.S7 || input.currentStage === Stage.S8) return;
-  throw new StateTransitionError("Entry must be at S7 or S8 to post charges", "NOT_AT_S7_OR_S8");
+  throw new StateTransitionError(notAtStepWords(["S7", "S8"], input.currentStage), "NOT_AT_S7_OR_S8");
 }
 
 /** Policy 31 — night-audit processing path requires LIVE folio. */
