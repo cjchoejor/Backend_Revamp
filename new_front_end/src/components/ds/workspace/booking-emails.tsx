@@ -87,7 +87,7 @@ export function EmailsView({
       <BookingEmailField entry={entry} editable={!sealed} />
       <div className="emails-head">
         <span className="sm muted">
-          {conv.data?.mailbox ? <>The hotel&rsquo;s mailbox, {conv.data.mailbox}, is looked at every couple of minutes</> : null}
+          {conv.data?.mailbox ? <>{conv.data.mailbox}</> : null}
           <Help>
             Every email the hotel sent for this booking is listed here, with each reply that answers one of them. A reply
             to any paper is found by itself, whether or not their own email was picked above. Double-click an email to read
@@ -101,7 +101,7 @@ export function EmailsView({
       {conv.isLoading ? (
         <div className="muted">Reading the conversation…</div>
       ) : !emails.length ? (
-        <div className="muted">No email for this booking yet — the first paper sent by email starts the conversation.</div>
+        <div className="muted">No email for this booking yet.</div>
       ) : (
         <ul className="conv-list" aria-label="Emails for this booking">
           {emails.map((e) => {
@@ -241,7 +241,7 @@ function AnswerDialog({
             with the quotation&rsquo;s own Record the answer.
           </div>
         ) : null}
-        <div className="sm muted">Their words above the quoted email are recorded as their written reply.</div>
+
       </div>
     </DsDialog>
   );

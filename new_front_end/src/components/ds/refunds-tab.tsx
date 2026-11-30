@@ -257,7 +257,7 @@ function WaitingCard({ row, tz, focus }: { row: RefundRow; tz: string; focus: bo
           {row.payments.map((p) => (
             <div key={p.id} className="sm refund-pay">
               <b className="money">{money(p.amount, row.currency)}</b> · {p.method ? (REFUND_METHOD_WORD[p.method] ?? p.method) : "not said"} · {fmtDateTime(p.receivedAt, tz)}
-              {p.notes ? ` · ${p.notes}` : ""}
+              {p.notes ? ` · ${p.notes.replace(/^[A-Z][A-Z_]+:\s*/, "ref ")}` : ""}
               {p.recordedByName ? ` · ${p.recordedByName}` : ""}
             </div>
           ))}

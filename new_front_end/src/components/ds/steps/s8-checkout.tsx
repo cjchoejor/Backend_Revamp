@@ -727,7 +727,7 @@ function MasterBill({
   };
   // The facts stay on screen; what the paper is goes behind the card's "?".
   const status = frozen
-    ? `Frozen when the bill was settled${doc?.frozenAt ? `, ${fmtStamp(doc.frozenAt, tz)}` : ""}${doc?.reprintCount != null ? ` · printed ${plural(doc.reprintCount, "time")}` : ""}`
+    ? `Frozen when the bill was settled${doc?.frozenAt ? `, ${fmtStamp(doc.frozenAt, tz)}` : ""}${doc?.reprintCount ? ` · printed ${plural(doc.reprintCount, "time")}` : ""}`
     : `As at ${index.data ? fmtStamp(index.data.asAt, tz) : "now"}`;
   const meta = "A statement — not a tax invoice.";
 
@@ -1104,11 +1104,11 @@ function HowSettled({
             <b>{stillOwed ? "Settled in part — the rest is still owed" : "Settled"}</b>
             {folio.closedAt ? <span className="meta"> · the bill closed {fmtStamp(folio.closedAt, tz)}</span> : null}
           </div>
-          <div className="meta" style={{ marginTop: 4 }}>
-            {stillOwed
-              ? `Still owed ${money(balance, cur)} — collected after the stay, at Closed.`
-              : "Issue and send the tax invoice below; the master bill above is frozen and prints as a copy."}
-          </div>
+          {stillOwed ? (
+            <div className="meta" style={{ marginTop: 4 }}>
+              Still owed {money(balance, cur)} — collected after the stay, at Closed.
+            </div>
+          ) : null}
           {folio.state === "OUTSTANDING" && ps?.creditExtensionActive ? (
             <div className="meta">
               Credit extended — up to {money(ps.ceilingAmount, cur)}

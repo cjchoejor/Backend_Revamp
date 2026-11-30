@@ -1089,11 +1089,7 @@ function TakenRooms({
   const nightsMeet = (a: string[] = [], b: string[] = []) => a.some((n) => b.includes(n));
   return (
     <div className={`ext-taken${busy ? " busy" : ""}`} aria-busy={busy || undefined}>
-      {rooms.length > 1 ? (
-        <p className="meta ext-taken-lead">
-          For each room: move our guest to a free room, or move their booking instead so our guest stays.
-        </p>
-      ) : null}
+
       {rooms.map((r) => {
         const v = choice[r.roomId];
         return (
@@ -1698,7 +1694,7 @@ function TakenRoomsGrid({
           </div>
         </div>
       ) : (
-        <p className="meta sm etg-hint">Click a numbered box to move that booking, or move our guest out in the last column.</p>
+        <p className="meta sm etg-hint">Click a box to move that booking</p>
       )}
 
       <div className="etr-swap">
@@ -1843,7 +1839,7 @@ function MakeRoomForOurGuest({
         </>
       }
     >
-      <p className="meta">Our guest takes these rooms on these nights. Each booking moves to another room for just those nights; the rest of its stay stays as it is.</p>
+      <p className="meta">Each booking moves to another room for just those nights.</p>
       <div className="etg-mr">
         {rows.map((x) => {
           const taken = new Set(rows.filter((y) => y.k !== x.k && to[y.k] && meet(y.h.nightsInRoom, x.h.nightsInRoom)).map((y) => to[y.k]!));
@@ -2487,7 +2483,7 @@ function RateChoiceDialog({
         </>
       }
     >
-      <p className="meta">Our guest moves into another room type. Keep the rate they have now, or charge the new room&rsquo;s own rate. A night, before service charge and GST.</p>
+      <p className="meta">A night, before service charge and GST.</p>
       <div className="rate-choices">
         {moves.map((m) => {
           const toType = typeNameOf(m.toRoomId);

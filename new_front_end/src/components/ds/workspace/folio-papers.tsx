@@ -251,7 +251,7 @@ export function FolioSendDialog({ entry, doc, refreshKey, onClose }: { entry: En
       <div className="paper-faces in-dialog">
         <NightsChoice each={nightsEach} onChange={setNightsEach} of={{ entryId: entry.id }} />
       </div>
-      {doc.state === "FROZEN" ? <p className="sm meta">The copy sent is numbered like a printed one.</p> : null}
+
     </DsDialog>
   );
 }

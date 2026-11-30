@@ -132,7 +132,7 @@ export function RefundsPage({ entryId }: { entryId: string }) {
         </table>
         {b.movedToTrip ? (
           <p className="meta refund-moved">
-            {money(b.movedToTrip, b.currency)} also moved to another stay of the trip. It stays the hotel&apos;s, so it is not a refund.
+            {money(b.movedToTrip, b.currency)} also moved to another stay of the trip (not a refund).
           </p>
         ) : null}
       </section>

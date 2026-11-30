@@ -514,7 +514,7 @@ export function PostChargeDialog({
                     targets={targets}
                     pickFirst={{ picked: roomPicked, onPicked: () => setRoomPicked(true) }}
                   />
-                  {!roomPicked ? <span className="hint">Pick the room first — the date opens below it</span> : null}
+                  {!roomPicked ? <span className="hint">Pick the room first</span> : null}
                 </div>
               </div>
               {roomPicked ? (
@@ -958,9 +958,7 @@ export function CreditNoteDialog({ entry, open, onClose }: { entry: EntryDetail;
           <TargetSelect value={target} onChange={setTarget} targets={targets} />
         </div>
       </div>
-      <p className="control-note" style={{ marginTop: 8 }}>
-        The credit comes off the bill. A separate credit-note paper can&rsquo;t be printed yet.
-      </p>
+
     </DsDialog>
   );
 }

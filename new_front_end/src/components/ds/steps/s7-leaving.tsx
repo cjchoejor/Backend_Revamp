@@ -1782,7 +1782,7 @@ export function AddRoom({ entry }: { entry: EntryDetail }) {
                 </div>
               ) : (
                 <div className="ar-tools">
-                  <span className="sm muted">Click a booked night to see whose it is</span>
+
                   <Button
                     kind="secondary"
                     compact

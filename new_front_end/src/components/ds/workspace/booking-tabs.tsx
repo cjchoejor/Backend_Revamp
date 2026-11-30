@@ -125,7 +125,7 @@ export function ChargesView({
       ? "shortened stay"
       : st?.frozen
         ? "as confirmed"
-        : "indicative — not a promise until it is agreed";
+        : "indicative";
   // Once something was added during the stay, the figure at the top is the stay with it (2026-11-10,
   // operator: "that is where the user will mostly see, so there show the stay with what was added").
   const withAdded = fo?.addedDuringStay && billing?.stayWithAdded != null ? billing.stayWithAdded : null;
@@ -466,7 +466,7 @@ export function ChargesView({
                       <td>
                         {out ? (x.paymentMethod === "VOUCHER" ? "The agency's voucher reduced" : "Paid back") : "Received"}
                         {stepWord(x.stage) ? <span className="meta"> · at {stepWord(x.stage)}</span> : null}
-                        {x.notes ? <span className="meta"> · {x.notes}</span> : null}
+                        {x.notes ? <span className="meta"> · {paymentNoteWords(x.notes)}</span> : null}
                       </td>
                       <td>{x.paymentMethod ? METHOD_WORD[x.paymentMethod] ?? x.paymentMethod.toLowerCase().replace(/_/g, " ") : "—"}</td>
                       <td className={`num${out ? " stop-ink" : ""}`}>
@@ -1672,4 +1672,10 @@ function SentPapers({
       </DsDialog>
     </StepCard>
   );
+}
+
+/** A payment's note as the desk reads it: a settlement writes "BANK_TRANSFER:321…", shown as "ref 321…" (2026-11-30). */
+function paymentNoteWords(note: string): string {
+  const m = note.match(/^([A-Z][A-Z_]+):\s*(.+)$/);
+  return m ? `ref ${m[2]}` : note;
 }

@@ -515,31 +515,6 @@ function AfterTheStay({ entry, tz, openPane }: { entry: EntryDetail; tz: string;
             <span className="meta">{ps.creditExtensionExpiresAt ? ` · pay by ${fmtDateTime(ps.creditExtensionExpiresAt, tz)}` : " · no date set"}</span>
           </Fact>
         ) : null}
-        <Fact k="What closing does">
-          {noShow ? (
-            sealed ? (
-              "the record is locked · the no-show charge was invoiced · a no-show is not asked for feedback"
-            ) : (
-              <>
-                locks the record · invoices the no-show charge
-                <Help label="About closing">
-                  Closing locks the record so nothing on it can be changed, and invoices the no-show charge — unless a tax invoice was already
-                  issued and sent on the Tax invoice tab.
-                </Help>
-              </>
-            )
-          ) : sealed ? (
-            "the record is locked · the rooms went to housekeeping · the feedback request, any payment reminders and record keeping are handled by the system"
-          ) : (
-            <>
-              locks the record · feedback · payment reminders · record keeping
-              <Help label="About closing">
-                Closing locks the record so nothing on it can be changed. After that the system sends the guest a feedback request, reminds
-                about any money still owed, and keeps the record for as long as the hotel must.
-              </Help>
-            </>
-          )}
-        </Fact>
         {commissions.length || followUps.length ? (
           <Fact k="Follow-up">
             <div style={{ display: "grid", gap: 2 }}>
@@ -1330,7 +1305,7 @@ function SealedPapers({ entry, tz }: { entry: EntryDetail; tz: string }) {
                 {issued.state === "DRAFT" && !issued.dispatchedAt ? (
                   <NotSentChip made="issued" />
                 ) : (
-                  <span className="meta">· {INVOICE_STATE_WORD[issued.state] ?? words(issued.state)} · the copy that was sent</span>
+                  <span className="meta">· {INVOICE_STATE_WORD[issued.state] ?? words(issued.state)}</span>
                 )}
               </span>
               <Button kind="quiet" compact icon="eye" onClick={() => setPaper({ kind: "invoice", id: issued.id, issued: true, label: `Tax invoice ${issued.invoiceNumber ?? issued.id}` })}>
@@ -1354,7 +1329,7 @@ function SealedPapers({ entry, tz }: { entry: EntryDetail; tz: string }) {
             <span className="row-acts sm">
               <span>
                 {master.state === "FROZEN" ? `frozen${master.frozenAt ? ` ${fmtStamp(master.frozenAt, tz)}` : ""}` : "as at now"}
-                {master.reprintCount != null ? <span className="meta"> · printed {plural(master.reprintCount, "time")}</span> : null}
+                {master.reprintCount ? <span className="meta"> · printed {plural(master.reprintCount, "time")}</span> : null}
               </span>
               <Button
                 kind="quiet"

@@ -56,7 +56,7 @@ export function PassesAndAmendments({ entry, tz }: { entry: EntryDetail; tz: str
   const earlier = (passes.data?.segments ?? []).filter((s) => !s.isActive || s.sealedAt).sort((a, b) => a.segmentNumber - b.segmentNumber);
   const amendments = (passes.data?.segments ?? []).flatMap((s) => s.amendments.map((a) => ({ ...a, pass: s.segmentNumber })));
   if (!earlier.length && !amendments.length) {
-    return <p className="meta">One pass so far — nothing on the booking has been changed in a way that starts a new one.</p>;
+    return <p className="meta">No changes so far.</p>;
   }
   const opener = (n: number) => passes.data?.segments.find((s) => s.segmentNumber === n + 1);
   const summary = [

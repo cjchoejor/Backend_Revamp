@@ -424,7 +424,7 @@ export function RaiseDisputeDialog({ entry, open, onClose }: { entry: EntryDetai
       <div className="field">
         <label>What is disputed</label>
         <input className="input" value={title} placeholder="Restaurant chit R-1182 · did not order this" onChange={(e) => setTitle(e.target.value)} autoFocus={!inline} />
-        <span className="control-note">Name the charge here. It stays on the bill while the dispute is open.</span>
+
       </div>
       <div className="field" style={{ marginTop: 10 }}>
         <label>The guest&rsquo;s words · optional</label>
