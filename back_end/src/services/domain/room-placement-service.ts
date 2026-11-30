@@ -393,17 +393,16 @@ export function checkBookingRooms(
 ): BookingRoomsAnswer {
   const refusals: string[] = [];
   const inStay = new Set(stayNights);
-  const roomLabel = (key: string) => `room ${key.replace(/^R/, "")}`;
   const runs: Array<{ key: string; run: BookingRoomRun; itemId: string }> = [];
   for (const r of rooms) {
     for (const run of bookingRoomRuns(r)) {
       const outside = run.nights.filter((d) => !inStay.has(d));
       if (outside.length > 0) {
-        refusals.push(`The nights of ${roomLabel(r.key)} fall outside the stay (${outside.map(dayLabel).join(", ")})`);
+        refusals.push(`Rooms are picked for ${outside.map(dayLabel).join(", ")}, which ${outside.length === 1 ? "is" : "are"} not a night of the stay`);
         continue;
       }
       if (!world.typeName.has(run.roomTypeId)) {
-        refusals.push(`${roomLabel(r.key)} names a room type the house does not sell`);
+        refusals.push("A room type is picked that the hotel does not sell");
         continue;
       }
       if (run.roomId && world.roomTypeOf.get(run.roomId) !== run.roomTypeId) {
@@ -439,8 +438,8 @@ export function checkBookingRooms(
       const night = world.chart.nights[c.night];
       const roomNo = world.roomNumberOf.get(c.roomId) ?? c.roomId;
       const others = c.itemIds.filter((id) => !id.startsWith("__mine|")).map((id) => world.items.find((w) => w.id === id)!.entryId);
-      if (others.length > 0) refusals.push(`Room ${roomNo} is held for ${world.bookingName.get(others[0]) ?? others[0]} on ${dayLabel(night)}`);
-      else if (ours.length > 1) refusals.push(`Room ${roomNo} is named for two of this booking's rooms on ${dayLabel(night)}`);
+      if (others.length > 0) refusals.push(`Room ${roomNo} is taken on ${dayLabel(night)} by ${world.bookingName.get(others[0]) ?? others[0]}`);
+      else if (ours.length > 1) refusals.push(`Room ${roomNo} is picked twice for this booking on ${dayLabel(night)}`);
       if (c.outOfOrder) refusals.push(`Room ${roomNo} is out of order on ${dayLabel(night)}`);
     }
 
@@ -452,10 +451,14 @@ export function checkBookingRooms(
           const fixedHere = new Set(worldItems.concat(mineItems as WorldItem[]).filter((it) => it.fixedRoomId && it.nights.includes(n)).map((it) => it.fixedRoomId));
           const quietHere = worldItems.filter((it) => !it.fixedRoomId && it.nights.includes(n)).length;
           const free = type.roomIds.filter((r) => !world.unusable.get(r)?.has(n) && !fixedHere.has(r)).length - quietHere;
-          refusals.push(`Only ${Math.max(0, free)} ${name} free on ${dayLabel(date)} — ${asked} asked`);
+          refusals.push(
+            free <= 0
+              ? `On ${dayLabel(date)} no ${name} room is free — ${asked} ${asked === 1 ? "is" : "are"} asked`
+              : `On ${dayLabel(date)} only ${free} ${name} ${free === 1 ? "room is" : "rooms are"} free — ${asked} ${asked === 1 ? "is" : "are"} asked`,
+          );
         }
       } else if (res.reason === "TOO_HARD") {
-        refusals.push(`The ${name} rooms could not be weighed up in time — too many bookings over these nights. Choose particular rooms instead.`);
+        refusals.push(`There are too many bookings on these nights to work out the ${name} rooms — pick the rooms by number instead.`);
       } else {
         // Which of this booking's rooms is the one that cannot be given a single room?
         let culpritAt = -1;
@@ -469,21 +472,8 @@ export function checkBookingRooms(
         // nights move (2026-11-30, the hotel's ENT-20261129-0002: the desk moved a booking, but not
         // the one in the way, because nothing said which).
         const offer = culprit ? roomsToFree(world, type.roomIds, worldItems, mineItems, mineItems[culpritAt]) : [];
-        if (culprit && offer.length > 0) {
-          makeRoom.push({ roomTypeId: typeId, typeName: name, nights: culprit.run.nights, span, rooms: offer });
-          const near = offer[0];
-          const who = near.holders.map((h) => `${h.booking} on ${h.nights.map(dayLabel).join(", ")}`).join("; ");
-          const stuck = near.holders.some((h) => h.inHouse);
-          refusals.push(
-            stuck
-              ? `There is a ${name} free every night, but no one ${name} is free for all of ${span}. Room ${near.roomNumber} is free except when it is ${who} — their guest is in the room then. Choose particular rooms night by night, or another type.`
-              : `There is a ${name} free every night, but no one ${name} is free for all of ${span}. Room ${near.roomNumber} is free except when it is ${who} — move ${near.holders.length === 1 ? "that booking" : "those bookings"} to another room, or choose particular rooms night by night.`,
-          );
-        } else {
-          refusals.push(
-            `There is a ${name} free every night, but no one ${name} is free for all of ${span} — rooms held for other guests are in the way. Choose particular rooms night by night, or another type.`,
-          );
-        }
+        if (culprit && offer.length > 0) makeRoom.push({ roomTypeId: typeId, typeName: name, nights: culprit.run.nights, span, rooms: offer });
+        refusals.push(noSingleRoomWords(world, type.roomIds, worldItems, mineItems, culpritAt >= 0 ? mineItems[culpritAt] : null, name, stayNights, offer));
       }
       continue;
     }
@@ -534,6 +524,48 @@ export function checkBookingRooms(
     moves,
     makeRoom,
   };
+}
+
+/**
+ * Why a room type free every night still does not fit, in plain words (2026-11-30, operator: "can't it
+ * be a simple understandable message like, there is only 3 deluxe double rooms free for every night in
+ * the date range"): how many rooms of the type are free on all those nights, how many are asked, and
+ * the nearest room with the nights in the way.
+ */
+function noSingleRoomWords(
+  world: World,
+  roomIds: string[],
+  worldItems: WorldItem[],
+  mineItems: PlacementItem[],
+  target: PlacementItem | null,
+  name: string,
+  stayNights: string[],
+  offer: MakeRoomOffer["rooms"],
+): string {
+  const nights = target ? target.nights : stayNights.map((d) => world.index.get(d)!);
+  const wanted = new Set(nights);
+  const first = world.chart.nights[nights[0]];
+  const checkOut = nextYmd(world.chart.nights[nights[nights.length - 1]]);
+  const range = nights.length === 1 ? `the night of ${dayLabel(first)}` : `all ${nights.length} nights (${dayLabel(first)} to ${dayLabel(checkOut)})`;
+  const freeAll = roomIds.filter(
+    (r) => !nights.some((n) => world.unusable.get(r)?.has(n)) && !worldItems.some((it) => (it.fixedRoomId ?? it.currentRoomId) === r && it.nights.some((n) => wanted.has(n))),
+  ).length;
+  const asked = target ? mineItems.filter((m) => nights.every((n) => m.nights.includes(n))).length : 0;
+  const rooms = (k: number) => `${k} ${name} ${k === 1 ? "room" : "rooms"}`;
+  const head =
+    asked > freeAll
+      ? freeAll === 0
+        ? `No ${name} room is free on ${range} — ${asked} ${asked === 1 ? "is" : "are"} asked.`
+        : `Only ${rooms(freeAll)} ${freeAll === 1 ? "is" : "are"} free on ${range} — ${asked} ${asked === 1 ? "is" : "are"} asked.`
+      : `No ${name} room is free on ${range} for one of the rooms asked — other bookings have each one on some night.`;
+  const near = offer[0];
+  if (!near) return `${head} Pick the rooms by number, night by night, or another room type.`;
+  const whoseName = (booking: string) => booking.replace(/\s*\([^)]*\)\s*$/, "");
+  const days = near.holders.map((h) => `${h.nights.map(dayLabel).join(" and ")} (${whoseName(h.booking)})`).join(" and ");
+  if (near.holders.some((h) => h.inHouse)) {
+    return `${head} Room ${near.roomNumber} is free except on ${days}, when a guest is staying in it. Pick the rooms by number, night by night, or another room type.`;
+  }
+  return `${head} Room ${near.roomNumber} is free except on ${days} — move ${near.holders.length === 1 ? "that booking" : "those bookings"} to another room, or pick the rooms by number, night by night.`;
 }
 
 /**

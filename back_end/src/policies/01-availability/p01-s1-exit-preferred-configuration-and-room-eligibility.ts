@@ -92,7 +92,7 @@ export function enforcePreferredPickFitsStayForS1Exit(input: Parameters<typeof p
 
 export function enforcePreferredAvailabilityConfigurationNotStaleForS1Exit(input: { isStale: boolean }) {
   if (!input.isStale) return;
-  throw new StageGateBlockedError("Preferred configuration is stale", "PREFERRED_CONFIGURATION_STALE");
+  throw new StageGateBlockedError("The house's answer for these rooms is out of date — ask the house again, then save the rooms", "PREFERRED_CONFIGURATION_STALE");
 }
 
 export function enforceDeficientAcknowledgementsWhenRequiredForS1Exit(input: {
@@ -105,7 +105,7 @@ export function enforceDeficientAcknowledgementsWhenRequiredForS1Exit(input: {
   const da = input.deficientAcknowledgements;
   if (da && Array.isArray(da) && da.length > 0) return;
   if (da && !Array.isArray(da)) return;
-  throw new StageGateBlockedError("DEFICIENT acknowledgement required", "DEFICIENT_ACK_REQUIRED");
+  throw new StageGateBlockedError("A room chosen has a fault reported — say you know about it before moving on", "DEFICIENT_ACK_REQUIRED");
 }
 
 export function enforceSelectedRoomNotMaintenanceOrBlockedForS1Exit(input: {
@@ -118,9 +118,9 @@ export function enforceSelectedRoomNotMaintenanceOrBlockedForS1Exit(input: {
     (r) => r.inventoryId === input.selectedRoomId || r.roomId === input.selectedRoomId,
   );
   if (unavailable?.unavailabilityReason === "MAINTENANCE_CONFLICT") {
-    throw new StageGateBlockedError("Selected option has maintenance conflict", "MAINTENANCE_CONFLICT");
+    throw new StageGateBlockedError("A room chosen is under maintenance on these dates — choose another room", "MAINTENANCE_CONFLICT");
   }
   if (unavailable?.unavailabilityReason === "BLOCKED") {
-    throw new StageGateBlockedError("Selected option is blocked", "ROOM_BLOCKED");
+    throw new StageGateBlockedError("A room chosen is blocked — choose another room", "ROOM_BLOCKED");
   }
 }

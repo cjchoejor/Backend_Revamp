@@ -238,8 +238,8 @@ export async function ensureQuietPlacement(
     if (!res.ok) {
       refusals.push(
         res.reason === "COUNT"
-          ? `Not enough ${type.name} free over these nights for this booking`
-          : `No ${type.name} is free for this booking's whole stay`,
+          ? `Not enough ${type.name} rooms are free on these nights for this booking`
+          : `No ${type.name} room is free on every night of this booking's stay`,
       );
       continue;
     }
@@ -428,7 +428,7 @@ async function planByType(
       if (c > 0) m.set(t.roomTypeId, (m.get(t.roomTypeId) ?? 0) + c);
     }
     const total = [...m.values()].reduce((a, b) => a + b, 0);
-    if (asked > 0 && total !== asked) refusals.push(`${dayWords(date)} has ${total} room${total === 1 ? "" : "s"} — the booking asks for ${asked}`);
+    if (asked > 0 && total !== asked) refusals.push(`On ${dayWords(date)} ${total} ${total === 1 ? "room is" : "rooms are"} set — the booking asks for ${asked}`);
     counts.set(date, m);
   }
   for (const d of given.keys()) if (!nights.includes(d)) refusals.push(`${dayWords(d)} is not a night of the stay`);
@@ -450,7 +450,11 @@ async function planByType(
     for (const [t, n] of fixedOfType) {
       if ((m.get(t) ?? 0) < n) {
         const rooms = fixed.filter((f) => f.roomTypeId === t).map((f) => world.roomNumberOf.get(f.roomId)).join(", ");
-        refusals.push(`Room ${rooms} is a ${typeName(t)}, but only ${m.get(t) ?? 0} ${typeName(t)} ${(m.get(t) ?? 0) === 1 ? "is" : "are"} set on ${dayWords(date)}`);
+        refusals.push(
+          (m.get(t) ?? 0) === 0
+            ? `Room ${rooms} ${n === 1 ? "is" : "are"} kept for the guest, but no ${typeName(t)} is set on ${dayWords(date)} — set at least ${n}`
+            : `Room ${rooms} ${n === 1 ? "is" : "are"} kept for the guest, but only ${m.get(t)} ${typeName(t)} ${m.get(t) === 1 ? "is" : "are"} set on ${dayWords(date)} — set at least ${n}`,
+        );
       }
     }
   }
@@ -474,7 +478,7 @@ async function planByType(
       for (const r of placedRooms) {
         for (const n of r.nights) {
           if (!n.fixed && n.roomId && faulty.has(n.roomId)) {
-            refusals.push(`The only ${typeName(n.roomTypeId)} left on ${dayWords(n.date)} is Room ${world.roomNumberOf.get(n.roomId)}, which has an open fault — ask for it as a particular room to take it`);
+            refusals.push(`On ${dayWords(n.date)} the only ${typeName(n.roomTypeId)} left is Room ${world.roomNumberOf.get(n.roomId)}, which has a fault reported — pick it by number to take it`);
             break;
           }
         }
@@ -624,7 +628,7 @@ function planChosenRooms(e: Loaded, world: World, picks: Array<{ fromRoomId: str
         throw new ValidationError(
           clash.outOfOrder
             ? `Room ${num(p.toRoomId)} is out of order on one of these nights`
-            : `Room ${num(p.toRoomId)} is held for ${other ? world.bookingName.get(other.entryId) : "another booking"} — chosen by number or already handed out`,
+            : `Room ${num(p.toRoomId)} is taken by ${other ? world.bookingName.get(other.entryId) : "another booking"}, who chose it by number or already has it — it cannot be moved`,
         );
       }
     }
@@ -632,8 +636,8 @@ function planChosenRooms(e: Loaded, world: World, picks: Array<{ fromRoomId: str
       const sat = [...new Set(worldItems.filter((w) => w.currentRoomId && tos.has(w.currentRoomId)).map((w) => world.bookingName.get(w.entryId) ?? "another booking"))];
       throw new ValidationError(
         sat.length
-          ? `${[...tos].map((t) => `Room ${num(t)}`).join(" and ")} ${tos.size === 1 ? "is" : "are"} held for ${sat.join(" and ")} — no other ${type.name} is free for them to move to`
-          : `${[...tos].map((t) => `Room ${num(t)}`).join(" and ")} cannot be given to this booking — the other ${type.name} rooms cannot make way`,
+          ? `${[...tos].map((t) => `Room ${num(t)}`).join(" and ")} ${tos.size === 1 ? "is" : "are"} taken by ${sat.join(" and ")}, and no other ${type.name} is free to move them to`
+          : `${[...tos].map((t) => `Room ${num(t)}`).join(" and ")} cannot be given to this booking — no other ${type.name} is free to move the other bookings to`,
       );
     }
     for (const it of mine) if (it.currentRoomId) ownMap.set(it.currentRoomId, res.roomOf.get(it.id)!);
@@ -873,15 +877,15 @@ function planMakeWay(
     throw new ValidationError(
       clash.outOfOrder
         ? `Room ${num(toRoomId)} is out of order on one of these nights`
-        : `Room ${num(toRoomId)} is held for ${other ? world.bookingName.get(other.entryId) : "another booking"} — chosen by number or already handed out`,
+        : `Room ${num(toRoomId)} is taken by ${other ? world.bookingName.get(other.entryId) : "another booking"}, who chose it by number or already has it — it cannot be moved`,
     );
   }
   if (!res.ok) {
     const sat = [...new Set(worldItems.filter((w) => w.currentRoomId === toRoomId && w.nights.some((n) => idx.includes(n))).map((w) => world.bookingName.get(w.entryId) ?? "another booking"))];
     throw new ValidationError(
       sat.length
-        ? `Room ${num(toRoomId)} is held for ${sat.join(" and ")} — no other ${type.name} is free for them to move to`
-        : `Room ${num(toRoomId)} cannot be given — the other ${type.name} rooms cannot make way`,
+        ? `Room ${num(toRoomId)} is taken by ${sat.join(" and ")}, and no other ${type.name} is free to move them to`
+        : `Room ${num(toRoomId)} cannot be given — no other ${type.name} is free to move the other bookings to`,
     );
   }
   const moves: Array<{ entryId: string; fromRoomId: string; toRoomId: string }> = [];

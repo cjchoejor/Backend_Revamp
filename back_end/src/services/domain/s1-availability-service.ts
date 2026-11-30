@@ -768,7 +768,7 @@ export async function selectOption(
 ) {
   const cfg = await prisma.availabilityConfiguration.findUnique({ where: { id: configId } });
   if (!cfg) throw new NotFoundError("AvailabilityConfiguration");
-  if (cfg.isStale) throw new ValidationError("configuration is stale");
+  if (cfg.isStale) throw new ValidationError("The house's answer is out of date — ask the house again; your picks are kept");
   // Sealed records are read-only — a selection can't be recorded against an expired/cancelled/
   // closed booking (reported: room selection saved onto an EXPIRED entry from the desk).
   const owningEntry = await prisma.entry.findUnique({ where: { id: cfg.entryId }, select: { status: true } });
@@ -798,7 +798,7 @@ export async function selectOption(
     rawIds = [input.roomId];
   }
   const selectedRoomIds = Array.from(new Set(rawIds.map((r) => r.trim()).filter(Boolean)));
-  if (selectedRoomIds.length === 0) throw new ValidationError("At least one roomId is required");
+  if (selectedRoomIds.length === 0) throw new ValidationError("Pick at least one room");
 
   // Load all selected rooms once + compute per-room deficient status. Fetched BEFORE the
   // availability guard so a rejection can name the room the operator clicked ("Room 307") rather
@@ -809,6 +809,9 @@ export async function selectOption(
   });
   if (rooms.length !== selectedRoomIds.length) throw new NotFoundError("Room");
   const roomLabel = (id: string) => rooms.find((r) => r.id === id)?.roomNumber ?? id;
+  // A night in words, "3 Dec" (2026-11-30: the refusals are read at the desk).
+  const nightWords = (d: string) =>
+    new Date(`${String(d).slice(0, 10)}T00:00:00.000Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
   // Guard: each selection must be present in the persisted resultSet and not in the
   // unavailable bucket. Fail-fast per id so the operator sees exactly which one's bad.
@@ -867,9 +870,9 @@ export async function selectOption(
         if (occ) {
           const holder = occ.guestName ?? occ.agentName ?? null;
           throw new ValidationError(
-            `Room ${roomLabel(id)} is not free on ${String(night.date).slice(0, 10)} — ${
-              occ.source === "HOLD" ? "held" : "reserved"
-            }${holder ? ` by ${holder}` : ""}${occ.entryReferenceNumber ? ` (${occ.entryReferenceNumber})` : ""}. Pick another room for that night.`,
+            `Room ${roomLabel(id)} is taken on ${nightWords(night.date)} — ${occ.source === "HOLD" ? "held" : "reserved"}${holder ? ` for ${holder}` : ""}${
+              occ.entryReferenceNumber ? ` (${occ.entryReferenceNumber})` : ""
+            }. Move that booking to another room, or pick another room for that night.`,
           );
         }
         // Not free, not occupied on this night → not in the breakdown at all. Leave it to the
@@ -884,14 +887,20 @@ export async function selectOption(
     if (clearedPerNight.has(id) && !unresolvedPerNight.has(id)) continue;
     if (unavailableById.has(id)) {
       const u = unavailableById.get(id);
-      throw new ValidationError(
-        `Room ${roomLabel(id)} is not selectable (unavailableReason=${u.unavailabilityReason ?? "UNKNOWN"})`,
-      );
+      const why =
+        u.unavailabilityReason === "CLAIMED"
+          ? "another booking has it on these dates"
+          : u.unavailabilityReason === "BLOCKED"
+            ? "it is blocked"
+            : u.unavailabilityReason === "MAINTENANCE_CONFLICT"
+              ? "it is under maintenance on these dates"
+              : u.unavailabilityReason === "PHYSICAL_NOT_READY"
+                ? "it is not ready for these dates"
+                : "it is not free on these dates";
+      throw new ValidationError(`Room ${roomLabel(id)} cannot be picked — ${why}`);
     }
     if (!availableIds.has(id)) {
-      throw new ValidationError(
-        `Room ${roomLabel(id)} must be selected from the persisted AvailabilityConfiguration resultSet`,
-      );
+      throw new ValidationError(`Room ${roomLabel(id)} was not in the house's answer for these dates — ask the house again`);
     }
   }
   const perRoom = selectedRoomIds.map((id) => {
@@ -902,7 +911,7 @@ export async function selectOption(
 
   const anyDeficient = perRoom.some((r) => r.isDeficient);
   if (anyDeficient && !input.deficientAcknowledgements) {
-    throw new ValidationError("deficientAcknowledgements is required when any selected room is DEFICIENT");
+    throw new ValidationError("A room picked has a fault reported — say you know about it to pick it");
   }
 
   // Per-night specific validation. Every night must have the same number of picks (matching
@@ -921,7 +930,7 @@ export async function selectOption(
     for (const n of normalisedPerNight) {
       if (n.roomIds.length !== requiredRooms) {
         throw new ValidationError(
-          `Night ${n.date} has ${n.roomIds.length} rooms selected; expected ${requiredRooms} (matching Entry.numberOfRooms).`,
+          `On ${nightWords(n.date)} ${n.roomIds.length} ${n.roomIds.length === 1 ? "room is" : "rooms are"} picked — the booking asks for ${requiredRooms}`,
         );
       }
     }
@@ -939,7 +948,7 @@ export async function selectOption(
       const supplied = new Set(normalisedPerNight.map((n) => n.date));
       const missing = expected.filter((d) => !supplied.has(d));
       if (missing.length > 0) {
-        throw new ValidationError(`perNight is missing selections for ${missing.length} night(s): ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? "…" : ""}`);
+        throw new ValidationError(`No rooms are picked for ${missing.slice(0, 5).map(nightWords).join(", ")}${missing.length > 5 ? ` and ${missing.length - 5} more nights` : ""}`);
       }
     }
   }
