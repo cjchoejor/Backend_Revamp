@@ -23,7 +23,7 @@ export async function createCommunicationTemplate(
   actorId: string,
 ) {
   const templateKey = input.templateKey.trim();
-  if (!templateKey) throw new ValidationError("templateKey is required");
+  if (!templateKey) throw new ValidationError("Give the template a short name");
 
   return prisma.$transaction(async (tx) => {
     const created = await tx.communicationTemplate.create({
@@ -63,7 +63,7 @@ export async function updateCommunicationTemplate(
   actorId: string,
 ) {
   const existing = await prisma.communicationTemplate.findUnique({ where: { id } });
-  if (!existing) throw new NotFoundError("CommunicationTemplate");
+  if (!existing) throw new NotFoundError("Message template");
 
   return prisma.$transaction(async (tx) => {
     await captureSnapshotTx(tx, { entityType: "CommunicationTemplate", entityId: id, actorId });
@@ -150,7 +150,7 @@ export async function createInvoiceTemplate(
   actorId: string,
 ) {
   const templateKey = input.templateKey.trim();
-  if (!templateKey || !input.title.trim()) throw new ValidationError("templateKey and title are required");
+  if (!templateKey || !input.title.trim()) throw new ValidationError("Give the template a short name and a title");
 
   return prisma.$transaction(async (tx) => {
     const created = await tx.invoiceTemplate.create({
@@ -182,7 +182,7 @@ export async function updateInvoiceTemplate(
   actorId: string,
 ) {
   const existing = await prisma.invoiceTemplate.findUnique({ where: { id } });
-  if (!existing) throw new NotFoundError("InvoiceTemplate");
+  if (!existing) throw new NotFoundError("Invoice template");
 
   return prisma.$transaction(async (tx) => {
     await captureSnapshotTx(tx, { entityType: "InvoiceTemplate", entityId: id, actorId });
@@ -220,7 +220,7 @@ export async function createWorkOrderTemplate(
   actorId: string,
 ) {
   const templateKey = input.templateKey.trim();
-  if (!templateKey || !input.title.trim()) throw new ValidationError("templateKey and title are required");
+  if (!templateKey || !input.title.trim()) throw new ValidationError("Give the template a short name and a title");
 
   return prisma.$transaction(async (tx) => {
     const created = await tx.workOrderTemplate.create({

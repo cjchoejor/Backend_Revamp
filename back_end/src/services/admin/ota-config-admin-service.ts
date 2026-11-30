@@ -23,7 +23,7 @@ export async function getPollingInterval(prisma: PrismaClient) {
   return readActive(prisma, "ota.inbox.pollingIntervalSeconds");
 }
 export async function setPollingInterval(prisma: PrismaClient, seconds: number, actorId: string) {
-  if (!Number.isFinite(seconds) || seconds <= 0) throw new ValidationError("Polling interval must be a positive number of seconds");
+  if (!Number.isFinite(seconds) || seconds <= 0) throw new ValidationError("How often the inbox is read must be more than 0 seconds");
   return setKey(prisma, "ota.inbox.pollingIntervalSeconds", seconds, actorId);
 }
 
@@ -38,7 +38,7 @@ export async function getNoShowCutoff(prisma: PrismaClient) {
   return readActive(prisma, "noShow.cutoffMinutes");
 }
 export async function setNoShowCutoff(prisma: PrismaClient, minutes: number, actorId: string) {
-  if (!Number.isFinite(minutes) || minutes < 0) throw new ValidationError("No-show cutoff must be a non-negative number of minutes");
+  if (!Number.isFinite(minutes) || minutes < 0) throw new ValidationError("The no-show cut-off must be 0 minutes or more");
   return setKey(prisma, "noShow.cutoffMinutes", minutes, actorId);
 }
 

@@ -45,9 +45,9 @@ const ALLOWED_CONTACT_MODES: ContactMode[] = [
 ];
 
 function validateContactMode(v: unknown): ContactMode {
-  if (typeof v !== "string") throw new ValidationError("modeOfContact must be a string");
+  if (typeof v !== "string") throw new ValidationError("Pick how the agency is reached");
   if (!ALLOWED_CONTACT_MODES.includes(v as ContactMode)) {
-    throw new ValidationError(`modeOfContact must be one of: ${ALLOWED_CONTACT_MODES.join(", ")}`);
+    throw new ValidationError("Pick how the agency is reached: phone, email, WhatsApp, in person or other");
   }
   return v as ContactMode;
 }
@@ -71,7 +71,7 @@ export async function createTravelAgent(
   actorId: string,
   opts: { source?: "ADMIN" | "DESK" | "IMPORT" } = {},
 ) {
-  if (!input.displayName?.trim()) throw new ValidationError("displayName is required");
+  if (!input.displayName?.trim()) throw new ValidationError("Give the agency's name");
   const mode = input.modeOfContact != null ? validateContactMode(input.modeOfContact) : ContactMode.PHONE;
 
   return prisma.$transaction(async (tx) => {
@@ -122,7 +122,7 @@ export async function createTravelAgentFromDesk(
   actorId: string,
 ) {
   const displayName = input.displayName?.trim() ?? "";
-  if (!displayName) throw new ValidationError("The agency's name is required");
+  if (!displayName) throw new ValidationError("Give the agency's name");
   const existing = await prisma.travelAgent.findFirst({
     where: { isActive: true, displayName: { equals: displayName, mode: "insensitive" } },
     select: { id: true, displayName: true },
@@ -211,7 +211,7 @@ export async function addTravelAgentContact(
 ) {
   const existing = await prisma.travelAgent.findUnique({ where: { id } });
   if (!existing) throw new NotFoundError("TravelAgent");
-  if (!contact?.name?.trim()) throw new ValidationError("name is required");
+  if (!contact?.name?.trim()) throw new ValidationError("Give the contact person's name");
 
   const result = appendContact(existing.coordinators, contact);
   if (!result.added) {

@@ -48,9 +48,9 @@ const ALLOWED_CONTACT_MODES: ContactMode[] = [
 ];
 
 function validateContactMode(v: unknown): ContactMode {
-  if (typeof v !== "string") throw new ValidationError("modeOfContact must be a string");
+  if (typeof v !== "string") throw new ValidationError("Pick how the company is reached");
   if (!ALLOWED_CONTACT_MODES.includes(v as ContactMode)) {
-    throw new ValidationError(`modeOfContact must be one of: ${ALLOWED_CONTACT_MODES.join(", ")}`);
+    throw new ValidationError("Pick how the company is reached: phone, email, WhatsApp, in person or other");
   }
   return v as ContactMode;
 }
@@ -69,7 +69,7 @@ export async function getCorporateAccount(prisma: PrismaClient, id: string) {
 }
 
 export async function createCorporateAccount(prisma: PrismaClient, input: CorporateAccountInput, actorId: string, opts: { source?: "ADMIN" | "IMPORT" } = {}) {
-  if (!input.displayName?.trim()) throw new ValidationError("displayName is required");
+  if (!input.displayName?.trim()) throw new ValidationError("Give the company's name");
   const mode = input.modeOfContact != null ? validateContactMode(input.modeOfContact) : ContactMode.EMAIL;
 
   return prisma.$transaction(async (tx) => {
@@ -160,7 +160,7 @@ export async function addCorporateAccountContact(
 ) {
   const existing = await prisma.corporateAccount.findUnique({ where: { id } });
   if (!existing) throw new NotFoundError("CorporateAccount");
-  if (!contact?.name?.trim()) throw new ValidationError("name is required");
+  if (!contact?.name?.trim()) throw new ValidationError("Give the contact person's name");
 
   const result = appendContact(existing.coordinators, contact);
   if (!result.added) {

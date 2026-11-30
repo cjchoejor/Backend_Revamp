@@ -26,7 +26,7 @@ export async function getPackage(prisma: PrismaClient, id: string) {
 
 export async function createPackage(prisma: PrismaClient, input: PackageInput, actorId: string) {
   const name = input.name.trim();
-  if (!name) throw new ValidationError("name is required");
+  if (!name) throw new ValidationError("Give the package a name");
 
   return prisma.$transaction(async (tx) => {
     const created = await tx.packageRegistry.create({
@@ -107,7 +107,7 @@ export async function deactivatePackage(prisma: PrismaClient, id: string, actorI
 export async function reactivatePackage(prisma: PrismaClient, id: string, actorId: string) {
   const existing = await prisma.packageRegistry.findUnique({ where: { id } });
   if (!existing) throw new NotFoundError("PackageRegistry");
-  if (existing.isActive) throw new ValidationError("Package is already active");
+  if (existing.isActive) throw new ValidationError("This package is already in use");
   return prisma.$transaction(async (tx) => {
     await captureSnapshotTx(tx, { entityType: "PackageRegistry", entityId: id, actorId });
     const updated = await tx.packageRegistry.update({ where: { id }, data: { isActive: true } });

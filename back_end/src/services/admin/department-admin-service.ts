@@ -18,13 +18,13 @@ export async function createDepartment(
 ) {
   const departmentCode = input.departmentCode.trim();
   const departmentName = input.departmentName.trim();
-  if (!departmentCode) throw new ValidationError("departmentCode is required");
-  if (!departmentName) throw new ValidationError("departmentName is required");
+  if (!departmentCode) throw new ValidationError("Give the department a short code");
+  if (!departmentName) throw new ValidationError("Give the department a name");
 
   // Reject a duplicate code with a clear message rather than letting the unique
   // constraint surface as a raw 500 (the DB constraint remains the backstop).
   const existingWithCode = await prisma.department.findFirst({ where: { departmentCode } });
-  if (existingWithCode) throw new ValidationError(`Department code "${departmentCode}" already exists`);
+  if (existingWithCode) throw new ValidationError(`Another department already uses the code "${departmentCode}" — pick another`);
 
   return prisma.$transaction(async (tx) => {
     const id = await allocateReadableId(tx, "DEPARTMENT" as const);
@@ -61,7 +61,7 @@ export async function updateDepartment(
   if (!existing) throw new NotFoundError("Department");
 
   if (input.expectedVersion !== undefined && input.expectedVersion !== existing.version) {
-    throw new ValidationError("Department was updated concurrently — refresh and retry");
+    throw new ValidationError("This department was changed on another screen a moment ago — open it again, then make the change");
   }
 
   return prisma.$transaction(async (tx) => {

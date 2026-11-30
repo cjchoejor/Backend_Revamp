@@ -71,13 +71,13 @@ function validateAssignments(map: IdPrefixAssignmentMap): void {
     const prefix = map[entity];
     if (!isValidPrefix(prefix)) {
       throw new ValidationError(
-        `Invalid prefix for ${entity}: "${prefix}". Must be 2-4 uppercase letters.`,
+        `"${prefix}" can't be the prefix for ${entity.toLowerCase().replace(/_/g, " ")} — a prefix is 2 to 4 capital letters`,
       );
     }
     const owner = seen.get(prefix);
     if (owner) {
       throw new ValidationError(
-        `Prefix "${prefix}" is already used by ${owner}. Each entity must have a unique prefix.`,
+        `"${prefix}" would be the prefix for both ${String(owner).toLowerCase().replace(/_/g, " ")} and ${entity.toLowerCase().replace(/_/g, " ")} — each kind of number needs its own`,
       );
     }
     seen.set(prefix, entity);
@@ -97,12 +97,12 @@ export async function setIdPrefix(
   notes?: string | null,
 ): Promise<IdPrefixEntry[]> {
   if (!READABLE_ID_ENTITIES.includes(entity)) {
-    throw new ValidationError(`Unknown entity: ${entity}`);
+    throw new ValidationError(`"${entity}" is not one of the numbered records`);
   }
   const normalized = newPrefix.trim().toUpperCase();
   if (!isValidPrefix(normalized)) {
     throw new ValidationError(
-      `Invalid prefix "${newPrefix}". Must be 2-4 uppercase letters (A-Z) only.`,
+      `"${newPrefix}" can't be a prefix — a prefix is 2 to 4 capital letters, A to Z`,
     );
   }
 

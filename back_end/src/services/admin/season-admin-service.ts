@@ -27,7 +27,7 @@ async function assertNoOverlap(
     },
   });
   if (overlapping) {
-    throw new ValidationError(`Season date range overlaps active season "${overlapping.name}"`);
+    throw new ValidationError(`These dates fall inside the season "${overlapping.name}" — seasons can't overlap`);
   }
 }
 
@@ -46,7 +46,7 @@ export async function getSeason(prisma: PrismaClient, id: string) {
 
 export async function createSeason(prisma: PrismaClient, input: SeasonInput, actorId: string) {
   const name = input.name.trim();
-  if (!name) throw new ValidationError("name is required");
+  if (!name) throw new ValidationError("Give the season a name");
   const start = new Date(input.startDate);
   const end = new Date(input.endDate);
   await requiredControlCheck({ surfaceName: "season_calendar", proposedChange: { ...input, startDate: start, endDate: end }, operationType: "CREATE", actorId });
@@ -135,7 +135,7 @@ export async function deactivateSeason(prisma: PrismaClient, id: string, actorId
 export async function reactivateSeason(prisma: PrismaClient, id: string, actorId: string) {
   const existing = await prisma.seasonCalendar.findUnique({ where: { id } });
   if (!existing) throw new NotFoundError("SeasonCalendar");
-  if (existing.isActive) throw new ValidationError("Season is already active");
+  if (existing.isActive) throw new ValidationError("This season is already in use");
   await assertNoOverlap(prisma, existing.startDate, existing.endDate, id);
   return prisma.$transaction(async (tx) => {
     await captureSnapshotTx(tx, { entityType: "SeasonCalendar", entityId: id, actorId });

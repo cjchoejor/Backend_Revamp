@@ -21,7 +21,7 @@ export async function listChannels(prisma: PrismaClient) {
 export async function getChannel(prisma: PrismaClient, channelId: string) {
   const row = await getActiveConfigEntry(prisma, CHANNELS_KEY);
   const channels = (row?.configValue as Record<string, unknown>) ?? {};
-  if (!(channelId in channels)) throw new NotFoundError("CommunicationChannel");
+  if (!(channelId in channels)) throw new NotFoundError("Channel");
   return maskSecrets(channels[channelId]);
 }
 
@@ -31,7 +31,7 @@ export async function updateChannel(
   input: Record<string, unknown>,
   actorId: string,
 ) {
-  if (!channelId.trim()) throw new ValidationError("channelId is required");
+  if (!channelId.trim()) throw new ValidationError("Pick the channel first");
 
   const row = await getActiveConfigEntry(prisma, CHANNELS_KEY);
   const channels = ((row?.configValue as Record<string, unknown>) ?? {}) as Record<string, unknown>;

@@ -20,7 +20,7 @@ export async function saveVipRouting(
   actorId: string,
 ) {
   const vipTier = input.vipTier.trim();
-  if (!vipTier) throw new ValidationError("vipTier is required");
+  if (!vipTier) throw new ValidationError("Pick the VIP tier");
 
   return prisma.$transaction(async (tx) => {
     const existing = await tx.vipNotificationRoutingConfig.findFirst({
@@ -83,7 +83,7 @@ export async function deactivateVipRouting(prisma: PrismaClient, id: string, act
 export async function reactivateVipRouting(prisma: PrismaClient, id: string, actorId: string) {
   const existing = await prisma.vipNotificationRoutingConfig.findUnique({ where: { id } });
   if (!existing) throw new NotFoundError("VipNotificationRoutingConfig");
-  if (existing.isActive) throw new ValidationError("Routing is already active");
+  if (existing.isActive) throw new ValidationError("This VIP alert setting is already in use");
   // Active routings are unique per tier; deactivate any conflict before reactivating this one.
   const conflict = await prisma.vipNotificationRoutingConfig.findFirst({
     where: { vipTier: existing.vipTier, isActive: true, id: { not: id } },

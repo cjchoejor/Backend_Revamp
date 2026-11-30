@@ -11,10 +11,10 @@ const usernameSchema = z
   .string()
   .min(3)
   .max(32)
-  .regex(/^[a-z0-9._-]+$/i, "username must be 3–32 chars, letters/digits/./_/- only");
+  .regex(/^[a-z0-9._-]+$/i, "A username is 3 to 32 letters or digits; it may also use . _ and -");
 
 // PIN: exactly 4 digits. Business rule set with the user.
-const pinSchema = z.string().regex(/^\d{4}$/u, "pin must be exactly 4 digits");
+const pinSchema = z.string().regex(/^\d{4}$/u, "The PIN is 4 digits");
 
 export const createStaffRequestSchema = z.object({
   title: z.string().trim().max(20).optional().nullable(),

@@ -28,7 +28,7 @@ export async function createFeedbackTemplate(
   actorId: string,
 ) {
   const templateKey = input.templateKey.trim();
-  if (!templateKey) throw new ValidationError("templateKey is required");
+  if (!templateKey) throw new ValidationError("Give the survey a short name");
   return prisma.$transaction(async (tx) => {
     const created = await tx.feedbackSurveyTemplate.create({
       data: { templateKey, title: input.title.trim(), questions: input.questions, createdBy: actorId },
@@ -97,7 +97,7 @@ export async function deactivateFeedbackTemplate(prisma: PrismaClient, id: strin
 export async function reactivateFeedbackTemplate(prisma: PrismaClient, id: string, actorId: string) {
   const existing = await prisma.feedbackSurveyTemplate.findUnique({ where: { id } });
   if (!existing) throw new NotFoundError("FeedbackSurveyTemplate");
-  if (existing.isActive) throw new ValidationError("Template is already active");
+  if (existing.isActive) throw new ValidationError("This survey is already in use");
   return prisma.$transaction(async (tx) => {
     await captureSnapshotTx(tx, { entityType: "FeedbackSurveyTemplate", entityId: id, actorId });
     const updated = await tx.feedbackSurveyTemplate.update({ where: { id }, data: { isActive: true } });
@@ -160,9 +160,9 @@ export async function setCommissionRateOnAgentProfile(
   effectiveFrom?: string | Date,
 ) {
   const agent = await prisma.agentProfile.findUnique({ where: { id: agentProfileId } });
-  if (!agent) throw new NotFoundError("AgentProfile");
+  if (!agent) throw new NotFoundError("Agent profile");
   if (!Number.isFinite(rate) || rate < 0 || rate > 1) {
-    throw new ValidationError("Commission rate must be a fraction between 0 and 1");
+    throw new ValidationError("The commission must be between 0% and 100%");
   }
   const effDate = effectiveFrom ? new Date(effectiveFrom) : new Date();
 

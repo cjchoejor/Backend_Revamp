@@ -2,7 +2,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { NotFoundError, ValidationError } from "../../lib/errors.js";
 import { getActiveConfigEntry } from "../../lib/config-store.js";
 import { isSystemSeedSetBy, supersedeConfigurationEntry } from "../../lib/admin/supersede-configuration.js";
-import { getConfigKeyMeta, ownerSurfaceHint } from "../../lib/admin/config-key-registry.js";
+import { getConfigKeyMeta, settingProblemWords } from "../../lib/admin/config-key-registry.js";
 
 const FORBIDDEN_ZERO_KEYS = new Set([
   "expiry.s3.committedHoldTtlSeconds",
@@ -25,27 +25,24 @@ function assertConfigValueAllowed(configKey: string, value: unknown) {
 
   if (!meta) {
     if (STRICT_CONFIG_KEYS) {
-      throw new ValidationError(`Unknown configuration key "${configKey}" — no registered validator`);
+      throw new ValidationError(`"${configKey}" is not a setting the system knows — it can't be saved here`);
     }
   } else {
     if (meta.owner !== "ConfigurationService") {
-      const hint = ownerSurfaceHint(meta.owner);
       throw new ValidationError(
-        `Configuration key "${configKey}" is owned by ${meta.owner}` +
-          (hint ? ` — use its dedicated surface (${hint})` : "") +
-          " rather than the generic configuration route",
+        `"${configKey}" is saved on its own page in the admin console — change it there`,
       );
     }
     if (meta.validate) {
       const error = meta.validate(value);
-      if (error) throw new ValidationError(`${configKey} ${error}`);
+      if (error) throw new ValidationError(settingProblemWords(error));
     }
   }
 
   if (FORBIDDEN_ZERO_KEYS.has(configKey)) {
     const n = typeof value === "number" ? value : Number(value);
     if (Number.isFinite(n) && n <= 0) {
-      throw new ValidationError(`${configKey} must be a positive number`);
+      throw new ValidationError("The value must be more than 0");
     }
   }
 }

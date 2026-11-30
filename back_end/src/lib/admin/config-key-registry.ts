@@ -49,32 +49,32 @@ export interface ConfigKeyMeta {
 
 const positiveInt = (value: unknown): string | null => {
   const n = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(n) || n <= 0) return "must be a positive number";
+  if (!Number.isFinite(n) || n <= 0) return "The value must be more than 0";
   return null;
 };
 const nonNegativeInt = (value: unknown): string | null => {
   const n = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(n) || n < 0) return "must be a non-negative number";
+  if (!Number.isFinite(n) || n < 0) return "The value must be 0 or more";
   return null;
 };
 const isObject = (value: unknown): string | null =>
-  value && typeof value === "object" && !Array.isArray(value) ? null : "must be an object";
-const isArray = (value: unknown): string | null => (Array.isArray(value) ? null : "must be an array");
+  value && typeof value === "object" && !Array.isArray(value) ? null : "The value is not in the form this setting takes — open its form and save it again";
+const isArray = (value: unknown): string | null => (Array.isArray(value) ? null : "The value must be a list — open its form and save it again");
 const cronString = (value: unknown): string | null => {
-  if (typeof value !== "string") return "must be a cron string";
+  if (typeof value !== "string") return "The time does not read as a time";
   const parts = value.trim().split(/\s+/);
-  if (parts.length < 5 || parts.length > 6) return "must be a 5- or 6-field cron expression";
+  if (parts.length < 5 || parts.length > 6) return "The time does not read as a time";
   return null;
 };
 /** A time of day on the hotel's clock ("08:00"), or — an older row — a cron expression (2026-09-25). */
 const hotelTimeOrCron = (value: unknown): string | null => {
   if (typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value.trim())) return null;
   const c = cronString(value);
-  return c ? "must be a time of day (HH:MM, the hotel's clock) or a cron expression" : null;
+  return c ? "The time must be a time of day on the hotel's clock, like 08:00" : null;
 };
 const percentage = (value: unknown): string | null => {
   const n = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(n) || n < 0 || n > 100) return "must be a percentage between 0 and 100";
+  if (!Number.isFinite(n) || n < 0 || n > 100) return "The value must be a percentage from 0 to 100";
   return null;
 };
 
@@ -82,7 +82,7 @@ const own = (owner: ConfigOwner, validate?: ConfigKeyMeta["validate"]): ConfigKe
 
 /** A time of day, 24-hour "HH:MM". */
 const timeOfDay = (value: unknown): string | null =>
-  typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? null : "Must be a 24-hour time, HH:MM (e.g. 14:00)";
+  typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? null : "The time must read like 14:00";
 
 // --- registry -------------------------------------------------------------
 
@@ -144,7 +144,7 @@ export const CONFIG_KEY_REGISTRY: Record<string, ConfigKeyMeta> = {
   "advancePayment.escalationWindowSeconds": own("FinancialConfigurationService", positiveInt),
   // Who else may mark the money reconciled; the GM and admins always can (2026-11-05).
   "advancePayment.reconciliation.alsoAllowed": own("FinancialConfigurationService", (value) =>
-    Array.isArray(value) && value.every((v) => v === "L1" || v === "L2") ? null : "must be a list of L1 and L2",
+    Array.isArray(value) && value.every((v) => v === "L1" || v === "L2") ? null : "Pick who else may sign it off: the front desk, the FOM, or both",
   ),
   // Who may approve what (2026-11-26; lib/approval-roles.ts) — { L1, L2, L3 } true or false, an admin always may.
   ...Object.fromEntries(
@@ -155,8 +155,8 @@ export const CONFIG_KEY_REGISTRY: Record<string, ConfigKeyMeta> = {
     Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === "string" && v.trim().length > 0 && v.trim().length <= 80)
       ? new Set(value.map((v: string) => v.trim().toLowerCase())).size === value.length
         ? null
-        : "a bank is on the list twice"
-      : "must be a list of bank names, at least one",
+        : "A bank is on the list twice"
+      : "The list needs at least one bank, each with a name",
   ),
   "proformaInvoice.templates": own("FinancialConfigurationService", isObject),
   "damage.rateList": own("FinancialConfigurationService"),
@@ -221,6 +221,17 @@ export const CONFIG_KEY_REGISTRY: Record<string, ConfigKeyMeta> = {
 
 export function getConfigKeyMeta(configKey: string): ConfigKeyMeta | undefined {
   return CONFIG_KEY_REGISTRY[configKey];
+}
+
+/**
+ * A validator's answer as a sentence for the admin console (2026-11-30). The approval settings'
+ * checks live in lib/approval-roles.ts and answer in short codes; they are read here.
+ */
+export function settingProblemWords(problem: string): string {
+  if (/^must be \{ L1, L2, L3 \}/.test(problem) || /^L[1-3] must be true or false$/.test(problem) || /^unknown role/.test(problem)) {
+    return "Each role is May or May not — open the setting and save it again";
+  }
+  return problem.charAt(0).toUpperCase() + problem.slice(1);
 }
 
 export function ownerSurfaceHint(owner: ConfigOwner): string | null {

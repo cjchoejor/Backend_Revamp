@@ -28,7 +28,7 @@ export async function updateAIAgentConfig(prisma: PrismaClient, input: Record<st
   for (const [category, value] of Object.entries(trustLevels)) {
     const level = typeof value === "string" ? value : (value as any)?.trustLevel;
     if (level && !TRUST_LEVELS.has(level)) {
-      throw new ValidationError(`Invalid trust level "${level}" for intent category "${category}"`);
+      throw new ValidationError(`"${level}" is not one of the trust levels — pick one for ${category.toLowerCase().replace(/_/g, " ")}`);
     }
   }
 
@@ -53,10 +53,10 @@ export async function getProcessingLockTTLs(prisma: PrismaClient) {
 export async function setProcessingLockTTLs(prisma: PrismaClient, value: Record<string, unknown>, actorId: string) {
   for (const ch of PROCESSING_LOCK_CHANNELS) {
     if (value[ch] === undefined || value[ch] === null) {
-      throw new ValidationError(`Processing lock TTL missing for channel "${ch}" — all four channels required`);
+      throw new ValidationError(`Set how long a message is locked for ${ch.toLowerCase().replace(/_/g, " ")} — every channel needs a time`);
     }
     if (typeof value[ch] === "number" && (value[ch] as number) <= 0) {
-      throw new ValidationError(`Processing lock TTL for "${ch}" must be positive`);
+      throw new ValidationError(`How long a message is locked for ${ch.toLowerCase().replace(/_/g, " ")} must be more than 0`);
     }
   }
   return prisma.$transaction((tx) => supersedeConfigurationEntry(tx, { configKey: PROCESSING_LOCK_KEY, configValue: value as Prisma.InputJsonValue, actorId }));

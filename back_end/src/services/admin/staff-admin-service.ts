@@ -7,6 +7,7 @@ import { captureSnapshotTx } from "../../lib/admin/entity-version-snapshot.js";
 import { allocateReadableId } from "../../lib/readable-id.js";
 
 const LEVELS: ActorLevel[] = [ActorLevel.L1, ActorLevel.L2, ActorLevel.L3, ActorLevel.L4];
+const LEVEL_WORD: Record<string, string> = { L1: "front desk", L2: "FOM", L3: "GM", L4: "administrator" };
 
 const STAFF_SELECT = {
   id: true,
@@ -55,30 +56,30 @@ export async function createStaff(
   },
   actorId: string,
 ) {
-  if (!input.fullName.trim()) throw new ValidationError("fullName is required");
-  if (!input.username?.trim()) throw new ValidationError("username is required");
-  if (!input.role.trim()) throw new ValidationError("role is required");
+  if (!input.fullName.trim()) throw new ValidationError("Give the person's name");
+  if (!input.username?.trim()) throw new ValidationError("Give the person a username");
+  if (!input.role.trim()) throw new ValidationError("Pick the person's role");
   // Zod already enforces "^\d{4}$" at the route boundary; belt-and-suspenders here for direct callers.
-  if (!/^\d{4}$/.test(input.pin)) throw new ValidationError("pin must be exactly 4 digits");
-  if (!LEVELS.includes(input.actorLevel)) throw new ValidationError("invalid actorLevel");
+  if (!/^\d{4}$/.test(input.pin)) throw new ValidationError("The PIN is 4 digits");
+  if (!LEVELS.includes(input.actorLevel)) throw new ValidationError("Pick the person's level: front desk, FOM, GM or administrator");
 
   const username = input.username.trim().toLowerCase();
   const idle = input.idleThresholdSeconds ?? 600;
   const hard = input.hardLogoutThresholdSeconds ?? 28800;
   if (idle <= 0 || hard <= 0 || idle >= hard) {
-    throw new ValidationError("idleThresholdSeconds must be positive and less than hardLogoutThresholdSeconds");
+    throw new ValidationError("The screen must lock before it signs out — make the lock time shorter than the sign-out time");
   }
 
   // Reject username collision up-front with a specific error so the admin UI can highlight the field.
   const dupe = await prisma.staffUser.findUnique({ where: { username } });
-  if (dupe) throw new ValidationError(`username '${username}' is already taken`);
+  if (dupe) throw new ValidationError(`The username "${username}" is already someone's — pick another`);
 
   // If roleId is supplied, verify it exists and matches actorLevel. Prevents silent mismatch.
   if (input.roleId) {
     const roleRow = await prisma.role.findUnique({ where: { id: input.roleId } });
-    if (!roleRow) throw new ValidationError("roleId not found");
+    if (!roleRow) throw new ValidationError("That role is not on file — pick the role again");
     if (roleRow.actorLevel !== input.actorLevel) {
-      throw new ValidationError(`role '${roleRow.roleCode}' expects actorLevel ${roleRow.actorLevel}, got ${input.actorLevel}`);
+      throw new ValidationError(`The role ${roleRow.displayName} is for the ${LEVEL_WORD[roleRow.actorLevel]} level, not the ${LEVEL_WORD[input.actorLevel]} — pick a role or level that match`);
     }
   }
 
@@ -139,11 +140,11 @@ export async function updateStaff(
   const idle = input.idleThresholdSeconds ?? existing.idleThresholdSeconds;
   const hard = input.hardLogoutThresholdSeconds ?? existing.hardLogoutThresholdSeconds;
   if (idle <= 0 || hard <= 0 || idle >= hard) {
-    throw new ValidationError("idleThresholdSeconds must be positive and less than hardLogoutThresholdSeconds");
+    throw new ValidationError("The screen must lock before it signs out — make the lock time shorter than the sign-out time");
   }
 
   if (input.actorLevel && !LEVELS.includes(input.actorLevel)) {
-    throw new ValidationError("invalid actorLevel");
+    throw new ValidationError("Pick the person's level: front desk, FOM, GM or administrator");
   }
 
   // Username uniqueness check (folded to lowercase) so we can return a nice error rather than
@@ -153,7 +154,7 @@ export async function updateStaff(
     usernameOut = input.username.trim().toLowerCase();
     if (usernameOut !== existing.username) {
       const dupe = await prisma.staffUser.findUnique({ where: { username: usernameOut } });
-      if (dupe) throw new ValidationError(`username '${usernameOut}' is already taken`);
+      if (dupe) throw new ValidationError(`The username "${usernameOut}" is already someone's — pick another`);
     }
   }
 
@@ -161,9 +162,9 @@ export async function updateStaff(
   const effectiveLevel = input.actorLevel ?? existing.actorLevel;
   if (input.roleId) {
     const roleRow = await prisma.role.findUnique({ where: { id: input.roleId } });
-    if (!roleRow) throw new ValidationError("roleId not found");
+    if (!roleRow) throw new ValidationError("That role is not on file — pick the role again");
     if (roleRow.actorLevel !== effectiveLevel) {
-      throw new ValidationError(`role '${roleRow.roleCode}' expects actorLevel ${roleRow.actorLevel}, got ${effectiveLevel}`);
+      throw new ValidationError(`The role ${roleRow.displayName} is for the ${LEVEL_WORD[roleRow.actorLevel]} level, not the ${LEVEL_WORD[effectiveLevel]} — pick a role or level that match`);
     }
   }
 
@@ -201,7 +202,7 @@ export async function updateStaff(
 }
 
 export async function resetStaffPin(prisma: PrismaClient, id: string, newPin: string, actorId: string) {
-  if (!newPin || newPin.length < 4) throw new ValidationError("pin must be at least 4 characters");
+  if (!newPin || newPin.length < 4) throw new ValidationError("The PIN is at least 4 digits");
   const existing = await prisma.staffUser.findUnique({ where: { id } });
   if (!existing) throw new NotFoundError("StaffUser");
 
@@ -235,7 +236,7 @@ async function assertNotLastActiveL4(
     where: { id: { not: targetId }, isActive: true, actorLevel: ActorLevel.L4 },
   });
   if (otherActiveL4 === 0) {
-    throw new ValidationError("Refusing to disable/delete the last active L4 admin. Create another L4 first.");
+    throw new ValidationError("This is the last administrator — add another administrator before switching this one off or deleting them");
   }
 }
 
@@ -280,7 +281,7 @@ export async function deactivateStaff(prisma: PrismaClient, id: string, actorId:
  * Prefer `deactivateStaff` for retirements. Only use purge for typos / never-used seed rows.
  */
 export async function purgeStaff(prisma: PrismaClient, id: string, actorId: string) {
-  if (id === actorId) throw new ValidationError("Refusing to purge yourself. Deactivate first, then purge from another L4 account.");
+  if (id === actorId) throw new ValidationError("You can't delete yourself — switch yourself off, then another administrator deletes you");
   const existing = await prisma.staffUser.findUnique({ where: { id } });
   if (!existing) throw new NotFoundError("StaffUser");
   await assertNotLastActiveL4(prisma, id, existing.actorLevel);

@@ -60,7 +60,7 @@ export async function getOverbookingLimits(prisma: PrismaClient) {
 }
 export async function setOverbookingLimits(prisma: PrismaClient, maxAllowedRooms: number, actorId: string) {
   if (!Number.isFinite(maxAllowedRooms) || maxAllowedRooms < 0) {
-    throw new ValidationError("overbooking.maxAllowedRooms must be a non-negative integer");
+    throw new ValidationError("The rooms that may be overbooked must be a whole number, 0 or more");
   }
   return setKey(prisma, "overbooking.maxAllowedRooms", maxAllowedRooms, actorId);
 }

@@ -37,7 +37,7 @@ export async function getRatePlan(prisma: PrismaClient, id: string) {
 
 export async function createRatePlan(prisma: PrismaClient, input: RatePlanInput, actorId: string) {
   const name = input.name.trim();
-  if (!name) throw new ValidationError("name is required");
+  if (!name) throw new ValidationError("Give the rate plan a name");
   await requiredControlCheck({ surfaceName: "RatePlanRegistry", proposedChange: input, operationType: "CREATE", actorId });
 
   return prisma.$transaction(async (tx) => {
@@ -125,7 +125,7 @@ export async function deactivateRatePlan(prisma: PrismaClient, id: string, actor
 
   const walkIn = await getActiveConfigEntry(prisma, WALK_IN_CONFIG_KEY);
   if (walkIn && walkIn.configValue === id) {
-    throw new ValidationError("Cannot deactivate the rate plan currently designated as walk-in");
+    throw new ValidationError("This is the walk-in rate plan — pick another walk-in plan before switching it off");
   }
 
   return prisma.$transaction(async (tx) => {
@@ -146,7 +146,7 @@ export async function deactivateRatePlan(prisma: PrismaClient, id: string, actor
 export async function reactivateRatePlan(prisma: PrismaClient, id: string, actorId: string) {
   const existing = await prisma.ratePlanRegistry.findUnique({ where: { id } });
   if (!existing) throw new NotFoundError("RatePlanRegistry");
-  if (existing.isActive) throw new ValidationError("Rate plan is already active");
+  if (existing.isActive) throw new ValidationError("This rate plan is already in use");
 
   return prisma.$transaction(async (tx) => {
     await captureSnapshotTx(tx, { entityType: "RatePlanRegistry", entityId: id, actorId });
@@ -174,7 +174,7 @@ export async function getWalkInRatePlan(prisma: PrismaClient) {
 export async function setWalkInRatePlan(prisma: PrismaClient, ratePlanId: string, actorId: string) {
   const ratePlan = await prisma.ratePlanRegistry.findUnique({ where: { id: ratePlanId } });
   if (!ratePlan) throw new NotFoundError("RatePlanRegistry");
-  if (!ratePlan.isActive) throw new ValidationError("Cannot designate an inactive rate plan as walk-in");
+  if (!ratePlan.isActive) throw new ValidationError("This rate plan is switched off — switch it on before making it the walk-in plan");
 
   return prisma.$transaction((tx) =>
     supersedeConfigurationEntry(tx, {

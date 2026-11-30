@@ -25,7 +25,7 @@ const GUEST_IN_ROOM = new Set<string>([InventoryClaimState.OCCUPIED]);
 function assertUsualWithinAllowed(roomNumber: string, usual: string, allowed: readonly string[]) {
   if (!allowed.includes(usual)) {
     throw new ValidationError(
-      `Room ${roomNumber}'s usual setup (${bedWord(usual)}) must be one it can be made up in (${allowed.map(bedWord).join(", ")})`,
+      `Room ${roomNumber} is usually made up as ${bedWord(usual)}, which isn't one of the setups it can take (${allowed.map(bedWord).join(", ")}) — tick it, or pick another usual setup`,
     );
   }
 }
@@ -37,7 +37,7 @@ function assertUsualWithinAllowed(roomNumber: string, usual: string, allowed: re
 function assertDefaultWithinAllowed(defaultBedType: string | null, allowed: readonly string[]) {
   if (defaultBedType && allowed.length > 0 && !allowed.includes(defaultBedType)) {
     throw new ValidationError(
-      `The usual setup (${bedWord(defaultBedType)}) must be one of the setups this type's rooms can take (${allowed.map(bedWord).join(", ")})`,
+      `The usual setup, ${bedWord(defaultBedType)}, isn't one of the setups this type's rooms can take (${allowed.map(bedWord).join(", ")}) — tick it, or pick another usual setup`,
     );
   }
 }
@@ -83,9 +83,9 @@ export async function createRoomType(
   assertDefaultWithinAllowed(defaultBedType, allowedBedTypes);
   const code = input.code.trim();
   const name = input.name.trim();
-  if (!code || !name) throw new ValidationError("code and name are required");
+  if (!code || !name) throw new ValidationError("Give the room type a code and a name");
   if (input.standardCapacity != null && input.maxCapacity != null && input.maxCapacity < input.standardCapacity) {
-    throw new ValidationError("maxCapacity must be >= standardCapacity");
+    throw new ValidationError("The most guests can't be fewer than the usual number of guests");
   }
 
   return prisma.$transaction(async (tx) => {
@@ -134,10 +134,10 @@ export async function deleteRoomType(prisma: PrismaClient, id: string, actorId: 
   });
   if (!existing) throw new NotFoundError("RoomType");
   if (existing._count.rooms > 0) {
-    throw new ValidationError("Cannot delete room type while rooms are assigned to it");
+    throw new ValidationError("This room type still has rooms — move them to another type before deleting it");
   }
   if (existing._count.committedHolds > 0) {
-    throw new ValidationError("Cannot delete room type while committed holds reference it");
+    throw new ValidationError("Bookings still hold rooms of this type — it can't be deleted while they do");
   }
 
   return prisma.$transaction(async (tx) => {
@@ -181,12 +181,12 @@ export async function updateRoomType(
     allowedBedTypes === undefined ? existing.allowedBedTypes : allowedBedTypes,
   );
   const name = input.name?.trim();
-  if (name !== undefined && !name) throw new ValidationError("name cannot be empty");
+  if (name !== undefined && !name) throw new ValidationError("The name can't be empty");
   // Enforce standard <= max even when only one of the two is being changed.
   const effectiveStandard = input.standardCapacity ?? existing.standardCapacity;
   const effectiveMax = input.maxCapacity ?? existing.maxCapacity;
   if (effectiveMax < effectiveStandard) {
-    throw new ValidationError("maxCapacity must be >= standardCapacity");
+    throw new ValidationError("The most guests can't be fewer than the usual number of guests");
   }
 
   return prisma.$transaction(async (tx) => {
@@ -307,7 +307,7 @@ export async function createRoom(
   actorId: string,
 ) {
   const roomNumber = input.roomNumber.trim();
-  if (!roomNumber) throw new ValidationError("roomNumber is required");
+  if (!roomNumber) throw new ValidationError("Give the room its number");
 
   const roomType = await prisma.roomType.findUnique({ where: { id: input.roomTypeId } });
   if (!roomType) throw new NotFoundError("RoomType");
@@ -330,7 +330,7 @@ export async function createRoom(
   const conflict = await prisma.room.findUnique({ where: { roomNumber } });
   if (conflict) {
     throw new ValidationError(
-      `Room number "${roomNumber}" already exists. Pick a different number or edit the existing room.`,
+      `There is already a Room ${roomNumber} — pick another number, or edit that room`,
     );
   }
 
@@ -368,7 +368,7 @@ export async function createRoom(
     // Race-condition fallback: pre-check passed but another concurrent create won.
     if (e && typeof e === "object" && (e as { code?: string }).code === "P2002") {
       throw new ValidationError(
-        `Room number "${roomNumber}" already exists. Pick a different number or edit the existing room.`,
+        `There is already a Room ${roomNumber} — pick another number, or edit that room`,
       );
     }
     throw e;
@@ -397,16 +397,16 @@ export async function deleteRoom(prisma: PrismaClient, id: string, actorId: stri
   });
   if (!existing) throw new NotFoundError("Room");
   if (existing.currentClaimState !== InventoryClaimState.FREE) {
-    throw new ValidationError("Cannot delete room while inventory claim is not FREE — deactivate instead");
+    throw new ValidationError("A booking holds this room — switch it off instead of deleting it");
   }
   if (existing._count.roomAssignments > 0) {
-    throw new ValidationError("Cannot delete room with assignment history");
+    throw new ValidationError("Guests have stayed in this room — switch it off instead of deleting it");
   }
   if (existing._count.speculativeHolds > 0) {
-    throw new ValidationError("Cannot delete room with speculative holds");
+    throw new ValidationError("A booking has a provisional block on this room — it can't be deleted while it does");
   }
   if (existing._count.deficientConditionRecords > 0) {
-    throw new ValidationError("Cannot delete room with unresolved deficient condition records — resolve first");
+    throw new ValidationError("This room has a fault not yet put right — resolve it before deleting the room");
   }
 
   return prisma.$transaction(async (tx) => {
@@ -439,12 +439,12 @@ export async function updateRoom(
   let newRoomNumber: string | undefined;
   if (input.roomNumber !== undefined) {
     newRoomNumber = input.roomNumber.trim();
-    if (!newRoomNumber) throw new ValidationError("roomNumber is required");
+    if (!newRoomNumber) throw new ValidationError("Give the room its number");
     if (newRoomNumber !== existing.roomNumber) {
       const conflict = await prisma.room.findUnique({ where: { roomNumber: newRoomNumber } });
       if (conflict) {
         throw new ValidationError(
-          `Room number "${newRoomNumber}" already exists. Pick a different number.`,
+          `There is already a Room ${newRoomNumber} — pick another number`,
         );
       }
     }
@@ -540,7 +540,7 @@ export async function updateRoom(
   } catch (e) {
     if (e && typeof e === "object" && (e as { code?: string }).code === "P2002") {
       throw new ValidationError(
-        `Room number "${newRoomNumber ?? input.roomNumber}" already exists. Pick a different number.`,
+        `There is already a Room ${newRoomNumber ?? input.roomNumber} — pick another number`,
       );
     }
     throw e;
@@ -558,7 +558,7 @@ export async function createSpace(
 ) {
   const code = input.code.trim();
   const name = input.name.trim();
-  if (!code || !name) throw new ValidationError("code and name are required");
+  if (!code || !name) throw new ValidationError("Give the space a code and a name");
 
   return prisma.$transaction(async (tx) => {
     const created = await tx.space.create({
@@ -594,10 +594,10 @@ export async function deleteSpace(prisma: PrismaClient, id: string, actorId: str
   });
   if (!existing) throw new NotFoundError("Space");
   if (existing.allocations.length > 0) {
-    throw new ValidationError("Cannot delete space with active conference or event allocations");
+    throw new ValidationError("A booking has this space — it can't be deleted while it does");
   }
   if (existing._count.speculativeHolds > 0) {
-    throw new ValidationError("Cannot delete space with speculative holds");
+    throw new ValidationError("A booking has a provisional block on this space — it can't be deleted while it does");
   }
 
   return prisma.$transaction(async (tx) => {
@@ -653,12 +653,12 @@ export async function markRoomDeficient(
   actorId: string,
 ) {
   const description = input.description?.trim();
-  if (!description) throw new ValidationError("description is required");
+  if (!description) throw new ValidationError("Say what the fault is");
 
   const room = await prisma.room.findUnique({ where: { id: roomId } });
   if (!room) throw new NotFoundError("Room");
-  if (room.isDeficient) throw new ValidationError("Room is already deficient");
-  if (room.isBlocked) throw new ValidationError("Room is blocked");
+  if (room.isDeficient) throw new ValidationError(`Room ${room.roomNumber} already has a fault reported`);
+  if (room.isBlocked) throw new ValidationError(`Room ${room.roomNumber} is already out of order`);
 
   // Validate the category against the admin-managed categories config.
   const catsRow = await getActiveConfigEntry(prisma, "deficientCondition.categories");
@@ -666,7 +666,7 @@ export async function markRoomDeficient(
     ? (catsRow!.configValue as Array<{ code: string; isActive?: boolean }>).filter((c) => c.isActive !== false).map((c) => c.code)
     : [];
   if (allowed.length && !allowed.includes(input.category)) {
-    throw new ValidationError(`Category "${input.category}" is not in the active deficient categories list`);
+    throw new ValidationError(`"${input.category}" is not one of the kinds of fault — pick one from the list`);
   }
 
   // Policy registry override: `registry.deficientResolution.deadlineHours` takes precedence over
@@ -681,7 +681,7 @@ export async function markRoomDeficient(
   const now = new Date();
   const deadline = input.resolutionDeadline ? new Date(input.resolutionDeadline) : new Date(now.getTime() + defaultHours * 3600 * 1000);
   if (Number.isNaN(deadline.getTime()) || deadline.getTime() <= now.getTime()) {
-    throw new ValidationError("resolutionDeadline must be a future timestamp");
+    throw new ValidationError("The date to put it right by must be in the future");
   }
 
   return prisma.$transaction(async (tx) => {
@@ -739,7 +739,7 @@ export async function resolveRoomDeficient(
 ) {
   const room = await prisma.room.findUnique({ where: { id: roomId } });
   if (!room) throw new NotFoundError("Room");
-  if (!room.isDeficient) throw new ValidationError("Room is not deficient");
+  if (!room.isDeficient) throw new ValidationError(`Room ${room.roomNumber} has no fault reported`);
 
   const open = await prisma.deficientConditionRecord.findFirst({
     where: { roomId, status: "UNRESOLVED" },
@@ -773,7 +773,7 @@ export async function resolveRoomDeficient(
 export async function reactivateRoom(prisma: PrismaClient, roomId: string, actorId: string) {
   const room = await prisma.room.findUnique({ where: { id: roomId } });
   if (!room) throw new NotFoundError("Room");
-  if (!room.isBlocked) throw new ValidationError("Room is not blocked");
+  if (!room.isBlocked) throw new ValidationError(`Room ${room.roomNumber} is not out of order`);
 
   return prisma.$transaction(async (tx) => {
     const updated = await tx.room.update({

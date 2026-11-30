@@ -25,9 +25,9 @@ export async function createRole(
 ) {
   const roleCode = input.roleCode.trim();
   const displayName = input.displayName.trim();
-  if (!roleCode) throw new ValidationError("roleCode is required");
-  if (!displayName) throw new ValidationError("displayName is required");
-  if (!LEVELS.includes(input.actorLevel)) throw new ValidationError("invalid actorLevel");
+  if (!roleCode) throw new ValidationError("Give the role a short code");
+  if (!displayName) throw new ValidationError("Give the role a name");
+  if (!LEVELS.includes(input.actorLevel)) throw new ValidationError("Pick the role's level: front desk, FOM, GM or administrator");
 
   return prisma.$transaction(async (tx) => {
     const id = await allocateReadableId(tx, "ROLE" as const);
@@ -64,7 +64,7 @@ export async function updateRole(
 ) {
   const existing = await prisma.role.findUnique({ where: { id } });
   if (!existing) throw new NotFoundError("Role");
-  if (input.actorLevel && !LEVELS.includes(input.actorLevel)) throw new ValidationError("invalid actorLevel");
+  if (input.actorLevel && !LEVELS.includes(input.actorLevel)) throw new ValidationError("Pick the role's level: front desk, FOM, GM or administrator");
 
   return prisma.$transaction(async (tx) => {
     await captureSnapshotTx(tx, { entityType: "Role", entityId: id, actorId });
@@ -100,7 +100,7 @@ export async function deleteRole(prisma: PrismaClient, id: string, actorId: stri
 
   const staffCount = await prisma.staffUser.count({ where: { role: existing.roleCode } });
   if (staffCount > 0) {
-    throw new ValidationError("Cannot delete role while staff users reference this role code — deactivate instead");
+    throw new ValidationError("Staff members still have this role — switch it off instead of deleting it");
   }
 
   return prisma.$transaction(async (tx) => {
@@ -176,7 +176,7 @@ export async function upsertRoleSessionConfig(
   const idle = input.idleLockTimeoutSeconds;
   const hard = input.hardLogoutTimeoutSeconds;
   if (idle <= 0 || hard <= 0 || idle >= hard) {
-    throw new ValidationError("idleLockTimeoutSeconds must be positive and less than hardLogoutTimeoutSeconds");
+    throw new ValidationError("The screen must lock before it signs out — make the lock time shorter than the sign-out time");
   }
 
   // ACIG snapshot propagation: StaffUser.{idleThresholdSeconds, hardLogoutThresholdSeconds} should mirror the role session config.

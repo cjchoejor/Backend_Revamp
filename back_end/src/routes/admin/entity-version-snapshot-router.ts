@@ -22,10 +22,10 @@ adminEntityVersionSnapshotRouter.get(
       const entityType = String(req.query.entityType ?? "");
       const entityId = String(req.query.entityId ?? "");
       if (!entityType || !entityId) {
-        throw new ValidationError("entityType and entityId are required");
+        throw new ValidationError("Say which record's history to show");
       }
       if (!isTrackedEntityType(entityType)) {
-        throw new ValidationError(`entityType '${entityType}' is not tracked for version history`);
+        throw new ValidationError("Earlier versions are not kept for this kind of record");
       }
       const snapshots = await listSnapshots(prisma, entityType as TrackedEntityType, entityId);
       res.json({ snapshots });

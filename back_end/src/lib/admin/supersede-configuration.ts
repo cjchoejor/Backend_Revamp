@@ -21,7 +21,7 @@ export async function supersedeConfigurationEntry(
   },
 ) {
   const key = input.configKey.trim();
-  if (!key) throw new ValidationError("configKey is required");
+  if (!key) throw new ValidationError("Say which setting to save");
 
   const now = input.effectiveFrom ?? new Date();
 
@@ -39,7 +39,7 @@ export async function supersedeConfigurationEntry(
       data: { effectiveTo: now },
     });
     if (closed.count === 0) {
-      throw new ValidationError("Configuration was updated concurrently — refresh and retry");
+      throw new ValidationError("This setting was changed on another screen a moment ago — open it again, then make the change");
     }
   }
 

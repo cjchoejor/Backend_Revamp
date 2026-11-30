@@ -18,6 +18,6 @@ export async function requireGmRole(db: Db, actorId: string): Promise<void> {
     staff.isActive &&
     (staff.actorLevel === "L4" || GM_ROLE_CODES.has(staff.role));
   if (!ok) {
-    throw new AuthorizationError("GM authority required for this operation");
+    throw new AuthorizationError("Only the GM can do this");
   }
 }

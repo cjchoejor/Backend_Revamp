@@ -32,7 +32,7 @@ export async function updateHotelProfile(
   if (!existing) throw new NotFoundError("HotelProfile");
 
   if (input.expectedVersion !== undefined && input.expectedVersion !== existing.version) {
-    throw new ValidationError("HotelProfile was updated concurrently — refresh and retry");
+    throw new ValidationError("The hotel profile was changed on another screen a moment ago — open it again, then make the change");
   }
 
   // Each number in the one stored form, or refused in words (2026-11-05).

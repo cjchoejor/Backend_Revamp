@@ -32,17 +32,17 @@ export async function saveMode(
 ) {
   const modeKey = input.modeKey.trim();
   const displayName = input.displayName.trim();
-  if (!modeKey || !displayName) throw new ValidationError("modeKey and displayName are required");
+  if (!modeKey || !displayName) throw new ValidationError("Give the mode a short code and a name");
 
   return prisma.$transaction(async (tx) => {
     if (input.id) {
       const existing = await tx.modeConfiguration.findUnique({ where: { id: input.id } });
       if (!existing) throw new NotFoundError("ModeConfiguration");
       if (existing.isPredefined && existing.modeKey !== modeKey) {
-        throw new ValidationError("Cannot change modeKey on a predefined mode");
+        throw new ValidationError("A mode the system came with keeps its code — change its name instead");
       }
       if (existing.lifecycleState === ModeLifecycleState.SUPERSEDED) {
-        throw new ValidationError("Cannot update a superseded mode");
+        throw new ValidationError("This is an older version of the mode — open the current one to change it");
       }
 
       await captureSnapshotTx(tx, { entityType: "ModeConfiguration", entityId: input.id, actorId });
@@ -105,7 +105,7 @@ export async function activateMode(prisma: PrismaClient, id: string, actorId: st
     const existing = await tx.modeConfiguration.findUnique({ where: { id } });
     if (!existing) throw new NotFoundError("ModeConfiguration");
     if (existing.lifecycleState !== ModeLifecycleState.VALIDATED && existing.lifecycleState !== ModeLifecycleState.ACTIVE) {
-      throw new ValidationError("Mode must be VALIDATED before activation");
+      throw new ValidationError("This mode hasn't passed its checks yet — check it before switching it on");
     }
 
     await tx.modeConfiguration.updateMany({
@@ -175,7 +175,7 @@ export async function savePolicy(
 ) {
   const policyId = input.policyId.trim();
   const policyClass = input.policyClass.trim();
-  if (!policyId || !policyClass) throw new ValidationError("policyId and policyClass are required");
+  if (!policyId || !policyClass) throw new ValidationError("Give the rule a code and a kind");
 
   const created = await prisma.$transaction(async (tx) => {
     const latest = await tx.policyRegistry.findFirst({
@@ -224,7 +224,7 @@ export async function deactivatePolicy(prisma: PrismaClient, policyId: string, a
       where: { policyId, isActive: true },
       orderBy: { version: "desc" },
     });
-    if (!active) throw new NotFoundError("PolicyRegistry");
+    if (!active) throw new NotFoundError("Rule");
 
     const result = await tx.policyRegistry.update({
       where: { id: active.id },

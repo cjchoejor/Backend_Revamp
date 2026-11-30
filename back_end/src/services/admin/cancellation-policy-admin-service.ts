@@ -115,13 +115,13 @@ export async function listPolicies(prisma: PrismaClient, includeInactive = false
 
 export async function getPolicy(prisma: PrismaClient, id: string) {
   const row = await prisma.cancellationPolicyRegistry.findUnique({ where: { id } });
-  if (!row) throw new NotFoundError("CancellationPolicyRegistry");
+  if (!row) throw new NotFoundError("Cancellation policy");
   return row;
 }
 
 export async function createPolicy(prisma: PrismaClient, input: CancellationPolicyInput, actorId: string) {
   const name = input.name.trim();
-  if (!name) throw new ValidationError("name is required");
+  if (!name) throw new ValidationError("Give the policy a name");
   await requiredControlCheck({ surfaceName: "CancellationPolicyRegistry", proposedChange: input, operationType: "CREATE", actorId });
 
   return prisma.$transaction(async (tx) => {
@@ -152,7 +152,7 @@ export async function updatePolicy(
   actorId: string,
 ) {
   const existing = await prisma.cancellationPolicyRegistry.findUnique({ where: { id } });
-  if (!existing) throw new NotFoundError("CancellationPolicyRegistry");
+  if (!existing) throw new NotFoundError("Cancellation policy");
   const merged = { ...existing, ...input };
   await requiredControlCheck({ surfaceName: "CancellationPolicyRegistry", proposedChange: merged, currentValue: existing, operationType: "UPDATE", actorId });
 
@@ -181,7 +181,7 @@ export async function updatePolicy(
 
 export async function deactivatePolicy(prisma: PrismaClient, id: string, actorId: string) {
   const existing = await prisma.cancellationPolicyRegistry.findUnique({ where: { id } });
-  if (!existing) throw new NotFoundError("CancellationPolicyRegistry");
+  if (!existing) throw new NotFoundError("Cancellation policy");
 
   return prisma.$transaction(async (tx) => {
     await captureSnapshotTx(tx, { entityType: "CancellationPolicyRegistry", entityId: id, actorId });
@@ -200,8 +200,8 @@ export async function deactivatePolicy(prisma: PrismaClient, id: string, actorId
 
 export async function reactivatePolicy(prisma: PrismaClient, id: string, actorId: string) {
   const existing = await prisma.cancellationPolicyRegistry.findUnique({ where: { id } });
-  if (!existing) throw new NotFoundError("CancellationPolicyRegistry");
-  if (existing.isActive) throw new ValidationError("Cancellation policy is already active");
+  if (!existing) throw new NotFoundError("Cancellation policy");
+  if (existing.isActive) throw new ValidationError("This cancellation policy is already in use");
   return prisma.$transaction(async (tx) => {
     await captureSnapshotTx(tx, { entityType: "CancellationPolicyRegistry", entityId: id, actorId });
     const updated = await tx.cancellationPolicyRegistry.update({ where: { id }, data: { isActive: true } });

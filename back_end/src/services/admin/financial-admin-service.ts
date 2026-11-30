@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { NotFoundError, ValidationError } from "../../lib/errors.js";
-import { getConfigKeyMeta } from "../../lib/admin/config-key-registry.js";
+import { getConfigKeyMeta, settingProblemWords } from "../../lib/admin/config-key-registry.js";
 import { getActiveConfigEntry } from "../../lib/config-store.js";
 import { isSystemSeedSetBy, supersedeConfigurationEntry } from "../../lib/admin/supersede-configuration.js";
 
@@ -54,7 +54,7 @@ export async function setFinancialConfig(
   notes?: string | null,
 ) {
   const invalid = getConfigKeyMeta(configKey)?.validate?.(configValue);
-  if (invalid) throw new ValidationError(`${configKey} ${invalid}`);
+  if (invalid) throw new ValidationError(settingProblemWords(invalid));
   return prisma.$transaction((tx) =>
     supersedeConfigurationEntry(tx, {
       configKey,

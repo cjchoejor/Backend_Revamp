@@ -15,13 +15,13 @@ export const adminIdPrefixRouter = Router();
 const ENTITY_SET = new Set<string>(READABLE_ID_ENTITIES);
 
 const setPrefixSchema = z.object({
-  entity: z.string().refine((v) => ENTITY_SET.has(v), { message: "Unknown entity" }),
+  entity: z.string().refine((v) => ENTITY_SET.has(v), { message: "That is not one of the numbered records" }),
   prefix: z.string().trim().min(2).max(4),
   notes: z.string().trim().min(1).max(500).optional(),
 });
 
 const resetPrefixSchema = z.object({
-  entity: z.string().refine((v) => ENTITY_SET.has(v), { message: "Unknown entity" }),
+  entity: z.string().refine((v) => ENTITY_SET.has(v), { message: "That is not one of the numbered records" }),
 });
 
 adminIdPrefixRouter.get("/id-prefixes", requireActorLevel("L4"), async (_req, res, next) => {

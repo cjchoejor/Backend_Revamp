@@ -57,7 +57,7 @@ function dec(v: DecimalInput | null | undefined): Prisma.Decimal | null {
 export function scopeOf(owner: PackageOwner): RatePackageScope {
   const ta = !!owner.travelAgentId;
   const ca = !!owner.corporateAccountId;
-  if (ta && ca) throw new ValidationError("A package belongs to a travel agent OR a corporate account, not both");
+  if (ta && ca) throw new ValidationError("A package belongs to a travel agent or a company, not both");
   if (ta) return RatePackageScope.TRAVEL_AGENT;
   if (ca) return RatePackageScope.CORPORATE;
   return RatePackageScope.COMMON;
@@ -112,7 +112,7 @@ export async function savePackage(
   actorId: string,
 ) {
   const name = input.name?.trim();
-  if (!name) throw new ValidationError("Package name is required");
+  if (!name) throw new ValidationError("Give the package a name");
   const scope = scopeOf(owner);
 
   if (scope === RatePackageScope.TRAVEL_AGENT) {
@@ -127,7 +127,7 @@ export async function savePackage(
     (typeof RATE_FIELDS)[number],
     Prisma.Decimal | null
   >;
-  if (rates.roomBaseRate == null) throw new ValidationError("roomBaseRate is required");
+  if (rates.roomBaseRate == null) throw new ValidationError("Type the room rate");
 
   return prisma.$transaction(async (tx) => {
     const now = new Date();
@@ -282,7 +282,7 @@ export async function setDefaultPackage(prisma: PrismaClient, packageId: string,
 export async function retirePackage(prisma: PrismaClient, packageId: string, actorId: string) {
   const pkg = await prisma.ratePackage.findUnique({ where: { id: packageId } });
   if (!pkg) throw new NotFoundError("RatePackage");
-  if (pkg.effectiveTo) throw new ValidationError("Package is already retired");
+  if (pkg.effectiveTo) throw new ValidationError("This package is already retired");
   return prisma.$transaction(async (tx) => {
     const updated = await tx.ratePackage.update({ where: { id: packageId }, data: { effectiveTo: new Date(), isDefault: false } });
     await writeAdminAuditEvent(tx, {
@@ -303,7 +303,7 @@ export async function setRoomTypeOverride(
   const pkg = await prisma.ratePackage.findUnique({ where: { id: packageId } });
   if (!pkg) throw new NotFoundError("RatePackage");
   const rate = dec(input.roomBaseRate);
-  if (rate == null) throw new ValidationError("roomBaseRate is required");
+  if (rate == null) throw new ValidationError("Type the room rate");
   return prisma.roomTypePackageOverride.upsert({
     where: { ratePackageId_roomTypeId: { ratePackageId: packageId, roomTypeId: input.roomTypeId } },
     create: { ratePackageId: packageId, roomTypeId: input.roomTypeId, roomBaseRate: rate, notes: input.notes?.trim() || null, createdBy: actorId },
