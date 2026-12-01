@@ -35,6 +35,7 @@ import { documentsRouter } from "./documents/router.js";
 import { communicationsRouter } from "./communications/router.js";
 import { identityCaptureRouter } from "./identity-capture/router.js";
 import { deskRouter } from "./desk/router.js";
+import { pushRouter } from "./push/router.js";
 import { bookingNotesRouter } from "./booking-notes/router.js";
 import { roomMovesRouter } from "./room-moves/router.js";
 import { guestBookingsRouter } from "./guest-bookings/router.js";
@@ -106,5 +107,7 @@ apiRouter.use(roomMovesRouter);
 apiRouter.use(guestBookingsRouter);
 apiRouter.use(housekeepingRouter);
 apiRouter.use("/desk", deskRouter);
+// Phone notifications for the asks waiting for a person (2026-12-01).
+apiRouter.use(pushRouter);
 apiRouter.use("/admin", adminRouter);
 

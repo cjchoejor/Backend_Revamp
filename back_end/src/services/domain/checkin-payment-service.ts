@@ -1,4 +1,5 @@
 import { enforceMayApprove } from "../../lib/approval-roles.js";
+import { pushAskToApprovers } from "../../lib/web-push.js";
 import { waitingRefundTotal } from "../../lib/refund-money.js";
 import type { PrismaClient } from "@prisma/client";
 import { PaymentDirection, Prisma, Stage } from "@prisma/client";
@@ -242,6 +243,8 @@ export async function requestCheckInPaymentDeferral(prisma: Db, actor: Actor, in
     });
     return created;
   });
+  // The approvers are told on their phones (2026-12-01).
+  void pushAskToApprovers(prisma as never, { act: "CHECKIN_PAY_LATER", entryId: entry.id, message: reason, askedBy: actor.actorId });
   return { request: shapeDeferral(row), standing: await readCheckInPayment(prisma, input.entryId) };
 }
 

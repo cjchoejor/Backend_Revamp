@@ -4174,3 +4174,31 @@ model InquiryEmail {
   @@index([kind, seenAt])
   @@map("inquiry_emails")
 }
+
+/// A phone (or browser) that asked to be told when an ask waits for its person (2026-12-01, the
+/// client: approvals at night from a phone). One row per device; a device the push service says is
+/// gone is removed.
+model PushSubscription {
+  id          String    @id @default(uuid())
+  staffUserId String
+  endpoint    String    @unique
+  p256dh      String
+  auth        String
+  /// "iPhone", "Android", … — for the person's own list of devices.
+  device      String?
+  createdAt   DateTime  @default(now())
+  lastSentAt  DateTime?
+
+  @@index([staffUserId])
+  @@map("push_subscriptions")
+}
+
+/// The hotel's own key pair that signs its phone notifications (VAPID), made on first use.
+model WebPushKey {
+  id         String   @id
+  publicKey  String
+  privateKey String
+  createdAt  DateTime @default(now())
+
+  @@map("web_push_keys")
+}

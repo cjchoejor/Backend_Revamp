@@ -16,6 +16,7 @@
  *   CHECK_OUT — on a booking checked in without ID whose details are still missing: the move to
  *               Closed waits for them (collectS8ToS9ReadOnlyFailures), or for this approval.
  */
+import { pushAskToApprovers } from "../../lib/web-push.js";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { enforceMayApprove, readApprovalRoles, type ApprovalAct, type Level } from "../../lib/approval-roles.js";
 import { NotFoundError, PolicyGateBlockedError, ValidationError } from "../../lib/errors.js";
@@ -252,6 +253,8 @@ export async function requestIdWaiver(prisma: PrismaClient, actor: Actor, input:
       },
     });
   });
+  // The approvers are told on their phones.
+  void pushAskToApprovers(prisma, { act: input.kind === "CHECK_IN" ? "CHECKIN_WITHOUT_ID" : "CHECKOUT_WITHOUT_ID", entryId: entry.id, message: reason, askedBy: actor.actorId });
   return readIdStanding(prisma, input.entryId);
 }
 

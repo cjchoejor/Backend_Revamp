@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { pushAskToApprovers } from "../../lib/web-push.js";
 import { Stage } from "@prisma/client";
 import { NotFoundError, PolicyGateBlockedError, ValidationError } from "../../lib/errors.js";
 import { mayApprove, readApprovalRoles, enforceMayApprove } from "../../lib/approval-roles.js";
@@ -144,6 +145,8 @@ export async function askToRemoveRoom(
     });
     return made;
   });
+  // The approvers are told on their phones (2026-12-01).
+  void pushAskToApprovers(prisma, { act: "ROOM_REMOVE", entryId, message: reason, askedBy: actor.actorId });
   return { request: present(row), approvers: roles.words };
 }
 

@@ -15,6 +15,7 @@
  * The request shows in the FOM's and GM's bell (`attentionItems` reads it off the desk list) and in
  * Alerts sent (the NOTIFICATION trace). Nothing here moves money until the FOM approves.
  */
+import { pushAskToApprovers } from "../../lib/web-push.js";
 import { nuWords } from "./checkin-payment-service.js";
 import { enforceMayApprove } from "../../lib/approval-roles.js";
 import { Prisma, type PrismaClient } from "@prisma/client";
@@ -180,6 +181,8 @@ export async function askChargeCorrection(
       },
     });
   });
+  // The approvers are told on their phones (2026-12-01).
+  void pushAskToApprovers(prisma as never, { act: "CHARGE_CORRECTION", entryId: entry.id, message: reason, askedBy: actor.actorId });
   return readChargeCorrections(prisma, input.entryId);
 }
 

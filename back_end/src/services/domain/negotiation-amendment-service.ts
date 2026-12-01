@@ -48,6 +48,7 @@
  * named), the dates in `ENTRY.NEGOTIATION_CONFIGURATION_AMENDED`'s before / after, the line in the
  * AmendmentEventRecord's summary, and `ENTRY.INTAKE_UPDATED` from the intake write itself.
  */
+import { pushAskToApprovers } from "../../lib/web-push.js";
 import { readApprovalRoles } from "../../lib/approval-roles.js";
 import type { PrismaClient, Prisma as PrismaNS } from "@prisma/client";
 import { QuotationState, Stage, EntryStatus } from "@prisma/client";
@@ -1008,6 +1009,9 @@ async function raiseNegotiationAmendmentRequest(
     },
     createdBy: actor.actorId,
   });
+
+  // The approvers are told on their phones (2026-12-01).
+  void pushAskToApprovers(prisma as never, { act: "NEGOTIATION_CHANGE", entryId: entry.id, message: input.reason?.trim() || summary, askedBy: actor.actorId });
 
   return {
     applied: false,

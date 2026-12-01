@@ -16,6 +16,7 @@
  * credit extension the FOM records by hand (`recordCreditExtensionApproval`) — so the settle card
  * then offers "Settle — leave it owing" to whoever is at the desk. Nothing here moves money.
  */
+import { pushAskToApprovers } from "../../lib/web-push.js";
 import { enforceMayApprove } from "../../lib/approval-roles.js";
 import type { PrismaClient } from "@prisma/client";
 import { Prisma } from "@prisma/client";
@@ -173,6 +174,8 @@ export async function askToLeaveOwing(prisma: Db, actor: Actor, input: { entryId
       },
     });
   });
+  // The approvers are told on their phones (2026-12-01).
+  void pushAskToApprovers(prisma as never, { act: "LEAVE_OWING", entryId: entry.id, message: words, askedBy: actor.actorId });
   return readLeaveOwing(prisma, input.entryId);
 }
 
