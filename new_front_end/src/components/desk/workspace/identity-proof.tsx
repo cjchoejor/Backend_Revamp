@@ -529,6 +529,7 @@ export function IdentityProofBlock({
   entry,
   checkInGate = false,
   verifyAfterCheckIn = false,
+  idWaived = false,
   collapsible = false,
   pendingSlots,
   pendingRoomOf,
@@ -544,6 +545,8 @@ export function IdentityProofBlock({
   /** Guests checked in without their ID (2026-12-01): the lead's ID check is recorded later, on the
    *  Guests tab — the verification panel shows as at Check-in, without the check-in wording. */
   verifyAfterCheckIn?: boolean;
+  /** Check-in without ID approved (2026-12-01): the "required before check-in" strip goes. */
+  idWaived?: boolean;
   /** S5 rendering (2026-08-12, operator request): the block starts COLLAPSED — header click
    *  toggles. The queries and the returning-guest auto-pull still run while collapsed, so
    *  the header tag stays live and the pulled number lands either way. S6 stays always-open
@@ -1247,7 +1250,7 @@ export function IdentityProofBlock({
 
       {/* S6 gate strip (2026-08-11, operator ruling): details are required for every guest
           before check-in — VIP exempt. Server-computed verdict; the desk only words it. */}
-      {checkInGate && coverage && (
+      {checkInGate && coverage && !idWaived && (
         coverage.vipExempt ? (
           <p style={{ fontSize: 12, color: "var(--ink-3)", margin: "0 0 8px" }}>
             VIP booking — guest details are <b>not needed</b> for check-in.

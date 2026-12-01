@@ -55,7 +55,7 @@ import {
 } from "./kit";
 import { RoomsTableCard } from "./rooms-table";
 import { CheckInBalance, payLaterWords } from "./s6-balance";
-import { IdWaiverAtCheckIn } from "./id-waiver";
+import { IdWaiverAtCheckIn, useIdStanding } from "./id-waiver";
 import { useCheckInPayment } from "@/hooks/use-checkin-payment";
 import { CancelAtArrivalDialog } from "./s4-other-ways";
 import { InlineTool, claimWord, distinctRoomRows, physicalWord, roomLabel } from "./s6-shared";
@@ -331,6 +331,8 @@ function GuestDocumentsCard({
   tz: string;
 }) {
   useFinishWhenMet("identity");
+  // Check-in without ID approved (2026-12-01): the table no longer says the details are required.
+  const idWaived = !!useIdStanding(entry).data?.checkIn.approved;
   const verifiedAt = verification?.verifiedAt ?? null;
   const path = verification?.path ?? null;
   const doc = [docName(lead?.documentType), lead?.documentNumber].filter(Boolean).join(" ");
@@ -356,7 +358,7 @@ function GuestDocumentsCard({
         </Facts>
         <div id={ID.guests} style={{ marginTop: 10 }}>
           <Tool>
-            <IdentityProofBlock entry={entry} checkInGate />
+            <IdentityProofBlock entry={entry} checkInGate idWaived={idWaived} />
           </Tool>
         </div>
         {/* A guest who will not give their ID (2026-12-01): ask the GM, or the GM's answer. */}
