@@ -11,6 +11,7 @@
  * message sit below, then the billing model as it was frozen, and the other ways out of Arrival:
  * they told us they're not coming, they never came, park, new dates.
  */
+import { PreferenceAtArrival } from "./guest-preference";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -134,6 +135,8 @@ export function S5Arrival({
   const moveRoom = () => stepPane.open("rooms");
   return (
     <StepCanvas past={past}>
+      {/* A guest's request left for Arrival at Reserve (2026-12-01): said done before Check-in. */}
+      <PreferenceAtArrival entry={entry} tz={clock.tz} past={past} />
       <WhenTheyArrive entry={entry} />
       <AssignRoomsCard entry={entry} />
       <StepCard>

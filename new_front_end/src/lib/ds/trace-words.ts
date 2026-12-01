@@ -258,6 +258,7 @@ const WORDS: Record<string, string> = {
   "GUEST_REQUEST.ADDED": "Request taken",
   "GUEST_REQUEST.ARRANGED": "Request arranged",
   "GUEST_REQUEST.WITHDRAWN": "Request taken back",
+  "ENTRY.PREFERENCE_ANSWERED": "The guest's request answered",
   "INQUIRY.CALLER_UPDATED": "Caller's details changed",
   "INQUIRY.SOURCE_CHANGED": "Who is asking changed",
   "ENTRY.GUEST_NAMED": "Guest staying named",
@@ -689,6 +690,15 @@ export function traceDetail(ev: TraceEvent, names?: Partial<HistoryNames>): stri
     if (owner && ev.eventType.startsWith("BOOKING_NOTE.")) bits.push(`for ${owner}`);
     const was = str("was");
     if (was) bits.push(`was “${was}”`);
+  }
+  // The guest's note answered before Reserve or at Arrival (2026-12-01).
+  if (ev.eventType === "ENTRY.PREFERENCE_ANSWERED") {
+    const ans = str("answer");
+    bits.push(ans === "AT_ARRIVAL" ? "to be done at Arrival" : ans === "DONE" ? "done at Arrival" : "arranged");
+    const how = str("how");
+    if (how) bits.push(`“${how}”`);
+    const note = str("note");
+    if (note) bits.push(`the guest asked “${note.length > 80 ? `${note.slice(0, 80)}…` : note}”`);
   }
   const said = str("verbatimNote");
   if (said) bits.push(`“${said}”`);

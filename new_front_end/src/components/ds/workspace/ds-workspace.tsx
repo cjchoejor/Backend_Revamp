@@ -16,6 +16,8 @@
  * a refresh. The step canvases are the working tools the desk has always used, rendered inside
  * `.desk-root` and re-dressed by the bridge stylesheet; they are redesigned one by one.
  */
+import { BlockAgainDialog } from "../steps/s3-block-again";
+import { usePreferenceStandings } from "../steps/guest-preference";
 import { useConversation } from "@/hooks/use-conversation";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -68,6 +70,7 @@ import {
   canConfirm,
   canMoveToReserve,
   s3Readiness,
+  blockTimeEnded,
   canProgressS1,
   canProgressS2,
   canProgressS5,
@@ -576,7 +579,12 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
   const [stageActs, setStageActs] = useState<HTMLElement | null>(null);
 
   /* ---- the per-room key checklist (survives a refresh until check-in stamps it) ---- */
+  // A guest's request left for Arrival holds the move to Check-in until it is said done (2026-12-01).
+  const [prefAtArrival] = usePreferenceStandings(entry ? [entry] : [], entry?.currentStage === "S5");
+  const prefArrivalOpen = prefAtArrival?.data?.arrivalOpen === true;
   const [reserveExtras, setReserveExtras] = useState<string[]>([]);
+  /** The stays whose ended block Move to Reserve is about to block again (2026-12-01). */
+  const [blockAgainFor, setBlockAgainFor] = useState<EntryDetail[] | null>(null);
   const reportReserveExtras = useMemo(
     () => (items: string[]) => setReserveExtras((prev) => (prev.join("|") === items.join("|") ? prev : items)),
     [],
@@ -1268,7 +1276,10 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
         : quoteStepActive
           ? [...s2Readiness(entry), ...negotiationExtras.map((label) => ({ label, met: false, card: "table" }))]
           : arrivalStepActive
-            ? s5Readiness(entry, hotelToday, { guestPresent })
+            ? [
+                ...s5Readiness(entry, hotelToday, { guestPresent }),
+                ...(prefArrivalOpen ? [{ label: "The guest's request done", met: false, todo: "Do the guest's request — it was left for Arrival" }] : []),
+              ]
             : checkInStepActive
               ? s6Readiness(entry, {
                   refundWaiting: paymentStatusQuery.data?.refundWaiting,
@@ -1528,7 +1539,16 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
     // Set up's move opens the Reserve page; the booking stays at Set up until Reserve the booking is
     // pressed there (restored 2026-10-29). Green once it can be pressed; a section with changes not
     // saved holds it (2026-10-28).
-    const ok = readyToMoveOn && !preconds.some((p) => p.unsaved) && setUpOtherItems.length === 0;
+    // The block ended and the guest confirmed later (2026-12-01): for the FOM or GM, Move to Reserve
+    // asks for a new block time and goes on, when the ended block is all that holds it.
+    const endedStays = [entry, ...setUpOthers].filter((x) => blockTimeEnded(x));
+    const reblock =
+      endedStays.length > 0 &&
+      atLeastFom(session?.actorLevel) &&
+      s3Readiness(entry, { paymentSatisfied, totalReceived, requiredAmount, communications, earlierAdvanceAsked }).every((c) => c.met || /^The block's time ended/.test(c.label)) &&
+      !preconds.some((p) => p.unsaved) &&
+      setUpOtherItems.every((c) => /The block's time ended/.test(c.label));
+    const ok = (readyToMoveOn && !preconds.some((p) => p.unsaved) && setUpOtherItems.length === 0) || reblock;
     moveReady = ok;
     const first = ok ? null : preconds.find((p) => !p.met) ?? null;
     if (first) {
@@ -1548,8 +1568,14 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
         className="go"
         state={blockMutation.isPending ? "working" : ok ? "default" : "inert"}
         workingLabel="Blocking the rooms…"
-        reason={ok ? "blocks the rooms and opens Reserve; the booking stays at Set up until you reserve it" : undefined}
-        onClick={() => blockMutation.mutate()}
+        reason={
+          reblock
+            ? "the block ended — set a new block time, then the Reserve page opens"
+            : ok
+              ? "blocks the rooms and opens Reserve; the booking stays at Set up until you reserve it"
+              : undefined
+        }
+        onClick={() => (reblock ? setBlockAgainFor(endedStays) : blockMutation.mutate())}
       >
         Move to Reserve
       </Button>
@@ -1568,7 +1594,7 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
       </Button>
     );
   } else if (arrivalStepActive) {
-    const ok = canProgressS5(entry, guestPresent, hotelToday);
+    const ok = canProgressS5(entry, guestPresent, hotelToday) && !prefArrivalOpen;
     moveReady = ok;
     forward = (
       <Button
@@ -2032,6 +2058,15 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
   const dialogs = (
     <>
         <StepMoved note={moved} onClose={closeMoved} />
+
+        {blockAgainFor ? (
+          <BlockAgainDialog
+            ended={blockAgainFor}
+            tz={clock.tz}
+            onClose={() => setBlockAgainFor(null)}
+            onBlocked={() => blockMutation.mutate()}
+          />
+        ) : null}
 
         {arrivalPickOpen && movingToArrivalTogether ? (
           <ArrivalPickDialog

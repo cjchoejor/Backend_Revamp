@@ -1171,6 +1171,7 @@ function HoldCard({
             {hold && lapsing ? (
               <SeeRow
                 label="Cancel booking"
+                kind="danger"
                 note="after talking to the guest"
                 onClick={editable && fom ? () => openAlsoWay("cancel") : undefined}
                 reason={!editable ? "not at this step" : fom ? undefined : "the FOM's or GM's call"}
@@ -1213,7 +1214,7 @@ function HoldCard({
               <span>
                 <b className="crit-tag">Critical</b> <b>This block ended at {fmtDateTime(hold.expiresAt, tz)}. The rooms are still held.</b>{" "}
                 {fom
-                  ? "Talk to the guest, then cancel the booking, release the rooms, or set a new block time if they still want it."
+                  ? "Talk to the guest. If they still want the rooms, press Move to Reserve — it asks for a new block time. If not, cancel the booking or release the rooms."
                   : "The FOM and GM have been told. They talk to the guest, then cancel the booking or release the rooms."}
               </span>
             </div>

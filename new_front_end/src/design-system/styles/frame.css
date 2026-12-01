@@ -3411,3 +3411,20 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .ds .apt-bed-form .form3 { align-items: end; }
 .ds .apt-bed-fig { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--surface-2); }
 .ds .apt-bed-fig b { font-size: 16px; }
+
+/* A destructive act in a card's acts — Cancel booking in Block the Entry (2026-12-01, operator:
+   "cancel button to be red in color"). */
+.ds .btn.act-danger:not(.desk-root *):not(.inert) { color: var(--danger); border-color: var(--danger); background: var(--surface); font-weight: 600; }
+.ds .btn.act-danger:hover:not(.desk-root *):not(.inert) { background: var(--danger-soft); }
+
+/* The guest's note, answered before Reserve and at Arrival (2026-12-01): an act to do, so it reads
+   as one — the answer box's amber edge, a mark, the note in bold. */
+.ds .pref-due:not(.desk-root *) { margin: 0 0 var(--s3); }
+.ds .pref-due .pref-mark:not(.desk-root *) { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--warning); color: #fff; font-size: 13px; font-weight: 800; }
+.ds .pref-due .pref-note:not(.desk-root *) { font-size: var(--t-base); }
+.ds .pref-due .pref-how:not(.desk-root *) { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
+.ds .pref-due .pref-how .input:not(.desk-root *) { flex: 1 1 280px; max-width: 460px; }
+.ds .pref-line:not(.desk-root *) { display: grid; grid-template-columns: 150px 1fr auto; gap: 0 12px; align-items: baseline; padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
+.ds .pref-line .pref-k:not(.desk-root *) { color: var(--ink-3); }
+.ds .pref-line .pref-v:not(.desk-root *) { display: grid; gap: 2px; }
+.ds .pref-line .who:not(.desk-root *) { color: var(--ink-3); font-size: var(--t-meta); }

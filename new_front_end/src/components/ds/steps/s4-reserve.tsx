@@ -43,6 +43,7 @@ import { useStaysTogether } from "./s2-together";
 import { TripVoucherCard, useTripVoucher } from "./s4-trip-voucher";
 import { useTripQuotation } from "./s2-trip-quotation";
 import { useTripProforma } from "./s3-trip-proforma";
+import { PreferenceBeforeReserve, usePreferenceStandings } from "./guest-preference";
 import { DsDialog, FactBox, FactLine, Facts, Fact, Live, OnRecord, PaperDrawer, SendPaperPanel, StepCanvas, StepCard, Tool, AnswerLine, useReplyAsked, atLeast, currentPassStart, goToStepCard, latestDispatched, toastRefusal, useCommunications, useFinishWhenDone, useRefreshEntry, useStepMode, useStepPane, words, type FactState, type PaperRef, NightsChoice, NotSentChip, RoomTypesChoice, useSendRoomTypes } from "./kit";
 import { BookingOtherWays } from "./s4-other-ways";
 import { roomsHeldWord, useApartmentOfRooms } from "./s2-shared";
@@ -716,8 +717,8 @@ function BeforeYouReserve({
   const reads = useStayFactReads(stays);
   const tripQuote = useTripQuotation(entry, { enabled: many });
   const tripProforma = useTripProforma(entry, { enabled: many });
-  // What only the desk can know is read off the enquiry's notes, which every stay of a trip shares.
-  const asked = useRequestWords(entry, session?.displayName ?? session?.username ?? "the desk");
+  // The guest's note, answered before Reserve (2026-12-01): the server's record, shared by a trip's stays.
+  const prefReads = usePreferenceStandings(stays, !past);
   const fom = atLeast(session?.actorLevel, "L2");
   const [verifyFor, setVerifyFor] = useState<EntryDetail | null>(null);
   const [overlapFor, setOverlapFor] = useState<EntryDetail | null>(null);
@@ -733,7 +734,7 @@ function BeforeYouReserve({
 
   const missing = lines.filter((l) => l.state === "missing");
   const done = lines.filter((l) => l.state !== "missing");
-  const openWords = asked.items.filter((w) => !asked.saved[w.id]).length;
+  const prefOpen = prefReads.some((r) => r.data?.reserveOpen);
 
   const renderLine = (l: Line) => (
     <FactLine
@@ -758,7 +759,7 @@ function BeforeYouReserve({
   const extraOpen = [
     ...groups.filter((g) => g.facts.conferenceOpen).map((g) => named(g, "The conference verified by the FOM")),
     ...groups.filter((g) => g.facts.overlapOpen).map((g) => named(g, "The guest's other booking acknowledged by the FOM")),
-    ...(openWords ? [`${openWords === 1 ? "One thing" : `${openWords} things`} only you can know, said`] : []),
+    ...(prefOpen ? ["The guest's request answered"] : []),
   ].join("|");
   useEffect(() => {
     onOpenItems?.(extraOpen ? extraOpen.split("|") : []);
@@ -771,8 +772,8 @@ function BeforeYouReserve({
     ? `${plural(toFix, "fact")} missing — Fix ${toFix === 1 ? "it" : "them"} first`
     : overlapOpenItem
       ? "The FOM says whether both of this guest's bookings are meant — Acknowledge the overlap"
-      : openWords
-      ? `${openWords === 1 ? "one thing" : `${openWords} things`} only you can know — say how ${openWords === 1 ? "it was" : "they were"} arranged`
+      : prefOpen
+      ? "Answer the guest's request first — in the box above the lines"
       : reserve && !reserve.ready
         ? reserve.reason ?? "the list at the foot of the page names what is left"
         : null;
@@ -852,11 +853,9 @@ function BeforeYouReserve({
         }
       >
         {blockNotice}
+        <PreferenceBeforeReserve entries={stays} tz={tz} past={past} />
         {missing.map(renderLine)}
         {done.map(renderLine)}
-        {asked.items.map((w) => (
-          <WordRow key={w.id} item={w} saved={asked.saved[w.id]} onRecord={(word) => asked.record(w.id, word)} onUndo={() => asked.undo(w.id)} tz={tz} />
-        ))}
       </StepCard>
 
       {verifyFor ? <ConferenceVerifyDialog entry={verifyFor} open onClose={() => setVerifyFor(null)} /> : null}
@@ -906,113 +905,6 @@ function advanceLine(pay: PaymentStatusSummary | undefined, met: boolean | null,
   };
 }
 
-/* ---- what only the desk can know (the prototype's reading of the notes) ---- */
-
-type WordItem = { id: string; k: string; note: string };
-type SavedWord = { word: string; at: string; by: string };
-
-function useRequestWords(entry: EntryDetail, by: string) {
-  const notes = entry.inquiry?.notes?.trim() ?? "";
-  const items = useMemo<WordItem[]>(() => {
-    const out: WordItem[] = [];
-    if (!notes) return out;
-    if (/late|arriv.*night|after 9|after 10/i.test(notes)) out.push({ id: "late", k: "Late arrival · dinner arranged with the kitchen", note: notes });
-    if (/cake|anniversary|birthday|honeymoon|request|special/i.test(notes)) out.push({ id: "special", k: "Special request · arranged", note: notes });
-    return out;
-  }, [notes]);
-  const key = `desk:reserve-words:${entry.id}`;
-  const [saved, setSaved] = useState<Record<string, SavedWord>>({});
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(key);
-      setSaved(raw ? (JSON.parse(raw) as Record<string, SavedWord>) : {});
-    } catch {
-      setSaved({});
-    }
-  }, [key]);
-  const store = (next: Record<string, SavedWord>) => {
-    try {
-      if (Object.keys(next).length) localStorage.setItem(key, JSON.stringify(next));
-      else localStorage.removeItem(key);
-    } catch {
-      /* the word just won't survive a reload */
-    }
-  };
-  const record = (id: string, word: string) =>
-    setSaved((p) => {
-      const next = { ...p, [id]: { word, at: new Date().toISOString(), by } };
-      store(next);
-      return next;
-    });
-  const undo = (id: string) =>
-    setSaved((p) => {
-      const next = { ...p };
-      delete next[id];
-      store(next);
-      return next;
-    });
-  return { items, saved, record, undo };
-}
-
-function WordRow({
-  item,
-  saved,
-  onRecord,
-  onUndo,
-  tz,
-}: {
-  item: WordItem;
-  saved?: SavedWord;
-  onRecord: (word: string) => void;
-  onUndo: () => void;
-  tz: string;
-}) {
-  const [word, setWord] = useState("");
-  return (
-    <FactLine
-      label="Only you can know"
-      state={saved ? "on" : "word"}
-      value={
-        <>
-          {item.k}
-          <span className="who">the guest asked: “{item.note.length > 90 ? `${item.note.slice(0, 90)}…` : item.note}”</span>
-          {saved ? (
-            <span className="who">
-              “{saved.word}” · {saved.by} · {fmtStamp(saved.at, tz)}
-            </span>
-          ) : (
-            <Live>
-              <span className="row-acts" style={{ marginTop: 4 }}>
-                <input className="input" style={{ width: 260 }} value={word} placeholder="how it was arranged" onChange={(e) => setWord(e.target.value)} />
-                <Button
-                  kind="secondary"
-                  compact
-                  state={word.trim() ? "default" : "inert"}
-                  title={word.trim() ? undefined : "a word on how it was arranged — the one thing the system cannot know"}
-                  onClick={() => onRecord(word.trim())}
-                >
-                  It&rsquo;s done
-                </Button>
-              </span>
-            </Live>
-          )}
-        </>
-      }
-      action={
-        saved ? (
-          <span className="row-acts">
-            <OnRecord word="recorded" />
-            <Live>
-              <Button kind="quiet" compact onClick={onUndo}>
-                Undo
-              </Button>
-            </Live>
-          </span>
-        ) : undefined
-      }
-    />
-  );
-}
 
 /* ---- the FOM's two checks the click applies ---- */
 

@@ -1311,7 +1311,7 @@ export function SeeRow({
           state={state ?? (onClick ? "default" : "inert")}
           onClick={onClick}
           title={reason}
-          className={kind === "quiet" || kind === "secondary" ? "act" : undefined}
+          className={kind === "quiet" || kind === "secondary" ? "act" : kind === "danger" ? "act-danger" : undefined}
         >
           {label}
         </Button>

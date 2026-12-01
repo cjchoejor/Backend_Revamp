@@ -125,3 +125,36 @@ export function arrangeGuestRequest(session: Session, requestId: string, note?: 
 export function withdrawGuestRequest(session: Session, requestId: string, reason: string) {
   return apiRequest<{ id: string }>(`/api/guest-requests/${requestId}/withdraw`, { method: "POST", session, body: { reason } });
 }
+
+/* ---- The guest's note, answered before Reserve and at Arrival (2026-12-01) ---- */
+
+export type PreferenceAnswerRead = {
+  answer: "ARRANGED" | "AT_ARRIVAL" | "DONE";
+  how: string | null;
+  byName: string | null;
+  by: string;
+  at: string;
+  note: string;
+};
+
+export type PreferenceStanding = {
+  asks: boolean;
+  label: string | null;
+  note: string | null;
+  reserve: PreferenceAnswerRead | null;
+  arrival: PreferenceAnswerRead | null;
+  reserveOpen: boolean;
+  arrivalOpen: boolean;
+};
+
+export async function getPreferenceStanding(session: Session, entryId: string) {
+  return apiRequest<PreferenceStanding>(`/api/entries/${entryId}/preference-answer`, { session });
+}
+
+export async function answerPreference(
+  session: Session,
+  entryId: string,
+  body: { at: "RESERVE" | "ARRIVAL"; answer?: "ARRANGED" | "AT_ARRIVAL"; how?: string | null },
+) {
+  return apiRequest<PreferenceStanding>(`/api/entries/${entryId}/preference-answer`, { method: "POST", session, body });
+}
