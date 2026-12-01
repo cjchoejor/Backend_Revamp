@@ -17,6 +17,7 @@ import { money } from "@/lib/ds/format";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useNoSelectAfterOpen } from "@/hooks/use-no-select-after-open";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getWaitingForFom } from "@/lib/api/charge-corrections";
 import { chimeOn, playChime, readyChimeOnFirstTouch, setChimeOn } from "@/lib/ds/chime";
@@ -101,6 +102,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [redirecting, setRedirecting] = useState(false);
   const clock = useHotelClock(15_000);
   const hotelDay = useHotelDay();
+  useNoSelectAfterOpen();
   const bookings = useDeskBookings();
   // Rooms a guest left that are past their clean-by time (2026-10-26) — the bell carries them, since
   // a late room holds up the next guest.

@@ -5,6 +5,7 @@
  * operation theme"). The desk's own ink bar and palette, with the console's pages in a side list
  * beside the work. A search box at the top of the list finds a page or one setting by its name.
  */
+import { useNoSelectAfterOpen } from "@/hooks/use-no-select-after-open";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -186,6 +187,7 @@ function BarClock() {
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { session } = useSession();
+  useNoSelectAfterOpen();
 
   // The group holding the page is open; going to a page in another group opens that one.
   const [expanded, setExpanded] = useState<string | null>(() => activeDomainNumber(pathname));
