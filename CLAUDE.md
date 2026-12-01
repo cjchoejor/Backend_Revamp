@@ -266,6 +266,8 @@ These were written inside feature entries that now live in `docs/claude-notes/` 
 - Every read about a whole trip is keyed with `tripStamp` (each stay's step, status and last change). *(papers-trips-and-return-stays)*
 - A person's name goes through the title-aware helpers (`guestDisplayName` on the server, `guestFullName` / `guestNameOf` on the desk); never build "first last" by hand. *(papers-trips-and-return-stays)*
 - Words about a guest's answer to a paper sit behind that paper's reply setting (`useReplyAsked`, `replySettled`); with it off, no step says anything about a reply. *(admin-console)*
+- An ask for someone's approval is on the bell (its list, its "New" card, Needs a person, the phone's Home and Alerts) only of those whose role may answer it: give a new ask's bell item its `act`, and the lists pass through `forThisPerson`. *(phone-view)*
+- The logo files (`public/brand/*`, the icons and favicon, `back_end/assets/legphel-logo-paper.png`) are made from the HD logo in `images/logo-hd/` (2026-12-01). *(phone-view)*
 
 **In the backend**
 - Never read every room a booking ever held as "its rooms" — use `rowsInUse` / `rowsAtCheckout` (`lib/rooms-in-use.ts`). *(hotel-server-fixes-2026-11)*
