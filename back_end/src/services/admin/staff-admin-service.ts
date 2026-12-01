@@ -22,6 +22,9 @@ const STAFF_SELECT = {
   idleThresholdSeconds: true,
   hardLogoutThresholdSeconds: true,
   isActive: true,
+  mustChangePin: true,
+  lockedUntil: true,
+  pinChangedAt: true,
   createdAt: true,
   updatedAt: true,
 } as const;
@@ -98,6 +101,8 @@ export async function createStaff(
         role: input.role.trim(),
         roleId: input.roleId ?? null,
         pinHash,
+        // The PIN the admin gives is for the first sign-in only (2026-12-01).
+        mustChangePin: true,
         idleThresholdSeconds: idle,
         hardLogoutThresholdSeconds: hard,
         isActive: true,
@@ -209,16 +214,40 @@ export async function resetStaffPin(prisma: PrismaClient, id: string, newPin: st
   const pinHash = await bcrypt.hash(newPin, 10);
 
   return prisma.$transaction(async (tx) => {
-    await tx.staffUser.update({ where: { id }, data: { pinHash } });
+    // A reset PIN is temporary (2026-12-01): the person chooses their own at the next sign-in, the
+    // sign-in is unlocked, and wherever they are signed in now ends.
+    await tx.staffUser.update({ where: { id }, data: { pinHash, mustChangePin: true, failedPinAttempts: 0, lockedUntil: null } });
+    const ended = await tx.sessionRecord.updateMany({
+      where: { userId: id, status: { in: ["ACTIVE", "IDLE_LOCKED", "MANUALLY_LOCKED"] } },
+      data: { status: "HARD_LOGGED_OUT" },
+    });
     await writeAdminAuditEvent(tx, {
       actorId,
       eventType: "ADMIN.STAFF_PIN_RESET",
       entityType: "StaffUser",
       entityId: id,
       operation: "UPDATE",
-      payload: { staffId: id },
+      payload: { staffId: id, mustChangePin: true, signInsEnded: ended.count },
     });
     return { id, pinReset: true };
+  });
+}
+
+/** The admin unlocks a sign-in locked after wrong PINs (2026-12-01). */
+export async function unlockStaff(prisma: PrismaClient, id: string, actorId: string) {
+  const existing = await prisma.staffUser.findUnique({ where: { id }, select: { id: true, lockedUntil: true } });
+  if (!existing) throw new NotFoundError("StaffUser");
+  return prisma.$transaction(async (tx) => {
+    await tx.staffUser.update({ where: { id }, data: { failedPinAttempts: 0, lockedUntil: null } });
+    await writeAdminAuditEvent(tx, {
+      actorId,
+      eventType: "ADMIN.STAFF_UNLOCKED",
+      entityType: "StaffUser",
+      entityId: id,
+      operation: "UPDATE",
+      payload: { staffId: id, wasLockedUntil: existing.lockedUntil?.toISOString() ?? null },
+    });
+    return { id, unlocked: true };
   });
 }
 

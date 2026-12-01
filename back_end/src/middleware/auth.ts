@@ -1,6 +1,6 @@
 import type { RequestHandler } from "express";
 import { runWithRequestActor } from "../lib/request-actor-context.js";
-import { AuthorizationError, SignInRequiredError, ValidationError } from "../lib/errors.js";
+import { AuthorizationError, PolicyGateBlockedError, SignInRequiredError, ValidationError } from "../lib/errors.js";
 import { verifySessionJwt } from "../services/infrastructure/session-service.js";
 import { prisma } from "../db.js";
 import type { ActorLevel, RequestActor } from "../types/actor.js";
@@ -58,11 +58,15 @@ export function parseActorHeaders(): RequestHandler {
         const payload = verifySessionJwt(token);
         const session = await prisma.sessionRecord.findUnique({
           where: { id: payload.sessionId },
-          include: { user: { select: { id: true, actorLevel: true, isActive: true, username: true } } },
+          include: { user: { select: { id: true, actorLevel: true, isActive: true, username: true, mustChangePin: true } } },
         });
         if (!session) throw new SignInRequiredError("SESSION_NOT_FOUND");
         if (session.status !== "ACTIVE") throw new SignInRequiredError(`SESSION_${session.status}`);
         if (!session.user || !session.user.isActive) throw new SignInRequiredError("STAFF_INACTIVE", "This sign-in is no longer on the staff list — ask an admin");
+        // A PIN the admin gave is changed before anything else (2026-12-01).
+        if (session.user.mustChangePin && req.path !== "/me/pin") {
+          throw new PolicyGateBlockedError("PIN_CHANGE_REQUIRED", "Choose your own PIN first — sign in again and you will be asked for it");
+        }
         // DB is authoritative for level — token could be stale if the admin changed it.
         req.actor = { actorId: session.user.id, level: session.user.actorLevel as ActorLevel };
         // Fire-and-forget lastActive touch; the caller shouldn't wait on it.

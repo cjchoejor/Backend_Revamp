@@ -747,6 +747,13 @@ model StaffUser {
   idleThresholdSeconds       Int        @default(600)
   hardLogoutThresholdSeconds Int        @default(28800)
   isActive                   Boolean    @default(true)
+  /// The person chooses their own PIN at the next sign-in (2026-12-01): set when the admin creates them
+  /// or resets their PIN, cleared when they choose it.
+  mustChangePin              Boolean    @default(false)
+  /// Wrong PINs in a row; five lock the sign-in for 15 minutes (2026-12-01).
+  failedPinAttempts          Int        @default(0)
+  lockedUntil                DateTime?
+  pinChangedAt               DateTime?
   createdAt                  DateTime   @default(now())
   updatedAt                  DateTime   @updatedAt
 

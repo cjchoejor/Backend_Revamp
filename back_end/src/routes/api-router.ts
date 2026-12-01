@@ -36,6 +36,7 @@ import { communicationsRouter } from "./communications/router.js";
 import { identityCaptureRouter } from "./identity-capture/router.js";
 import { deskRouter } from "./desk/router.js";
 import { pushRouter } from "./push/router.js";
+import { meRouter } from "./me/router.js";
 import { bookingNotesRouter } from "./booking-notes/router.js";
 import { roomMovesRouter } from "./room-moves/router.js";
 import { guestBookingsRouter } from "./guest-bookings/router.js";
@@ -109,5 +110,7 @@ apiRouter.use(housekeepingRouter);
 apiRouter.use("/desk", deskRouter);
 // Phone notifications for the asks waiting for a person (2026-12-01).
 apiRouter.use(pushRouter);
+// The person signed in: their own PIN (2026-12-01).
+apiRouter.use(meRouter);
 apiRouter.use("/admin", adminRouter);
 

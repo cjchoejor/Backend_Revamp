@@ -73,6 +73,15 @@ adminStaffRouter.post(
   },
 );
 
+/** Unlock a sign-in locked after wrong PINs (2026-12-01). */
+adminStaffRouter.post("/staff/:id/unlock", requireActorLevel("L4"), async (req, res, next) => {
+  try {
+    res.json(await staffAdminService.unlockStaff(prisma, req.params.id, req.actor!.actorId));
+  } catch (e) {
+    next(e);
+  }
+});
+
 adminStaffRouter.post("/staff/:id/deactivate", requireActorLevel("L4"), async (req, res, next) => {
   try {
     const result = await staffAdminService.deactivateStaff(prisma, req.params.id, req.actor!.actorId);
