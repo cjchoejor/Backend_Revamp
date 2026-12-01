@@ -1214,8 +1214,8 @@ function HoldCard({
               <span>
                 <b className="crit-tag">Critical</b> <b>This block ended at {fmtDateTime(hold.expiresAt, tz)}. The rooms are still held.</b>{" "}
                 {fom
-                  ? "Talk to the guest. If they still want the rooms, press Move to Reserve — it asks for a new block time. If not, cancel the booking or release the rooms."
-                  : "The FOM and GM have been told. They talk to the guest, then cancel the booking or release the rooms."}
+                  ? `Talk to the guest. If they still want the rooms, press Move to Reserve — it blocks them again for ${houseWords ?? "the hotel's time"}. If not, cancel the booking or release the rooms.`
+                  : "The FOM and GM have been told. They talk to the guest, then block the rooms again, release them or cancel the booking."}
               </span>
             </div>
           ) : null}

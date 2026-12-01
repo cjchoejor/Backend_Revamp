@@ -8,7 +8,7 @@
 import type { TraceEvent } from "@/lib/trace/humanize";
 import { STEP_NAMES } from "./steps";
 import { translateMessage } from "./words";
-import { fmtRange, fmtStay, money as fmtMoney } from "./format";
+import { blockWindowWords, fmtRange, fmtStay, money as fmtMoney } from "./format";
 import type { HistoryNames } from "./history-walks";
 import { paperIdWords } from "@/lib/ds/papers";
 
@@ -46,6 +46,7 @@ const WORDS: Record<string, string> = {
   "REFUND.CLOSED_BY_CANCELLATION": "Refund closed · the cancellation dealt with the money",
   "COMMITTED_HOLD.CONFIRMED": "Block confirmed on reserving",
   "COMMITTED_HOLD.EXPIRY_SET": "Hold time set for this booking",
+  "COMMITTED_HOLD.BLOCKED_AGAIN": "The rooms blocked again after the block ended",
   "COMMITTED_HOLD.EXPIRY_CLEARED": "Hold time back to the house window",
   "ENTRY.STAY_DATES_CHANGED": "Stay dates changed",
   // Rooms split off to other dates, as a booking of their own (2026-10-14).
@@ -690,6 +691,10 @@ export function traceDetail(ev: TraceEvent, names?: Partial<HistoryNames>): stri
     if (owner && ev.eventType.startsWith("BOOKING_NOTE.")) bits.push(`for ${owner}`);
     const was = str("was");
     if (was) bits.push(`was “${was}”`);
+  }
+  // Move to Reserve after the block ended blocks the rooms again for the hotel's time (2026-12-01).
+  if (ev.eventType === "COMMITTED_HOLD.BLOCKED_AGAIN" && typeof p.houseWindowMinutes === "number") {
+    bits.push(`for ${blockWindowWords(p.houseWindowMinutes)}`);
   }
   // The guest's note answered before Reserve or at Arrival (2026-12-01).
   if (ev.eventType === "ENTRY.PREFERENCE_ANSWERED") {

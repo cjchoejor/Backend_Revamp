@@ -16,7 +16,7 @@
  * a refresh. The step canvases are the working tools the desk has always used, rendered inside
  * `.desk-root` and re-dressed by the bridge stylesheet; they are redesigned one by one.
  */
-import { BlockAgainDialog } from "../steps/s3-block-again";
+
 import { usePreferenceStandings } from "../steps/guest-preference";
 import { useConversation } from "@/hooks/use-conversation";
 import Link from "next/link";
@@ -583,8 +583,7 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
   const [prefAtArrival] = usePreferenceStandings(entry ? [entry] : [], entry?.currentStage === "S5");
   const prefArrivalOpen = prefAtArrival?.data?.arrivalOpen === true;
   const [reserveExtras, setReserveExtras] = useState<string[]>([]);
-  /** The stays whose ended block Move to Reserve is about to block again (2026-12-01). */
-  const [blockAgainFor, setBlockAgainFor] = useState<EntryDetail[] | null>(null);
+
   const reportReserveExtras = useMemo(
     () => (items: string[]) => setReserveExtras((prev) => (prev.join("|") === items.join("|") ? prev : items)),
     [],
@@ -1540,7 +1539,7 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
     // pressed there (restored 2026-10-29). Green once it can be pressed; a section with changes not
     // saved holds it (2026-10-28).
     // The block ended and the guest confirmed later (2026-12-01): for the FOM or GM, Move to Reserve
-    // asks for a new block time and goes on, when the ended block is all that holds it.
+    // blocks the rooms again for the hotel's time and goes on, when the ended block is all that holds it.
     const endedStays = [entry, ...setUpOthers].filter((x) => blockTimeEnded(x));
     const reblock =
       endedStays.length > 0 &&
@@ -1570,12 +1569,12 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
         workingLabel="Blocking the rooms…"
         reason={
           reblock
-            ? "the block ended — set a new block time, then the Reserve page opens"
+            ? "the block ended — blocks the rooms again and opens Reserve"
             : ok
               ? "blocks the rooms and opens Reserve; the booking stays at Set up until you reserve it"
               : undefined
         }
-        onClick={() => (reblock ? setBlockAgainFor(endedStays) : blockMutation.mutate())}
+        onClick={() => blockMutation.mutate()}
       >
         Move to Reserve
       </Button>
@@ -2059,14 +2058,6 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
     <>
         <StepMoved note={moved} onClose={closeMoved} />
 
-        {blockAgainFor ? (
-          <BlockAgainDialog
-            ended={blockAgainFor}
-            tz={clock.tz}
-            onClose={() => setBlockAgainFor(null)}
-            onBlocked={() => blockMutation.mutate()}
-          />
-        ) : null}
 
         {arrivalPickOpen && movingToArrivalTogether ? (
           <ArrivalPickDialog
