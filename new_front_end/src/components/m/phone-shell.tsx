@@ -16,6 +16,7 @@ import { logoutSession } from "@/lib/api/auth";
 import { useApprovalAlerts } from "@/hooks/use-approval-alerts";
 import { useNoSelectAfterOpen } from "@/hooks/use-no-select-after-open";
 import { Icon, IconSprite, type IconName } from "@/design-system";
+import { ChangePinDialog } from "@/components/ds/change-pin-dialog";
 
 const ROLE_WORD: Record<string, string> = { L1: "Front desk", L2: "FOM", L3: "GM", L4: "Administrator" };
 
@@ -27,6 +28,7 @@ export function PhoneShell({ children }: { children: ReactNode }) {
   const { session, isLoading, isAuthenticated, clearSession, recheck } = useSession();
   const [redirecting, setRedirecting] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [pinOpen, setPinOpen] = useState(false);
   useNoSelectAfterOpen();
   // The asks for this person: the tab's count, the number on the icon, and a ring when a new one comes.
   const mine = useApprovalAlerts({ enabled: !!session, ring: true }).count;
@@ -75,6 +77,7 @@ export function PhoneShell({ children }: { children: ReactNode }) {
   return (
     <div className="ds phone" data-ds-overlays>
       <IconSprite />
+      {pinOpen ? <ChangePinDialog onClose={() => setPinOpen(false)} /> : null}
       {/* The desk's own look (2026-12-01, operator: "match the color scheme and theme like the
           desktop's"): the blue palette the main pages wear, and the dark bar along the top. */}
       <span className="theme-blue" hidden />
@@ -96,6 +99,9 @@ export function PhoneShell({ children }: { children: ReactNode }) {
             <Link href="/today" role="menuitem">
               Open the full desk
             </Link>
+            <button type="button" role="menuitem" onClick={() => { setMenu(false); setPinOpen(true); }}>
+              Change my PIN
+            </button>
             <button type="button" role="menuitem" onClick={() => void signOut()}>
               Sign out
             </button>

@@ -18,6 +18,8 @@ export type AuthenticateResponse = {
   terminalId: string;
   authenticatedAt: string;
   jwtToken: string;
+  /** The person chooses their own PIN before anything else (2026-12-01). */
+  mustChangePin?: boolean;
 };
 
 export type EntryListItem = {

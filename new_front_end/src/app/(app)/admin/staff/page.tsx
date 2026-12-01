@@ -11,6 +11,7 @@ import {
   listStaff,
   purgeStaff,
   resetStaffPin,
+  unlockStaff,
   updateStaff,
   type RoleAdmin,
   type StaffUserAdmin,
@@ -130,8 +131,19 @@ export default function AdminStaffPage() {
 
   const resetPinMutation = useMutation({
     mutationFn: ({ id, pin }: { id: string; pin: string }) => resetStaffPin(session!, id, pin),
-    onSuccess: () => toast.success("PIN reset"),
+    onSuccess: () => {
+      toast.success("PIN reset — they choose their own when they next sign in");
+      void queryClient.invalidateQueries({ queryKey: ["admin", "staff"] });
+    },
     onError: (e) => toast.error(e instanceof ApiError ? e.message : "PIN reset failed"),
+  });
+  const unlockMutation = useMutation({
+    mutationFn: (id: string) => unlockStaff(session!, id),
+    onSuccess: () => {
+      toast.success("Unlocked — they can sign in again");
+      void queryClient.invalidateQueries({ queryKey: ["admin", "staff"] });
+    },
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : "It was not unlocked"),
   });
 
   const items = staffQuery.data?.items ?? [];
@@ -227,7 +239,7 @@ export default function AdminStaffPage() {
                 onResetPin={async () => {
                   const pin = await prompt({
                     title: `Reset PIN for ${row.fullName}`,
-                    message: "Enter the new 4-digit PIN. The user will use this to sign in next time.",
+                    message: "A temporary 4-digit PIN to give them. They choose their own when they next sign in, and wherever they are signed in now ends.",
                     inputType: "password",
                     placeholder: "New PIN (4 digits)",
                     confirmLabel: "Reset PIN",
@@ -240,6 +252,7 @@ export default function AdminStaffPage() {
                   }
                   resetPinMutation.mutate({ id: row.id, pin });
                 }}
+                onUnlock={() => unlockMutation.mutate(row.id)}
                 onDeactivate={async () => {
                   const ok = await confirm({
                     title: "Deactivate staff member",
@@ -414,10 +427,12 @@ function StaffRow(props: {
   onEditingChange: (next: Partial<{ title: string; fullName: string; username: string; roleId: string; actorLevel: ActorLevel }>) => void;
   onSaveEdit: () => void;
   onResetPin: () => void;
+  onUnlock: () => void;
   onDeactivate: () => void;
   onPurge: () => void;
 }) {
   const { row, editing } = props;
+  const locked = !!row.lockedUntil && new Date(row.lockedUntil).getTime() > Date.now();
   if (editing) {
     return (
       <tr>
@@ -509,6 +524,16 @@ function StaffRow(props: {
         ) : (
           <span className="admin-tag-warn admin-tag">inactive</span>
         )}
+        {locked ? (
+          <div className="mt-1">
+            <span className="admin-tag-warn admin-tag" title="Locked after 5 wrong PINs">
+              locked until {new Date(row.lockedUntil!).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
+            </span>
+          </div>
+        ) : null}
+        {row.isActive && row.mustChangePin ? (
+          <div className="mt-1 text-[11px] opacity-80">chooses own PIN at next sign-in</div>
+        ) : null}
       </td>
       <td className="space-x-2 whitespace-nowrap text-right">
         {row.isActive && (
@@ -519,6 +544,11 @@ function StaffRow(props: {
             <button type="button" className="admin-btn text-[10px]" onClick={props.onResetPin}>
               Reset PIN
             </button>
+            {locked ? (
+              <button type="button" className="admin-btn text-[10px]" onClick={props.onUnlock}>
+                Unlock
+              </button>
+            ) : null}
             <button type="button" className="admin-btn text-[10px]" onClick={props.onDeactivate}>
               Deactivate
             </button>

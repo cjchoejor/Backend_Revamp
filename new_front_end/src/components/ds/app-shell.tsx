@@ -19,6 +19,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNoSelectAfterOpen } from "@/hooks/use-no-select-after-open";
 import { useApprovalAlerts } from "@/hooks/use-approval-alerts";
+import { ChangePinDialog } from "@/components/ds/change-pin-dialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getWaitingForFom } from "@/lib/api/charge-corrections";
 import { chimeOn, playChime, readyChimeOnFirstTouch, setChimeOn } from "@/lib/ds/chime";
@@ -151,6 +152,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }, [waitingKey, qc]);
   // The bell's sound (2026-11-26): readied on the first press, on or off for this browser.
+  // Change my PIN (2026-12-01), from the user menu.
+  const [pinOpen, setPinOpen] = useState(false);
   const [sound, setSound] = useState(true);
   useEffect(() => {
     readyChimeOnFirstTouch();
@@ -280,6 +283,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="ds" data-ds-overlays>
       <IconSprite />
+      {pinOpen ? <ChangePinDialog onClose={() => setPinOpen(false)} /> : null}
       {/* On a phone (2026-12-01): the phone view — approvals, bookings, alerts — a press away. */}
       <Link href="/m" className="phone-hint">
         On a phone? Open the phone view
@@ -449,6 +453,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <p className="meta">{role}</p>
                 {/* Switch user was Sign out by another name (2026-11-10, operator): one Sign out, a real button. */}
                 <div className="stack" style={{ marginTop: 12 }}>
+                  <button type="button" className="btn btn-secondary" onClick={() => { user.setOpen(false); setPinOpen(true); }}>
+                    <Icon name="key" />
+                    Change my PIN
+                  </button>
                   <button type="button" className="btn btn-secondary" onClick={() => void lock()}>
                     <Icon name="lock" />
                     Lock the terminal

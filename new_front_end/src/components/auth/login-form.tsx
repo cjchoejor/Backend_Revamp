@@ -7,7 +7,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Eye, EyeOff, Loader2, User } from "lucide-react";
 import { toast } from "sonner";
 import { PinPad, type PinStatus } from "./pin-pad";
-import { authenticate } from "@/lib/api/auth";
+import { authenticate, changeMyPin } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
 import { DEFAULT_TERMINAL_ID } from "@/lib/auth/constants";
 import { enrichSession } from "@/lib/auth/session-enrich";
@@ -98,6 +98,76 @@ export function LoginForm() {
     setTimeout(() => setShake(false), 500);
   };
 
+  // Choosing one's own PIN (2026-12-01): the session from the admin's PIN, kept in memory only until
+  // the new PIN is saved; the new PIN typed twice.
+  const [choose, setChoose] = useState<null | { session: Session; tempPin: string; step: "new" | "again"; first: string }>(null);
+
+  const finishSignIn = useCallback(
+    async (session: Session) => {
+      // The provider's own copy too (2026-11-12): the page left behind can still move to a desk
+      // page before the hard navigation lands (a slow first load), and must not read "nobody".
+      saveSession(session);
+      await persistSessionToServer(session);
+      saveLastUser((session.username ?? username).trim().toLowerCase());
+
+      const name = session.displayName ?? session.username ?? session.userId;
+      setStatusMessage({ type: "success", text: `Welcome back, ${name}` });
+
+      // Measure the card logo so the mark can "float" from it into the centre.
+      const el = logoRef.current;
+      if (el && typeof window !== "undefined") {
+        const r = el.getBoundingClientRect();
+        const cx = window.innerWidth / 2;
+        const cy = window.innerHeight * 0.45;
+        const startCX = r.left + r.width / 2;
+        const startCY = r.top + r.height * 0.33; // the cherry sits in the logo's upper third
+        const startSize = r.width * 0.62;
+        setFloatFrom({ dx: startCX - cx, dy: startCY - cy, scale: startSize / 88 });
+      }
+
+      const asked = searchParams.get("from");
+      const target = !asked && onPhone() ? "/m" : safeFrom(asked);
+      setLeaving(name);
+      setTimeout(() => redirectAfterLogin(target), reduceMotion ? 700 : 1550);
+    },
+    [searchParams, username, reduceMotion, saveSession],
+  );
+
+  const handleChoose = useCallback(
+    async (typed: string) => {
+      if (!choose || typed.length < 4 || loading) return;
+      if (choose.step === "new") {
+        setChoose({ ...choose, step: "again", first: typed });
+        setPin("");
+        setStatusMessage(null);
+        return;
+      }
+      if (typed !== choose.first) {
+        failShake();
+        setChoose({ ...choose, step: "new", first: "" });
+        setPin("");
+        setStatusMessage({ type: "error", text: "The two PINs are not the same — choose it again" });
+        return;
+      }
+      setLoading(true);
+      setStatusMessage({ type: "loading", text: "Saving your PIN…" });
+      try {
+        await changeMyPin(choose.session, { currentPin: choose.tempPin, newPin: typed });
+        setChoose(null);
+        await finishSignIn(choose.session);
+      } catch (e) {
+        failShake();
+        setChoose({ ...choose, step: "new", first: "" });
+        setPin("");
+        const msg = e instanceof ApiError ? e.message : "Your PIN was not saved — try again";
+        setStatusMessage({ type: "error", text: msg });
+        setLoading(false);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [choose, loading, finishSignIn],
+  );
+
   const handleSubmit = useCallback(
     async (completedPin: string) => {
       if (!username.trim()) {
@@ -123,31 +193,15 @@ export function LoginForm() {
           // Prefer full name for the welcome toast + sidebar; falls back to username, never UUID.
           displayName: res.fullName ?? res.username,
         });
-        // The provider's own copy too (2026-11-12): the page left behind can still move to a desk
-        // page before the hard navigation lands (a slow first load), and must not read "nobody".
-        saveSession(session);
-        await persistSessionToServer(session);
-        saveLastUser(username.trim().toLowerCase());
-
-        const name = session.displayName ?? session.username ?? session.userId;
-        setStatusMessage({ type: "success", text: `Welcome back, ${name}` });
-
-        // Measure the card logo so the mark can "float" from it into the centre.
-        const el = logoRef.current;
-        if (el && typeof window !== "undefined") {
-          const r = el.getBoundingClientRect();
-          const cx = window.innerWidth / 2;
-          const cy = window.innerHeight * 0.45;
-          const startCX = r.left + r.width / 2;
-          const startCY = r.top + r.height * 0.33; // the cherry sits in the logo's upper third
-          const startSize = r.width * 0.62;
-          setFloatFrom({ dx: startCX - cx, dy: startCY - cy, scale: startSize / 88 });
+        // A PIN the admin gave is for this sign-in only (2026-12-01): the person chooses their own first.
+        if (res.mustChangePin) {
+          setChoose({ session, tempPin: completedPin, step: "new", first: "" });
+          setPin("");
+          setStatusMessage(null);
+          setLoading(false);
+          return;
         }
-
-        const asked = searchParams.get("from");
-        const target = !asked && onPhone() ? "/m" : safeFrom(asked);
-        setLeaving(name);
-        setTimeout(() => redirectAfterLogin(target), reduceMotion ? 700 : 1550);
+        await finishSignIn(session);
       } catch (e) {
         failShake();
         setPin("");
@@ -164,7 +218,7 @@ export function LoginForm() {
         setLoading(false);
       }
     },
-    [loading, searchParams, username, reduceMotion, saveSession],
+    [loading, username, finishSignIn],
   );
 
   const status: PinStatus =
@@ -301,7 +355,7 @@ export function LoginForm() {
                       setUsername(e.target.value);
                       if (statusMessage?.type === "error") setStatusMessage(null);
                     }}
-                    disabled={busy}
+                    disabled={busy || !!choose}
                     placeholder="Username"
                     className="w-full rounded-[12px] bg-secondary py-3 pl-10 pr-3.5 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:bg-white focus:ring-2 focus:ring-[color-mix(in_srgb,var(--ring)_45%,transparent)] disabled:opacity-60"
                   />
@@ -310,7 +364,9 @@ export function LoginForm() {
                 {/* PIN */}
                 <div>
                   <div className="relative mb-3 flex items-center justify-center">
-                    <span className="text-xs font-medium text-muted-foreground">Enter your PIN</span>
+                    <span className={choose ? "text-sm font-semibold text-foreground" : "text-xs font-medium text-muted-foreground"} data-pin-step={choose?.step ?? "sign-in"}>
+                      {choose ? (choose.step === "new" ? "Choose your own PIN" : "Type your new PIN again") : "Enter your PIN"}
+                    </span>
                     <button
                       type="button"
                       onClick={() => setReveal((r) => !r)}
@@ -322,12 +378,13 @@ export function LoginForm() {
                   </div>
 
                   <PinPad
+                    key={choose ? choose.step : "sign-in"}
                     value={pin}
                     onChange={(next) => {
                       setPin(next);
                       if (statusMessage?.type === "error") setStatusMessage(null);
                     }}
-                    onSubmit={handleSubmit}
+                    onSubmit={choose ? handleChoose : handleSubmit}
                     disabled={loading}
                     status={status}
                     reveal={reveal}
@@ -359,7 +416,8 @@ export function LoginForm() {
 
                 {/* Quiet helpers, on the card so they read in every context */}
                 <div className="border-t pt-4 text-center" style={{ borderColor: "var(--border)" }}>
-                  <p className="text-[11px] text-muted-foreground">Dev PINs · 1111 · 2222 · 3333 · 4444</p>
+                  {/* The test users' PINs, on the development server only — never on the hotel's site. */}
+                  {process.env.NODE_ENV !== "production" ? <p className="text-[11px] text-muted-foreground">Dev PINs · 1111 · 2222 · 3333 · 4444</p> : null}
                   <button
                     type="button"
                     className="mt-1.5 text-xs text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"

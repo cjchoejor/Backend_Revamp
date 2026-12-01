@@ -1,3 +1,4 @@
+import type { Session } from "@/types/session";
 import type { AuthenticateResponse } from "@/types/api";
 import { apiRequest } from "./client";
 
@@ -6,6 +7,11 @@ export async function authenticate(username: string, pin: string, terminalId: st
     method: "POST",
     body: { username, pin, terminalId },
   });
+}
+
+/** The person signed in chooses their own PIN (2026-12-01). */
+export async function changeMyPin(session: Session, body: { currentPin: string; newPin: string }) {
+  return apiRequest<{ changed: boolean }>("/api/me/pin", { method: "POST", session, body });
 }
 
 export async function lockSession(sessionId: string, actorId: string) {

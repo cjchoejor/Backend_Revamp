@@ -36,6 +36,11 @@ export type StaffUserAdmin = {
   roleRef?: { id: string; roleCode: string; displayName: string; actorLevel: string } | null;
   idleThresholdSeconds: number;
   hardLogoutThresholdSeconds: number;
+  /** Chooses their own PIN at the next sign-in (2026-12-01). */
+  mustChangePin?: boolean;
+  /** Locked after wrong PINs until then. */
+  lockedUntil?: string | null;
+  pinChangedAt?: string | null;
   isActive: boolean;
   createdAt?: string;
   updatedAt?: string;
@@ -174,6 +179,11 @@ export async function updateStaff(
   }>,
 ) {
   return apiRequest<StaffUserAdmin>(`/api/admin/staff/${id}`, { method: "PATCH", session, body });
+}
+
+/** Unlock a sign-in locked after wrong PINs (2026-12-01). */
+export async function unlockStaff(session: Session, id: string) {
+  return apiRequest(`/api/admin/staff/${id}/unlock`, { method: "POST", session });
 }
 
 export async function resetStaffPin(session: Session, id: string, pin: string) {
