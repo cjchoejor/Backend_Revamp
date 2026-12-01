@@ -144,6 +144,14 @@ const listSelect = {
     take: 1,
     select: { id: true, summary: true, requestedAt: true },
   },
+  // Checking guests in without their IDs, or out with them still missing (2026-12-01): an ask the
+  // GM (or whoever Admin › Rules names) answers, and the approval check-in went on with.
+  idWaiverRequests: {
+    where: { status: { in: ["REQUESTED", "APPROVED"] } },
+    orderBy: { createdAt: "desc" as const },
+    take: 3,
+    select: { id: true, kind: true, status: true, reason: true, requestedAt: true },
+  },
   checkInPaymentDeferrals: {
     where: { status: { in: ["REQUESTED", "APPROVED"] } },
     orderBy: { createdAt: "desc" as const },
@@ -181,6 +189,11 @@ export type DeskListRow = Prisma.EntryGetPayload<{ select: typeof listSelect }> 
    * the enquiry, by check-in. Null for a booking on its own.
    */
   stay: { no: number; of: number } | null;
+  /**
+   * Checked in without ID and the details still missing (2026-12-01): who, in words — null when
+   * nothing is owed or the GM let the guests leave without them.
+   */
+  idsOwed: string | null;
 };
 
 /**
@@ -233,6 +246,19 @@ export async function listDeskBookings(
 
   const heldOf = await roomsHeldBeforeHandOut(prisma, rows);
 
+  // The IDs still owed by guests checked in without them — read only for those few bookings.
+  const owedOf = new Map<string, string>();
+  const withoutId = rows.filter(
+    (r) => r.status === "ACTIVE" && (r.currentStage === "S7" || r.currentStage === "S8") && r.idWaiverRequests.some((w) => w.kind === "CHECK_IN" && w.status === "APPROVED"),
+  );
+  if (withoutId.length) {
+    const { readIdStanding } = await import("./id-waiver-service.js");
+    for (const r of withoutId) {
+      const s = await readIdStanding(prisma, r.id).catch(() => null);
+      if (s && !s.checkOutMet) owedOf.set(r.id, s.missingWords);
+    }
+  }
+
   const reasonOf = new Map<string, string>();
   for (const t of parkTraces) {
     if (!t.entryId || reasonOf.has(t.entryId)) continue;
@@ -256,6 +282,7 @@ export async function listDeskBookings(
       parkFollowUpAt: r.status === "PARKED" && follow ? follow.firesAt.toISOString() : null,
       roomNumbers: [...numbers].sort((a, b) => a.localeCompare(b, "en", { numeric: true })),
       roomsHeld: numbers.size ? null : heldOf.get(r.id) ?? null,
+      idsOwed: owedOf.get(r.id) ?? null,
       stay: (() => {
         const all = staysOf.get(r.inquiryId) ?? [];
         return all.length > 1 ? { no: all.indexOf(r.id) + 1, of: all.length } : null;
@@ -608,7 +635,7 @@ export async function listDeskActivity(
 export const DESK_ALERTS_MAX = 400;
 
 /** What a sent alert was about (2026-10-23) — one word per writer in notification-service / W14. */
-export type DeskAlertKind = "STAGE_DWELL" | "EXPIRED" | "PAYMENT_REMINDER" | "PAY_LATER_ASKED" | "LEAVE_OWING_ASKED" | "CHARGE_CORRECTION_ASKED" | "ROOM_REMOVAL_ASKED" | "VIP_ARRIVAL" | "BLOCK_ENDED" | "REFUND_DUE" | "OTHER";
+export type DeskAlertKind = "STAGE_DWELL" | "EXPIRED" | "PAYMENT_REMINDER" | "PAY_LATER_ASKED" | "LEAVE_OWING_ASKED" | "CHARGE_CORRECTION_ASKED" | "ROOM_REMOVAL_ASKED" | "ID_WAIVER_ASKED" | "VIP_ARRIVAL" | "BLOCK_ENDED" | "REFUND_DUE" | "OTHER";
 /** Who an alert was routed to — the tiers `notification.routing.*` names. */
 export type DeskAlertTarget = "OPERATOR" | "FOM" | "GM";
 
@@ -621,6 +648,7 @@ const ALERT_KIND: Record<string, DeskAlertKind> = {
   "NOTIFICATION.LEAVE_OWING_REQUESTED": "LEAVE_OWING_ASKED",
   "NOTIFICATION.CHARGE_CORRECTION_REQUESTED": "CHARGE_CORRECTION_ASKED",
   "NOTIFICATION.ROOM_REMOVAL_REQUESTED": "ROOM_REMOVAL_ASKED",
+  "NOTIFICATION.ID_WAIVER_REQUESTED": "ID_WAIVER_ASKED",
   "NOTIFICATION.VIP_ARRIVAL_W14_PROCESSED": "VIP_ARRIVAL",
   "NOTIFICATION.BLOCK_TIME_ENDED": "BLOCK_ENDED",
   "NOTIFICATION.REFUND_DUE": "REFUND_DUE",
@@ -643,12 +671,13 @@ const num = (v: unknown): number | null => (typeof v === "number" && Number.isFi
  */
 export async function listWaitingForFom(prisma: Db) {
   const live = { status: "ACTIVE" as const };
-  const [owing, corrections, changes, payLater, removals] = await Promise.all([
+  const [owing, corrections, changes, payLater, removals, idWaivers] = await Promise.all([
     prisma.leaveOwingRequest.findMany({ where: { status: "REQUESTED", entry: live }, select: { id: true, entryId: true, requestedAt: true } }),
     prisma.chargeCorrectionRequest.findMany({ where: { status: "REQUESTED", entry: live }, select: { id: true, entryId: true, requestedAt: true } }),
     prisma.negotiationAmendmentRequest.findMany({ where: { state: "REQUESTED", entry: live }, select: { id: true, entryId: true, requestedAt: true } }),
     prisma.checkInPaymentDeferral.findMany({ where: { status: "REQUESTED", entry: live }, select: { id: true, entryId: true, requestedAt: true } }),
     prisma.roomRemovalRequest.findMany({ where: { status: "REQUESTED", entry: live }, select: { id: true, entryId: true, requestedAt: true } }),
+    prisma.idWaiverRequest.findMany({ where: { status: "REQUESTED", entry: live }, select: { id: true, entryId: true, requestedAt: true } }),
   ]);
   const items = [
     ...owing.map((r) => ({ kind: "LEAVE_OWING" as const, ...r })),
@@ -656,6 +685,7 @@ export async function listWaitingForFom(prisma: Db) {
     ...changes.map((r) => ({ kind: "NEGOTIATION_CHANGE" as const, ...r })),
     ...payLater.map((r) => ({ kind: "PAY_LATER" as const, ...r })),
     ...removals.map((r) => ({ kind: "ROOM_REMOVE" as const, ...r })),
+    ...idWaivers.map((r) => ({ kind: "ID_WAIVER" as const, ...r })),
   ].map((r) => ({ kind: r.kind, id: r.id, entryId: r.entryId, requestedAt: r.requestedAt.toISOString() }));
   return { items, key: items.map((i) => `${i.kind}:${i.id}`).sort().join("|") };
 }
@@ -719,6 +749,8 @@ export async function listDeskAlerts(prisma: Db, q: { from: Date; to: Date; limi
               : r.eventType === "NOTIFICATION.REFUND_DUE"
                 ? { kind: "REFUND", remaining: num(p.amount), remindersSent: null, dueBy: null, billed: false }
               : null,
+      // Checking in without ID, or out with it missing (2026-12-01): which, and whose details.
+      idWaiver: r.eventType === "NOTIFICATION.ID_WAIVER_REQUESTED" ? { kind: str(p.kind), missing: str(p.missing) } : null,
       booking: entryId ? (byId.get(entryId) ?? null) : null,
     };
   });

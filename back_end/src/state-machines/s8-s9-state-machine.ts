@@ -133,5 +133,9 @@ export async function progressStageS8ToS9(prisma: PrismaClient, entryId: string,
     }
   }
 
+  // An ask to leave without the IDs is moot once the stay is closed (2026-12-01).
+  const { closeMootIdWaivers } = await import("../services/domain/id-waiver-service.js");
+  await closeMootIdWaivers(prisma, entryId, "CHECK_OUT", "The stay was closed").catch(() => {});
+
   return loadEntryDetail(prisma, entryId);
 }

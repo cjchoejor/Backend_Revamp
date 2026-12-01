@@ -360,3 +360,16 @@ export const checkInPaymentDecisionRequestSchema = z
 export const checkInPaymentWithdrawRequestSchema = z.object({
   note: z.string().trim().max(2000).nullable().optional(),
 });
+
+/** Checking guests in without their IDs, or out with them still missing (2026-12-01). */
+export const idWaiverRequestSchema = z.object({
+  kind: z.enum(["CHECK_IN", "CHECK_OUT"]),
+  reason: z.string().trim().min(1, "Write what happened — the GM reads it before answering").max(600),
+});
+export const idWaiverDecisionRequestSchema = z.object({
+  kind: z.enum(["CHECK_IN", "CHECK_OUT"]),
+  requestId: z.string().trim().min(1).nullish(),
+  decision: z.enum(["APPROVE", "REJECT"]),
+  note: z.string().trim().max(600).nullish(),
+});
+

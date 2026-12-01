@@ -86,6 +86,17 @@ export async function collectS8ToS9ReadOnlyFailures(
     });
   }
 
+  // Checked in without ID (2026-12-01): the details are filled in before the stay closes, or the GM
+  // or an admin lets the guests leave without them.
+  const { idsOwedAtCheckout } = await import("../services/domain/id-waiver-service.js");
+  const idsOwed = await idsOwedAtCheckout(prisma, entryId);
+  if (idsOwed) {
+    failures.push({
+      blockingCondition: "IDS_NOT_COLLECTED",
+      message: `Checked in without ID: ${idsOwed.words}. Fill them in on the Guests tab, or ask ${idsOwed.approvers} to let the guests leave without them`,
+    });
+  }
+
   // Every room the guest leaves is inspected, or its inspection put off (2026-10-26 — one
   // inspection per room; it had been one per booking).
   const inspections = await readBookingInspectionStanding(prisma, entryId);

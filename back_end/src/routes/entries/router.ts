@@ -21,6 +21,8 @@ import {
   previewDamageChargeRequestSchema,
   setExpectedArrivalRequestSchema,
   checkInPaymentDeferralRequestSchema,
+  idWaiverRequestSchema,
+  idWaiverDecisionRequestSchema,
   leaveOwingAskRequestSchema,
   chargeCorrectionAskRequestSchema,
   chargeCorrectionDecideRequestSchema,
@@ -1752,6 +1754,49 @@ entriesRouter.post("/:id/checkin-payment/deferral/:requestId/withdraw", requireA
     const { withdrawCheckInPaymentDeferral } = await import("../../services/domain/checkin-payment-service.js");
     const actor = { actorId: req.actor!.actorId, actorLevel: req.actor!.level as "L1" | "L2" | "L3" | "L4" };
     res.json(await withdrawCheckInPaymentDeferral(prisma, actor, { entryId: req.params.id, requestId: req.params.requestId, note: req.body.note }));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** Where the guests' IDs stand: what is missing, the asks to go on without them and the answers (2026-12-01). */
+entriesRouter.get("/:id/id-waiver", requireActorLevel("L1"), async (req, res, next) => {
+  try {
+    const { readIdStanding } = await import("../../services/domain/id-waiver-service.js");
+    res.json(await readIdStanding(prisma, req.params.id));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** The desk asks to check in without ID, or to check out with it still missing (L1). */
+entriesRouter.post("/:id/id-waiver", requireActorLevel("L1"), validateBody(idWaiverRequestSchema), async (req, res, next) => {
+  try {
+    const { requestIdWaiver } = await import("../../services/domain/id-waiver-service.js");
+    const actor = { actorId: req.actor!.actorId, actorLevel: req.actor!.level as "L1" | "L2" | "L3" | "L4" };
+    res.status(201).json(await requestIdWaiver(prisma, actor, { entryId: req.params.id, kind: req.body.kind, reason: req.body.reason }));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** The answer — whoever Admin › Rules › Who approves names (the service checks). */
+entriesRouter.post("/:id/id-waiver/decide", requireActorLevel("L1"), validateBody(idWaiverDecisionRequestSchema), async (req, res, next) => {
+  try {
+    const { decideIdWaiver } = await import("../../services/domain/id-waiver-service.js");
+    const actor = { actorId: req.actor!.actorId, actorLevel: req.actor!.level as "L1" | "L2" | "L3" | "L4" };
+    res.json(await decideIdWaiver(prisma, actor, { entryId: req.params.id, ...req.body }));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** The desk takes its ask back before it is answered (L1). */
+entriesRouter.post("/:id/id-waiver/:requestId/withdraw", requireActorLevel("L1"), async (req, res, next) => {
+  try {
+    const { withdrawIdWaiver } = await import("../../services/domain/id-waiver-service.js");
+    const actor = { actorId: req.actor!.actorId, actorLevel: req.actor!.level as "L1" | "L2" | "L3" | "L4" };
+    res.json(await withdrawIdWaiver(prisma, actor, { entryId: req.params.id, requestId: req.params.requestId }));
   } catch (e) {
     next(e);
   }

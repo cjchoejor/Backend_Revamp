@@ -1291,6 +1291,7 @@ model Entry {
   timers                       TimerRecord[]
   interimPaymentRequests       InterimPaymentRequest[]
   checkInPaymentDeferrals      CheckInPaymentDeferral[]
+  idWaiverRequests             IdWaiverRequest[]
   leaveOwingRequests           LeaveOwingRequest[]
   chargeCorrectionRequests     ChargeCorrectionRequest[]
   stayExtensionRequests        StayExtensionRequest[]
@@ -3283,6 +3284,40 @@ model CheckInPaymentDeferral {
 
   @@index([entryId, status])
   @@map("checkin_payment_deferrals")
+}
+
+/// The desk asks to check guests in without their ID documents, or to let them check out with the
+/// documents still missing (2026-12-01, operator: "sometime at night guests checks in and some of
+/// them refuses to give their ID documents … a user needs to ask the gm or admin for approval").
+/// Who answers is Admin › Rules › Who approves (approvals.checkInWithoutId / checkOutWithoutId).
+model IdWaiverRequest {
+  id             String    @id @default(uuid())
+  entryId        String
+  segmentId      String?
+  /// CHECK_IN · CHECK_OUT
+  kind           String
+  /// REQUESTED · APPROVED · REJECTED · WITHDRAWN
+  status         String    @default("REQUESTED")
+  /// The desk's message — what happened.
+  reason         String
+  /// Whose details were missing when the desk asked: [{ key, label }].
+  missing        Json
+  /// Whether the lead's ID check was recorded when the desk asked.
+  leadVerified   Boolean   @default(false)
+  requestedBy    String
+  requestedLevel String?
+  requestedAt    DateTime  @default(now())
+  decisionNote   String?
+  decidedBy      String?
+  decidedLevel   String?
+  decidedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  entry Entry @relation(fields: [entryId], references: [id], onUpdate: Cascade)
+
+  @@index([entryId, kind, status])
+  @@map("id_waiver_requests")
 }
 
 /// The desk asks the FOM to let a guest leave owing at Check-out (2026-11-26, operator: "when such

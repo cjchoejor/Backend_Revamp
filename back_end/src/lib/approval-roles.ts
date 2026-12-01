@@ -26,7 +26,9 @@ export type ApprovalAct =
   | "ROOM_REMOVE"
   | "ROOM_ADD"
   | "LEAVING_EARLY"
-  | "WAIVE_EARLY_FEE";
+  | "WAIVE_EARLY_FEE"
+  | "CHECKIN_WITHOUT_ID"
+  | "CHECKOUT_WITHOUT_ID";
 
 export const APPROVAL_ACTS: Record<ApprovalAct, { key: string; defaults: Level[]; what: string }> = {
   LEAVE_OWING: { key: "approvals.leaveOwing.roles", defaults: ["L2", "L3"], what: "Letting a guest leave owing" },
@@ -37,6 +39,10 @@ export const APPROVAL_ACTS: Record<ApprovalAct, { key: string; defaults: Level[]
   ROOM_ADD: { key: "approvals.roomAdd.roles", defaults: ["L3"], what: "Adding a room to a stay" },
   LEAVING_EARLY: { key: "approvals.leavingEarly.roles", defaults: ["L3"], what: "Recording a guest leaving early" },
   WAIVE_EARLY_FEE: { key: "approvals.waiveEarlyFee.roles", defaults: ["L3"], what: "Waiving the early departure fee" },
+  // A guest who will not give their ID at check-in, and their details still missing at check-out
+  // (2026-12-01, operator: "ask the gm or admin for approval").
+  CHECKIN_WITHOUT_ID: { key: "approvals.checkInWithoutId.roles", defaults: ["L3"], what: "Checking guests in without their ID documents" },
+  CHECKOUT_WITHOUT_ID: { key: "approvals.checkOutWithoutId.roles", defaults: ["L3"], what: "Letting guests check out with their ID documents still missing" },
 };
 
 export const APPROVAL_KEYS = Object.values(APPROVAL_ACTS).map((a) => a.key);

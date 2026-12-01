@@ -22,6 +22,7 @@ import { guestDetailsCoverageForEntry } from "./guest-identity-proof-service.js"
 import { enforceKeyCountIssuedForCheckInCompletion, enforceRegistrationConfirmedForCheckInCompletion } from "../../policies/06-guest-identity/p16-checkin-completion-ceremony-gates.js";
 import { enforceAdvancePaymentReconciledBeforeCheckInCompletion, enforceCheckInBalancePaidOrDeferred } from "../../policies/12-advance-payment/p29-advance-payment-reconciled-before-checkin-completion.js";
 import { closeMootCheckInPaymentRequests, nuWords, readCheckInPayment } from "./checkin-payment-service.js";
+import { checkInWithoutIdApproved, closeMootIdWaivers } from "./id-waiver-service.js";
 import { enforceFolioProvisionalBeforeCheckInCompletion } from "../../policies/13-billing-model/p31-folio-provisional-before-checkin-completion.js";
 import { enforceVipArrivalNotificationRecordedForCheckInCompletion } from "../../policies/20-communication-acknowledgement-tracking/p52-vip-arrival-notification-recorded-for-checkin.js";
 import { enforceH2H3NotRejectedAtS6CheckIn } from "../../policies/25-handoff/p63-handoff-lifecycle-gates.js";
@@ -84,15 +85,20 @@ export async function completeCheckInToS7(
 
   // Verified AT THIS STAY (2026-09-18): the profile's stamp outlives the stay, so a returning
   // guest used to pass on their previous check-in's verification.
-  const stayVerification = await findEntryIdentityVerification(prisma, { entryId, guestProfileId: entry.guestProfileId });
-  enforceIdentityVerifiedBeforeCheckInCompletion({ identityVerifiedAt: stayVerification?.verifiedAt ?? null });
+  // A guest who will not give their ID (2026-12-01): the GM's or an admin's word lets check-in go
+  // on without the two ID gates; the details are filled in later, and check-out waits for them.
+  const withoutId = await checkInWithoutIdApproved(prisma, entryId);
+  if (!withoutId) {
+    const stayVerification = await findEntryIdentityVerification(prisma, { entryId, guestProfileId: entry.guestProfileId });
+    enforceIdentityVerifiedBeforeCheckInCompletion({ identityVerifiedAt: stayVerification?.verifiedAt ?? null });
 
-  // Guest-detail coverage (2026-08-11, operator ruling — wires p15): every party member's
-  // details — a typed document number or a stored ID photo — must be on file before check-in.
-  // Details captured at S5 carry forward (the rows are per-entry); VIP bookings are exempt.
-  const detailsCoverage = await guestDetailsCoverageForEntry(prisma, entryId);
-  if (!detailsCoverage.vipExempt) {
-    enforceGuestDetailsCapturedForCheckIn({ missing: detailsCoverage.missing });
+    // Guest-detail coverage (2026-08-11, operator ruling — wires p15): every party member's
+    // details — a typed document number or a stored ID photo — must be on file before check-in.
+    // Details captured at S5 carry forward (the rows are per-entry); VIP bookings are exempt.
+    const detailsCoverage = await guestDetailsCoverageForEntry(prisma, entryId);
+    if (!detailsCoverage.vipExempt) {
+      enforceGuestDetailsCapturedForCheckIn({ missing: detailsCoverage.missing });
+    }
   }
   // Each date of birth fits its row (2026-11-25): a guest filed on another guest's row is put
   // right before they are checked in, or the FOM checks them in as they are and says why.
@@ -584,6 +590,7 @@ export async function completeCheckInToS7(
 
   // A request to pay later that nobody answered is moot once the guest is in.
   await closeMootCheckInPaymentRequests(prisma, entryId, "CHECKED_IN").catch(() => {});
+  await closeMootIdWaivers(prisma, entryId, "CHECK_IN", "The guests were checked in").catch(() => {});
 
   // The FOM's words for dates that do not fit, kept once the guests are in (2026-11-25).
   if (ageMismatches.length) {
