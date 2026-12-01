@@ -33,7 +33,15 @@ export const metadata: Metadata = {
   description: "LEGPHEL Hotel property management system",
   // The phone app (2026-12-01): added to a phone's home screen it opens on /m and can be told of asks.
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/icon-192.png", apple: "/apple-touch-icon.png" },
+  // The tab's icon (2026-12-01, operator: "can it be shown a little bigger"): the cherry and its leaf from
+  // edge to edge, no margin, from the HD logo.
+  icons: {
+    icon: [
+      { url: "/favicon.png", sizes: "64x64", type: "image/png" },
+      { url: "/favicon-32.png", sizes: "32x32", type: "image/png" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
   appleWebApp: { capable: true, title: "Legphel", statusBarStyle: "default" },
   // A phone does not turn the page's numbers into phone links (they upset the page's own drawing).
   formatDetection: { telephone: false, date: false, address: false, email: false },

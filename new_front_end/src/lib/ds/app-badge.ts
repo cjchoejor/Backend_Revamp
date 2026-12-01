@@ -5,7 +5,8 @@
  * installed as an app — the browser's own badge) and on the browser tab's little icon. Zero clears
  * both. Best-effort: a browser without a badge just shows the tab's.
  */
-let baseHref: string | null = null;
+/** Each tab icon's own file, kept the first time it is drawn on. */
+const own = new WeakMap<HTMLLinkElement, string>();
 let drawn = -1;
 
 export function showIconCount(n: number): void {
@@ -23,16 +24,18 @@ export function showIconCount(n: number): void {
 async function drawTabIcon(n: number): Promise<void> {
   const links = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]'));
   if (!links.length) return;
-  if (baseHref == null) baseHref = links[0].href;
+  for (const l of links) if (!own.has(l) && !l.href.startsWith("data:")) own.set(l, l.href);
   if (n === drawn && (n === 0 || links[0].href.startsWith("data:"))) return;
   drawn = n;
   if (n <= 0) {
-    for (const l of links) l.href = baseHref;
+    for (const l of links) l.href = own.get(l) ?? l.href;
     return;
   }
+  // Drawn on the largest file the page names, so the number stays sharp.
+  const base = own.get(links[0]) ?? links[0].href;
   try {
     const img = new Image();
-    img.src = baseHref;
+    img.src = base;
     await img.decode();
     const c = document.createElement("canvas");
     c.width = 64;
