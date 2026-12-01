@@ -3442,3 +3442,9 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .ds .ids-owed .actbar:not(.desk-root *) { display: flex; gap: var(--s2); flex-wrap: wrap; margin-top: var(--s1); }
 .ds .fom-wait-acts { display: inline-flex; gap: var(--s2); flex-wrap: wrap; margin-left: auto; }
 @media (prefers-reduced-motion: no-preference) { .ds .ids-owed:not(.desk-root *) { animation: ds-card-flash 1.8s ease-out 1; } }
+
+/* The phone view, offered on a phone-width screen only (2026-12-01). */
+.ds .phone-hint { display: none; }
+@media (max-width: 760px) {
+  .ds .phone-hint { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 16px; background: var(--accent); color: #fff; font-weight: 600; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
+}

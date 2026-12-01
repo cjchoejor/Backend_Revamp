@@ -112,7 +112,7 @@ export function PinPad({
           return (
             <div
               key={i}
-              className="relative grid h-12 w-11 place-items-center rounded-[12px] border-[1.5px] text-xl font-semibold transition-colors"
+              className="relative grid h-14 w-14 place-items-center rounded-[12px] border-[1.5px] text-2xl font-semibold transition-colors sm:h-12 sm:w-11 sm:text-xl"
               style={tileStyle(kind, status)}
             >
               {filled && (
@@ -143,7 +143,7 @@ export function PinPad({
       </div>
 
       {/* Keypad */}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-2.5 sm:gap-2">
         {KEYS.map((key) => {
           if (key === "clear")
             return (
@@ -153,7 +153,7 @@ export function PinPad({
                 disabled={locked}
                 whileTap={{ scale: 0.95 }}
                 onClick={() => press(key)}
-                className="h-12 rounded-[12px] text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary disabled:opacity-40"
+                className="h-16 rounded-[12px] text-base font-medium text-muted-foreground transition-colors hover:bg-secondary disabled:opacity-40 sm:h-12 sm:text-sm"
               >
                 Clear
               </motion.button>
@@ -165,7 +165,7 @@ export function PinPad({
               disabled={locked}
               whileTap={{ scale: 0.95 }}
               onClick={() => press(key)}
-              className="grid h-12 place-items-center rounded-[12px] bg-secondary text-lg font-semibold text-foreground transition hover:brightness-[0.96] disabled:opacity-40"
+              className="grid h-16 place-items-center rounded-[12px] bg-secondary text-2xl font-semibold text-foreground transition hover:brightness-[0.96] disabled:opacity-40 sm:h-12 sm:text-lg"
             >
               {key === "back" ? <Delete className="h-5 w-5" /> : key}
             </motion.button>

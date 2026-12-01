@@ -31,12 +31,17 @@ const ibmPlexMono = IBM_Plex_Mono({
 export const metadata: Metadata = {
   title: "LEGPHEL PMS",
   description: "LEGPHEL Hotel property management system",
+  // The phone app (2026-12-01): added to a phone's home screen it opens on /m and can be told of asks.
+  manifest: "/manifest.webmanifest",
+  icons: { icon: "/icon-192.png", apple: "/apple-touch-icon.png" },
+  appleWebApp: { capable: true, title: "Legphel", statusBarStyle: "default" },
 };
 
 /** Same scale on localhost, LAN IP, and mobile browsers (avoids auto text inflation on network). */
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  themeColor: "#7e1723",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

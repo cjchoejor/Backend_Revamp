@@ -19,6 +19,27 @@ import type { Session } from "@/types/session";
 
 const MAROON = "radial-gradient(130% 120% at 50% 45%, #7e1723 0%, #350810 100%)";
 
+/** The username last signed in with on this device (2026-12-01): on a phone only the PIN is typed. */
+const LAST_USER_KEY = "legphel.lastUsername";
+function readLastUser(): string {
+  try {
+    return window.localStorage.getItem(LAST_USER_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+function saveLastUser(u: string) {
+  try {
+    window.localStorage.setItem(LAST_USER_KEY, u);
+  } catch {
+    /* private mode: typed again next time */
+  }
+}
+/** A phone (2026-12-01): signing in opens the phone view unless a page was asked for. */
+function onPhone(): boolean {
+  return typeof window !== "undefined" && window.matchMedia?.("(max-width: 760px)").matches === true;
+}
+
 // The form sits on a light card in both themes (like the reference), so its tokens
 // are pinned to light values regardless of the app's global light/dark setting.
 const cardStyle = {
@@ -57,6 +78,11 @@ export function LoginForm() {
   }, [searchParams]);
 
   const [username, setUsername] = useState("");
+  // The name this device signed in with last, so a phone asks only for the PIN.
+  useEffect(() => {
+    const last = readLastUser();
+    if (last) setUsername((u) => u || last);
+  }, []);
   const [pin, setPin] = useState("");
   const [reveal, setReveal] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -101,6 +127,7 @@ export function LoginForm() {
         // page before the hard navigation lands (a slow first load), and must not read "nobody".
         saveSession(session);
         await persistSessionToServer(session);
+        saveLastUser(username.trim().toLowerCase());
 
         const name = session.displayName ?? session.username ?? session.userId;
         setStatusMessage({ type: "success", text: `Welcome back, ${name}` });
@@ -117,7 +144,8 @@ export function LoginForm() {
           setFloatFrom({ dx: startCX - cx, dy: startCY - cy, scale: startSize / 88 });
         }
 
-        const target = safeFrom(searchParams.get("from"));
+        const asked = searchParams.get("from");
+        const target = !asked && onPhone() ? "/m" : safeFrom(asked);
         setLeaving(name);
         setTimeout(() => redirectAfterLogin(target), reduceMotion ? 700 : 1550);
       } catch (e) {
@@ -221,14 +249,14 @@ export function LoginForm() {
         </div>
 
         {/* RIGHT — sign in */}
-        <div className="flex items-center justify-center p-6 sm:p-10">
+        <div className="flex items-center justify-center p-3 sm:p-10">
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={leaving ? { opacity: 0, scale: 0.97 } : { opacity: 1, y: 0 }}
             transition={{ duration: leaving ? 0.3 : 0.45, ease: "easeOut" }}
             className="w-full max-w-[384px]"
           >
-            <div className="rounded-[20px] px-7 py-7" style={cardStyle}>
+            <div className="rounded-[20px] px-5 py-5 sm:px-7 sm:py-7" style={cardStyle}>
               {/* Brand */}
               <div ref={logoRef} className="mx-auto w-fit">
                 <Image
@@ -238,6 +266,7 @@ export function LoginForm() {
                   height={119}
                   quality={100}
                   priority
+                  className="h-auto w-[56px] sm:w-[88px]"
                 />
               </div>
 
@@ -256,6 +285,11 @@ export function LoginForm() {
                     aria-label="Username"
                     autoComplete="username"
                     autoCapitalize="none"
+                    enterKeyHint="next"
+                    onKeyDown={(e) => {
+                      // On a phone, Next puts the keyboard away so the PIN pad is in view.
+                      if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                    }}
                     spellCheck={false}
                     value={username}
                     onChange={(e) => {

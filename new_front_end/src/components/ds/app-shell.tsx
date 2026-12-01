@@ -267,6 +267,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="ds" data-ds-overlays>
       <IconSprite />
+      {/* On a phone (2026-12-01): the phone view — approvals, bookings, alerts — a press away. */}
+      <Link href="/m" className="phone-hint">
+        On a phone? Open the phone view
+      </Link>
       <div className={`shell${bluePage ? " theme-blue" : ""}`}>
         <div className="topbar">
           <Link href="/today" className="mark" aria-label="Today">

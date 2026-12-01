@@ -1,0 +1,105 @@
+/*
+ * The phone view (2026-12-01, the client: approvals at night from a phone). One column, a bar along
+ * the top and four tabs along the bottom, every press at least 48px, text 16px so the phone does not
+ * zoom into a box. The desk's tokens and its flat look: borders before shadows, one accent with a
+ * second cue, danger / warning / success only where they mean that.
+ */
+.ds.phone { min-height: 100dvh; background: var(--paper); color: var(--ink); font-size: 16px; }
+.ds.phone a { color: inherit; }
+.ph-top {
+  position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px;
+  padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.ph-top .mark { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: .08em; font-size: 14px; text-decoration: none; }
+.ph-top .mark img { width: 22px; height: auto; }
+.ph-top .who { margin-left: auto; text-align: right; line-height: 1.2; }
+.ph-top .who b { display: block; font-size: 14px; }
+.ph-top .who span { font-size: 12px; color: var(--ink-3); }
+.ph-top .menu-btn { min-width: 44px; min-height: 44px; border: 1px solid var(--line-2); border-radius: var(--r-control); background: var(--surface); font-size: 20px; line-height: 1; }
+.ph-menu { position: absolute; right: 12px; top: calc(100% + 4px); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-pop); display: grid; min-width: 220px; z-index: 30; }
+.ph-menu a, .ph-menu button { text-align: left; padding: 14px 16px; min-height: 48px; font-size: 16px; background: none; border: 0; border-bottom: 1px solid var(--line); text-decoration: none; color: var(--ink); }
+.ph-menu > :last-child { border-bottom: 0; }
+
+.ph-main { padding: 16px 16px calc(88px + env(safe-area-inset-bottom)); max-width: 640px; margin: 0 auto; }
+.ph-h { font-size: 22px; font-weight: 700; margin: 2px 0 2px; }
+.ph-date { font-size: 14px; color: var(--ink-2); margin-bottom: 14px; }
+.ph-section { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 22px 0 8px; }
+.ph-section h3 { font-size: 16px; font-weight: 700; margin: 0; }
+.ph-section a { font-size: 14px; font-weight: 600; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+
+.ph-nav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: repeat(4, 1fr);
+  background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
+}
+.ph-nav a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 58px; font-size: 12px; font-weight: 500; color: var(--ink-2); text-decoration: none; }
+.ph-nav a .ic { width: 22px; height: 22px; }
+.ph-nav a.on { color: var(--accent); font-weight: 700; }
+.ph-nav a.on::before { content: ""; position: absolute; top: 0; left: 22%; right: 22%; height: 3px; background: var(--accent); }
+.ph-nav .n { position: absolute; top: 5px; left: calc(50% + 6px); min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+
+.ph-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ph-tile { display: block; text-decoration: none; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: 12px 14px; min-height: 84px; }
+.ph-tile b { display: block; font-size: 30px; font-weight: 700; line-height: 1.1; }
+.ph-tile span { font-size: 14px; color: var(--ink-2); }
+.ph-tile.warn { background: var(--warning-soft); border-color: var(--warning-line); }
+.ph-tile.warn b { color: var(--warning); }
+.ph-tile.danger { background: var(--danger-soft); border-color: var(--danger-line); }
+.ph-tile.danger b { color: var(--danger); }
+
+.ph-card { display: grid; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: 14px; margin-bottom: 10px; }
+.ph-card.ask { border-left: 4px solid var(--warning); }
+.ph-card.ask.done { border-left-color: var(--line-2); }
+.ph-card .kind { font-size: 13px; font-weight: 700; color: var(--warning); text-transform: none; }
+.ph-card.done .kind { color: var(--ink-3); }
+.ph-card .name { font-size: 17px; font-weight: 700; text-decoration: none; }
+.ph-card .said { font-size: 15px; }
+.ph-card .facts { font-size: 14px; font-weight: 600; color: var(--ink); }
+.ph-card .meta { font-size: 13px; color: var(--ink-3); }
+.ph-card .answer.ok { color: var(--success); font-weight: 700; }
+.ph-card .answer.no { color: var(--danger); font-weight: 700; }
+.ph-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+
+.ph-btn { width: 100%; min-height: 48px; padding: 0 14px; border-radius: var(--r-control); border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); font-size: 16px; font-weight: 600; }
+.ph-btn:active { background: var(--surface-2); }
+.ph-btn.go { background: var(--success); border-color: var(--success); color: #fff; }
+.ph-btn.no { color: var(--danger); border-color: var(--danger-line); }
+.ph-btn[disabled] { opacity: .5; }
+
+.ph-row { display: flex; align-items: center; gap: 10px; padding: 12px 14px; min-height: 56px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); margin-bottom: 8px; text-decoration: none; }
+.ph-row .main { flex: 1; min-width: 0; }
+.ph-row .main b { display: block; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-row .main span { font-size: 13px; color: var(--ink-3); }
+.ph-row .end { font-size: 13px; font-weight: 600; text-align: right; white-space: nowrap; }
+.ph-row .end.overdue { color: var(--danger); }
+.ph-row .end.soon { color: var(--warning); }
+.ph-row .chev { color: var(--ink-3); font-size: 18px; }
+
+.ph-search { width: 100%; min-height: 48px; font-size: 16px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: var(--r-control); background: var(--surface); color: var(--ink); margin-bottom: 12px; }
+.ph-empty { padding: 20px; text-align: center; font-size: 15px; color: var(--ink-2); border: 1px dashed var(--line-2); border-radius: var(--r-card); }
+.ph-filters { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 12px; }
+.ph-filters button { min-height: 40px; padding: 0 14px; border-radius: var(--r-control); border: 1px solid var(--line-2); background: var(--surface); font-size: 15px; font-weight: 500; white-space: nowrap; color: var(--ink); }
+.ph-filters button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); font-weight: 700; }
+
+.ph-push { display: grid; gap: 8px; background: var(--surface); border: 1px solid var(--accent-line); border-left: 4px solid var(--accent); border-radius: var(--r-card); padding: 14px; margin-bottom: 14px; }
+.ph-push b { font-size: 16px; }
+.ph-push.on { border-color: var(--success-line); border-left-color: var(--success); }
+.ph-push p { margin: 0; font-size: 14px; color: var(--ink-2); }
+.ph-push ol { margin: 0; padding-left: 20px; font-size: 14px; }
+
+.ph-facts { display: grid; gap: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); }
+.ph-facts > div { display: grid; grid-template-columns: 110px 1fr; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--line); font-size: 15px; }
+.ph-facts > div:last-child { border-bottom: 0; }
+.ph-facts dt { color: var(--ink-3); font-size: 14px; }
+.ph-facts dd { margin: 0; font-weight: 600; }
+.ph-money { font-variant-numeric: tabular-nums; }
+
+/* The answer sheet: up from the bottom, over a dimmed page. */
+.ph-scrim { position: fixed; inset: 0; z-index: 60; background: rgba(15, 18, 25, .45); display: flex; align-items: flex-end; justify-content: center; }
+.ph-sheet { width: 100%; max-width: 640px; max-height: 92dvh; overflow: auto; background: var(--surface); border-radius: 12px 12px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); display: grid; gap: 14px; }
+.ph-sheet h3 { margin: 0; font-size: 19px; }
+.ph-sheet .case { font-size: 14px; color: var(--ink-2); background: var(--surface-2); border-radius: var(--r-control); padding: 10px 12px; display: grid; gap: 4px; }
+.ph-field { display: grid; gap: 6px; }
+.ph-field > label { font-size: 15px; font-weight: 600; }
+.ph-field textarea, .ph-field > input { width: 100%; min-height: 48px; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: var(--r-control); background: var(--surface); color: var(--ink); }
+.ph-sheet .ph-acts { margin-top: 2px; }
+.ph-why { font-size: 14px; color: var(--danger); font-weight: 600; }

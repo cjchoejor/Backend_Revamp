@@ -4,7 +4,8 @@ import { SESSION_COOKIE, hasValidSessionCookie } from "@/lib/auth/cookie";
 
 const AUTH_PATHS = ["/login"];
 /** Reachable without a desk session: sign-in, the phone capture page (token-scoped), the API proxy. */
-const OPEN_PREFIXES = ["/login", "/capture", "/api"];
+// The phone app's description and notification worker load before anyone signs in (2026-12-01).
+const OPEN_PREFIXES = ["/login", "/capture", "/api", "/manifest.webmanifest", "/sw.js"];
 const HOME = "/today";
 
 function isProtected(pathname: string) {
