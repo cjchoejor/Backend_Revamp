@@ -151,10 +151,11 @@ This file keeps the rules, the conventions and the pointers. What each feature a
 | [email.md](docs/claude-notes/email.md) | Email: SMTP, threads, stage emails, replying inside the guest's email, the conversation, deliverability | `email-service`, `mail-inbox-service`, conversations |
 | [papers-bills-and-money.md](docs/claude-notes/papers-bills-and-money.md) | The PDF pipeline and templates; GST and service charge; corrections; the discount through the freeze; the ledger view; bills and statements; rounding; bank and journal; refunds made; the trip bill; the cancellation policy; the bill layout | PDFs, folio money, bills |
 | [old-front_end-desk.md](docs/claude-notes/old-front_end-desk.md) | The retired `front_end/` desk (its map, pages and booking flow) | history only |
+| [phone-view.md](docs/claude-notes/phone-view.md) | The phone view (`/m`): Home, Approvals answered from a phone, Alerts, Bookings; phone notifications for the six asks; signing in on a phone | `/m`, `lib/web-push.ts`, the push routes, the sign-in page |
 
 ## Stack
 
-- **Backend**: Node + TypeScript (ESM), Express, Prisma 5, PostgreSQL (DB: `legphel_pms_dev`), pg-boss for timer queue. Path: `back_end/`. Dev port 4000.
+- **Backend**: Node + TypeScript (ESM), Express, Prisma 6, PostgreSQL (DB: `legphel_pms_dev`), pg-boss for timer queue. Path: `back_end/`. Dev port 4000.
 - **Frontend**: Next.js (App Router) + TypeScript + TanStack Query + sonner toasts. Path: `front_end/`. Dev port 3001 (proxies `/api/*` to backend).
 - **New frontend (the September 2026 redesign)**: same stack, path `new_front_end/`, dev port **3002**. See **The redesigned desk** below.
 
@@ -202,6 +203,7 @@ No work happens here; `new_front_end/` is the UI. Its old map is in [old-front_e
 | `src/lib/ds/` | Desk words and selections: steps, status phrase, attention lists, timers, format, refusal and trace wording. |
 | `src/hooks/use-desk-data.ts` · `use-hotel-clock.ts` | The desk list, money, staff and rooms reads; the server-corrected clock. |
 | `src/app/(app)/admin/` · `src/components/admin/` · `src/lib/admin/` | The admin console and its settings forms — see **Admin console — rebuilt**. |
+| `src/app/(app)/m/` · `src/components/m/` · `src/styles/phone.css` · `public/sw.js` · `public/manifest.webmanifest` | The phone view (2026-12-01): its own frame and four tabs, the approval answers, phone notifications. See [phone-view.md](docs/claude-notes/phone-view.md). |
 
 ### Memory / Claude state
 
@@ -277,6 +279,8 @@ These were written inside feature entries that now live in `docs/claude-notes/` 
 - A trip's papers and totals are only its stays' own figures added up (Decimal); a trip is never priced on its own. *(papers-trips-and-return-stays)*
 - Money through a bank (card, QR, transfer, remittance) carries its bank and journal number, checked by `cleanPaymentBank`. *(papers-bills-and-money)*
 - Puppeteer runs `headless: "shell"`; never `headless: true` (it draws a black window on Windows). *(papers-bills-and-money)*
+- A new kind of ask for someone's approval calls `pushAskToApprovers` once recorded (the approvers' phones are told), and appears in `listDeskApprovals` and the phone's answer sheet. *(phone-view)*
+- Phone notifications need the site on https (on an iPhone, from the app added to the home screen); the hotel computer needs `npm install` for `web-push`. *(phone-view)*
 - The hotel-wide night audit runs only for a night that has ended; the desk's button posts one booking's night, up to tonight, and writes no hotel-wide record. *(clocks-night-audit-and-lead-endings)*
 - A booking that has ended takes no more work: every working act calls `enforceEntryNotSealedForWorkingAction` beside its stage gate, and PARKED passes. *(clocks-night-audit-and-lead-endings)*
 
