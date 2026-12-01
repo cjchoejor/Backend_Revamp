@@ -31,7 +31,8 @@ export async function vapidKeys(prisma: PrismaClient) {
   return cached;
 }
 
-export type PushMessage = { title: string; body: string; url: string; tag?: string };
+/** `badge`: the number for the app's icon — the asks waiting for this person's answer. */
+export type PushMessage = { title: string; body: string; url: string; tag?: string; badge?: number };
 
 /** Sends to every phone these people signed up. */
 export async function pushToStaff(prisma: PrismaClient, staffIds: string[], msg: PushMessage): Promise<{ sent: number; removed: number; failed: number }> {
@@ -80,6 +81,29 @@ const ASK_WORDS: Record<ApprovalAct, string> = {
   CHECKOUT_WITHOUT_ID: "Leave without ID",
 };
 
+/** How many asks wait, by the act each needs — live bookings only, as the desk's lists. */
+async function waitingByAct(prisma: PrismaClient): Promise<Partial<Record<ApprovalAct, number>>> {
+  const live = { entry: { status: "ACTIVE" as const } };
+  const [payLater, owing, correction, change, removal, idIn, idOut] = await Promise.all([
+    prisma.checkInPaymentDeferral.count({ where: { status: "REQUESTED", ...live } }),
+    prisma.leaveOwingRequest.count({ where: { status: "REQUESTED", ...live } }),
+    prisma.chargeCorrectionRequest.count({ where: { status: "REQUESTED", ...live } }),
+    prisma.negotiationAmendmentRequest.count({ where: { state: "REQUESTED", ...live } }),
+    prisma.roomRemovalRequest.count({ where: { status: "REQUESTED", ...live } }),
+    prisma.idWaiverRequest.count({ where: { status: "REQUESTED", kind: "CHECK_IN", ...live } }),
+    prisma.idWaiverRequest.count({ where: { status: "REQUESTED", kind: "CHECK_OUT", ...live } }),
+  ]);
+  return {
+    CHECKIN_PAY_LATER: payLater,
+    LEAVE_OWING: owing,
+    CHARGE_CORRECTION: correction,
+    NEGOTIATION_CHANGE: change,
+    ROOM_REMOVE: removal,
+    CHECKIN_WITHOUT_ID: idIn,
+    CHECKOUT_WITHOUT_ID: idOut,
+  };
+}
+
 /**
  * An ask waits: tell whoever may answer it, on their phones — "Check in without ID · Pema Nightarrival
  * · “guest is drunk …”". Never throws; the one who asked is not told.
@@ -90,9 +114,10 @@ export async function pushAskToApprovers(
 ): Promise<void> {
   try {
     const roles = await readApprovalRoles(prisma, input.act);
-    const staff = await prisma.staffUser.findMany({ where: { isActive: true, actorLevel: { in: roles.levels as never } }, select: { id: true } });
-    const ids = staff.map((s) => s.id).filter((id) => id !== input.askedBy);
-    if (!ids.length) return;
+    const staff = (
+      await prisma.staffUser.findMany({ where: { isActive: true, actorLevel: { in: roles.levels as never } }, select: { id: true, actorLevel: true } })
+    ).filter((s) => s.id !== input.askedBy);
+    if (!staff.length) return;
     const entry = await prisma.entry.findUnique({
       where: { id: input.entryId },
       select: { guestProfile: { select: { title: true, firstName: true, lastName: true } }, inquiry: { select: { callerTitle: true, callerFirstName: true, callerLastName: true } } },
@@ -102,12 +127,22 @@ export async function pushAskToApprovers(
       guestDisplayName({ title: entry?.inquiry?.callerTitle, firstName: entry?.inquiry?.callerFirstName, lastName: entry?.inquiry?.callerLastName }) ||
       input.entryId;
     const said = input.message?.trim();
-    await pushToStaff(prisma, ids, {
-      title: `Waiting for your answer · ${ASK_WORDS[input.act]}`,
-      body: [name, said ? `“${said.length > 120 ? `${said.slice(0, 120)}…` : said}”` : null].filter(Boolean).join(" · "),
-      url: "/m/approvals",
-      tag: `ask-${input.act}-${input.entryId}`,
-    });
+    // The number on each person's app icon: every ask waiting that their role may answer.
+    const counts = await waitingByAct(prisma);
+    const levelsOf = new Map<ApprovalAct, string[]>();
+    for (const act of Object.keys(counts) as ApprovalAct[]) levelsOf.set(act, (await readApprovalRoles(prisma, act)).levels);
+    const badgeFor = (level: string) => (Object.keys(counts) as ApprovalAct[]).reduce((n, act) => n + (levelsOf.get(act)?.includes(level) ? counts[act] ?? 0 : 0), 0);
+    const byLevel = new Map<string, string[]>();
+    for (const s of staff) byLevel.set(s.actorLevel, [...(byLevel.get(s.actorLevel) ?? []), s.id]);
+    for (const [level, ids] of byLevel) {
+      await pushToStaff(prisma, ids, {
+        title: `Waiting for your answer · ${ASK_WORDS[input.act]}`,
+        body: [name, said ? `“${said.length > 120 ? `${said.slice(0, 120)}…` : said}”` : null].filter(Boolean).join(" · "),
+        url: "/m/approvals",
+        tag: `ask-${input.act}-${input.entryId}`,
+        badge: badgeFor(level),
+      });
+    }
   } catch (e) {
     console.warn(`[push] the approvers were not told (${(e as Error).message})`);
   }
