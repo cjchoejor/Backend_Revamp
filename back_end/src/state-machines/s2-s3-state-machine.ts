@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { Stage } from "@prisma/client";
-import { NotFoundError, OptimisticLockError, ValidationError } from "../lib/errors.js";
+import { NotFoundError, OptimisticLockError, PolicyGateBlockedError, ValidationError } from "../lib/errors.js";
+import { readApprovalRoles } from "../lib/approval-roles.js";
 import { enforceNoOpenDuplicateFlagsForS2Exit } from "../policies/04-duplicate-detection/p12-open-duplicate-flag-blocks-s2-exit.js";
 import { enforceQuotationValidityNotLapsedForS2Exit } from "../policies/08-pricing-rate-plan/p07-quotation-validity-not-lapsed-for-s2-exit.js";
 import { enforceDiscountApprovalBeforeSend } from "../policies/09-discount/p23-discount-send-requires-approval.js";
@@ -58,6 +59,18 @@ export async function progressS2ToS3(prisma: PrismaClient, entryId: string, _act
   enforceSpeculativeHoldActiveForS2Exit({ segmentHolds: segHolds as any });
 
   await enforceQuotationAckOpenLoopResolvedForS2Exit(prisma, { quotationId: accepted.id });
+
+  // A change to the booking waiting for an answer holds the move (2026-12-01, operator: "when user
+  // asked for approval for configuration change, the move to set up was still showing as enabled
+  // before the higher authority accepted"): the booking would move on with what is about to change.
+  const openChange = await prisma.negotiationAmendmentRequest.findFirst({ where: { entryId, state: "REQUESTED" }, select: { summary: true } });
+  if (openChange) {
+    const who = (await readApprovalRoles(prisma, "NEGOTIATION_CHANGE")).words;
+    throw new PolicyGateBlockedError(
+      "CHANGE_AWAITS_APPROVAL",
+      `A change to this booking waits for ${who}'s answer (${openChange.summary}) — move to Set up once it is answered, or take the ask back`,
+    );
+  }
 
   const updated = await prisma.$transaction(async (tx) => {
     const now = new Date();

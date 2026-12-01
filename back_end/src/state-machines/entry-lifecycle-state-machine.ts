@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { HandoffState, HandoffType, Stage } from "@prisma/client";
-import { NotFoundError, OptimisticLockError, StageGateBlockedError, ValidationError } from "../lib/errors.js";
+import { NotFoundError, OptimisticLockError, PolicyGateBlockedError, StageGateBlockedError, ValidationError } from "../lib/errors.js";
 import { requireActiveConfigValue } from "../lib/config-store.js";
 import { getRegistryPolicy } from "../lib/policy-registry-runtime.js";
 import { getTimerEngine } from "../services/infrastructure/timer-management-service.js";
@@ -462,6 +462,17 @@ export async function progressStageS7ToS8(prisma: PrismaClient, entryId: string,
   enforceEntryAtS7ForS7ToS8Progression({ currentStage: entry.currentStage });
   enforceEntryActiveForStageTransition({ status: entry.status });
   if (entry.version !== clientVersion) throw new OptimisticLockError();
+  // Removing a room is answered at Stay (2026-12-01): while the ask waits, the move to Check-out waits.
+  const openRemoval = await prisma.roomRemovalRequest.findFirst({ where: { entryId, status: "REQUESTED" }, select: { roomNumbers: true } });
+  if (openRemoval) {
+    const { readApprovalRoles } = await import("../lib/approval-roles.js");
+    const who = (await readApprovalRoles(prisma, "ROOM_REMOVE")).words;
+    const rooms = openRemoval.roomNumbers.length === 1 ? `Room ${openRemoval.roomNumbers[0]}` : `Rooms ${openRemoval.roomNumbers.join(", ")}`;
+    throw new PolicyGateBlockedError(
+      "ROOM_REMOVAL_AWAITS_APPROVAL",
+      `Removing ${rooms} waits for ${who}'s answer — move to Check-out once it is answered, or take the ask back`,
+    );
+  }
 
   // Every distinct room must be OCCUPIED for the entry to progress to S8. Deficient records
   // are checked across ALL rooms — any room with a stuck non-terminal record blocks.
