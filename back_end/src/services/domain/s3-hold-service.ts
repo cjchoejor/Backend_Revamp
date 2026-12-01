@@ -517,8 +517,9 @@ export async function blockRoomsForReserve(
     select: {
       status: true,
       currentStage: true,
+      inquiryId: true,
       holdExpiresAtOverride: true,
-      committedHold: { select: { state: true, expiresAt: true } },
+      committedHold: { select: { id: true, state: true, placedAt: true, expiresAt: true } },
       availabilityConfigs: {
         where: { sealedAt: { not: null }, optionSelected: { not: Prisma.DbNull } },
         orderBy: { sealedAt: "desc" },
@@ -535,23 +536,61 @@ export async function blockRoomsForReserve(
   const now = new Date();
   const seal = entry.availabilityConfigs[0]?.optionSelected ?? null;
   const roomCount = Math.max(1, readOptionSelected(seal as never).distinctRoomIds.length);
-  const houseWindowMinutes = Math.round((await resolveHouseHoldWindow(prisma)).seconds / 60);
+  const house = await resolveHouseHoldWindow(prisma);
+  const houseWindowMinutes = Math.round(house.seconds / 60);
   const source = entry.holdExpiresAtOverride && entry.holdExpiresAtOverride.getTime() > now.getTime() ? ("BOOKING" as const) : ("HOUSE" as const);
 
   const held = entry.committedHold;
   if (held && (held.state === HoldState.PLACED || held.state === HoldState.UPGRADED) && held.expiresAt.getTime() > now.getTime()) {
     return { placed: false, expiresAt: held.expiresAt.toISOString(), source, houseWindowMinutes, roomCount };
   }
-  // A block whose time ended holds its rooms until the FOM or GM decides (2026-11-05).
-  if (held && held.state === HoldState.PLACED) {
+  // A block whose time ended holds its rooms until the FOM or GM decides (2026-11-05). Their Move to
+  // Reserve blocks them again for the hotel's time (2026-12-01, operator: "when the user clicks move
+  // to reserve it already does a 1hr block time").
+  const ended = held && held.state === HoldState.PLACED ? held : null;
+  if (ended && actor.actorLevel === "L1") {
     throw new PolicyGateBlockedError(
       "BLOCK_TIME_ENDED",
-      "This booking's block time has ended. The FOM or GM talks to the guest, then cancels the booking, releases the rooms or sets a new block time.",
+      "This booking's block time has ended — the FOM or GM talks to the guest, then blocks the rooms again with Move to Reserve, releases them or cancels the booking",
     );
   }
   const folioOf = await prisma.folio.findUnique({ where: { entryId }, select: { id: true } });
   if (folioOf) await enforceEarlierAdvanceAnswered(prisma, entryId, folioOf.id);
   await enforceProformaNotLapsed(prisma, entryId);
+  if (ended) {
+    // The rooms never left (an ended block still claims them), so the same block runs again from
+    // now for the hotel's time; the booking's own time, now past, is let go.
+    const moveTo = new Date(now.getTime() + house.seconds * 1000);
+    const expiresAt = await prisma.$transaction(async (tx) => {
+      const at = await rearmHoldExpiryTx(tx, { entryId, holdId: ended.id, placedAt: ended.placedAt, moveTo, actorId: actor.actorId, now });
+      if (entry.holdExpiresAtOverride) {
+        await tx.entry.update({ where: { id: entryId }, data: { holdExpiresAtOverride: null, holdExpiryOverrideSetBy: null, holdExpiryOverrideSetAt: null } });
+      }
+      await tx.traceEvent.create({
+        data: {
+          eventType: "COMMITTED_HOLD.BLOCKED_AGAIN",
+          actorId: actor.actorId,
+          actorLevel: actor.actorLevel,
+          entityType: "CommittedHold",
+          entityId: ended.id,
+          operation: "UPDATE",
+          timestamp: now,
+          stageContext: entry.currentStage,
+          inquiryId: entry.inquiryId,
+          entryId,
+          payload: {
+            priorHeldUntil: ended.expiresAt.toISOString(),
+            heldUntil: at.toISOString(),
+            houseWindowMinutes,
+            ...(entry.holdExpiresAtOverride ? { priorBookingTime: entry.holdExpiresAtOverride.toISOString() } : {}),
+          },
+          createdBy: actor.actorId,
+        },
+      });
+      return at;
+    });
+    return { placed: true, expiresAt: expiresAt.toISOString(), source: "HOUSE", houseWindowMinutes, roomCount };
+  }
   const roomId = sealedAnchorRoom(seal);
   if (!roomId) throw new ValidationError("Choose the rooms at Inquiry first.");
   const hold = await placeCommittedHold(prisma, entryId, actor, {
@@ -815,6 +854,49 @@ export async function holdRoomsAgainAfterPaymentDeletedTx(
  * moment has already passed the hold keeps the time it has (shortening it to the past would free
  * the rooms on the next sweep, which nobody asked for) — the outcome says which happened.
  */
+/**
+ * Moves a block's time and arms its timer again — the one way a block's clock moves, for a new
+ * time set on the booking and for a block placed again after its time ended.
+ */
+async function rearmHoldExpiryTx(
+  tx: Prisma.TransactionClient,
+  input: { entryId: string; holdId: string; placedAt: Date; moveTo: Date; actorId: string; now: Date },
+): Promise<Date> {
+  const engine = await getTimerEngine();
+  const timers = await tx.timerRecord.findMany({
+    where: { entityType: "CommittedHold", entityId: input.holdId, status: "SCHEDULED" },
+    select: { id: true, pgBossJobId: true },
+  });
+  await Promise.all(timers.map((t) => (t.pgBossJobId ? engine.cancel(t.pgBossJobId) : Promise.resolve())));
+  await tx.timerRecord.updateMany({
+    where: { id: { in: timers.map((t) => t.id) } },
+    data: { status: "CANCELLED", cancelledAt: input.now, cancelledBy: input.actorId, cancelledReason: "HOLD_EXPIRY_CHANGED" },
+  });
+  const jobId = await engine.schedule("COMMITTED_HOLD_EXPIRY_W3", { committedHoldId: input.holdId }, { startAfter: input.moveTo });
+  await tx.timerRecord.create({
+    data: {
+      entryId: input.entryId,
+      entityType: "CommittedHold",
+      entityId: input.holdId,
+      timerType: "COMMITTED_HOLD_EXPIRY_W3",
+      timerCode: "COMMITTED_HOLD_EXPIRY_W3",
+      stageContext: Stage.S3,
+      firesAt: input.moveTo,
+      dueAt: input.moveTo,
+      status: "SCHEDULED",
+      pgBossJobId: jobId,
+      payload: { committedHoldId: input.holdId },
+      createdBy: input.actorId,
+    },
+  });
+  const updated = await tx.committedHold.update({
+    where: { id: input.holdId },
+    data: { expiresAt: input.moveTo, ttlSeconds: Math.round((input.moveTo.getTime() - input.placedAt.getTime()) / 1000) },
+    select: { expiresAt: true },
+  });
+  return updated.expiresAt;
+}
+
 export async function setCommittedHoldExpiry(
   prisma: PrismaClient,
   entryId: string,
@@ -902,40 +984,8 @@ export async function setCommittedHoldExpiry(
         }
       }
       if (moveTo) {
-        const engine = await getTimerEngine();
-        const timers = await tx.timerRecord.findMany({
-          where: { entityType: "CommittedHold", entityId: liveHold.id, status: "SCHEDULED" },
-          select: { id: true, pgBossJobId: true },
-        });
-        await Promise.all(timers.map((t) => (t.pgBossJobId ? engine.cancel(t.pgBossJobId) : Promise.resolve())));
-        await tx.timerRecord.updateMany({
-          where: { id: { in: timers.map((t) => t.id) } },
-          data: { status: "CANCELLED", cancelledAt: now, cancelledBy: actor.actorId, cancelledReason: "HOLD_EXPIRY_CHANGED" },
-        });
-        const jobId = await engine.schedule("COMMITTED_HOLD_EXPIRY_W3", { committedHoldId: liveHold.id }, { startAfter: moveTo });
-        await tx.timerRecord.create({
-          data: {
-            entryId,
-            entityType: "CommittedHold",
-            entityId: liveHold.id,
-            timerType: "COMMITTED_HOLD_EXPIRY_W3",
-            timerCode: "COMMITTED_HOLD_EXPIRY_W3",
-            stageContext: Stage.S3,
-            firesAt: moveTo,
-            dueAt: moveTo,
-            status: "SCHEDULED",
-            pgBossJobId: jobId,
-            payload: { committedHoldId: liveHold.id },
-            createdBy: actor.actorId,
-          },
-        });
-        const updated = await tx.committedHold.update({
-          where: { id: liveHold.id },
-          data: { expiresAt: moveTo, ttlSeconds: Math.round((moveTo.getTime() - liveHold.placedAt.getTime()) / 1000) },
-          select: { expiresAt: true },
-        });
+        effective = await rearmHoldExpiryTx(tx, { entryId, holdId: liveHold.id, placedAt: liveHold.placedAt, moveTo, actorId: actor.actorId, now });
         holdUpdated = true;
-        effective = updated.expiresAt;
       } else {
         effective = null;
       }
