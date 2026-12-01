@@ -292,7 +292,9 @@ These were written inside feature entries that now live in `docs/claude-notes/` 
 |---|---|
 | `pickFitsStay` (`lib/desk/workspace.ts`) | `pickDoesNotFitStay` (Policy 1, Inquiry exit) |
 | `s2Readiness`'s holds line | Policy 25, Negotiation exit |
+| `s2Readiness`'s "The change waiting for an answer" | `CHANGE_AWAITS_APPROVAL` (`progressS2ToS3`) |
 | `s5Readiness`'s credit line | Policy 44 |
+| `s7Readiness`'s room-removal line (`removalWaiting`) | `ROOM_REMOVAL_AWAITS_APPROVAL` (`progressStageS7ToS8`) |
 | `s6Readiness`'s `idWaived` (`lib/desk/workspace.ts`) | `checkInWithoutIdApproved` (`completeCheckInToS7`) |
 | `s8Readiness`'s ID line | `IDS_NOT_COLLECTED` (`collectS8ToS9ReadOnlyFailures`) |
 | `hasAnyContact` (`lib/desk/workspace.ts`) | `hasAnyContact` (Policy 16, Inquiry exit) |
