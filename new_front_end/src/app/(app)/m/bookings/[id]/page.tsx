@@ -12,6 +12,7 @@ import { useSession } from "@/hooks/use-session";
 import { useHotelClock } from "@/hooks/use-hotel-clock";
 import { useDeskBookings } from "@/hooks/use-desk-data";
 import { usePaymentStatus } from "@/hooks/use-payment-status";
+import { useLiveBooking } from "@/hooks/use-live-booking";
 import { getBillingSummary, getEntry } from "@/lib/api/entries";
 import { fmtStay, money } from "@/lib/ds/format";
 import { bookerOfRow, rowNameOf } from "@/lib/ds/status";
@@ -27,6 +28,8 @@ export default function PhoneBooking({ params }: { params: Promise<{ id: string 
   const entryQ = useQuery({ queryKey: ["entry", entryId], queryFn: () => getEntry(session!, entryId), enabled: !!session });
   const billQ = useQuery({ queryKey: ["billing-summary", entryId], queryFn: () => getBillingSummary(session!, entryId), enabled: !!session });
   const pay = usePaymentStatus(entryId);
+  // A change made elsewhere — an answer, the desk's work — shows by itself (2026-12-01).
+  useLiveBooking(entryId);
   const row = (useDeskBookings().data?.items ?? []).find((r) => r.id === entryId) ?? null;
   const approvals = usePhoneApprovals();
   const may = useMayAnswer();
