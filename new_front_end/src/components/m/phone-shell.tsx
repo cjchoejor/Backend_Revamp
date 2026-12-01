@@ -75,6 +75,9 @@ export function PhoneShell({ children }: { children: ReactNode }) {
   return (
     <div className="ds phone" data-ds-overlays>
       <IconSprite />
+      {/* The desk's own look (2026-12-01, operator: "match the color scheme and theme like the
+          desktop's"): the blue palette the main pages wear, and the dark bar along the top. */}
+      <span className="theme-blue" hidden />
       <header className="ph-top" style={{ position: "sticky" }}>
         <Link href="/m" className="mark" aria-label="Home">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -83,7 +86,7 @@ export function PhoneShell({ children }: { children: ReactNode }) {
         </Link>
         <span className="who">
           <b>{name}</b>
-          <span>{ROLE_WORD[session.actorLevel] ?? session.actorLevel}</span>
+          <span className="role">{ROLE_WORD[session.actorLevel] ?? session.actorLevel}</span>
         </span>
         <button type="button" className="menu-btn" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
           <Icon name="more" />

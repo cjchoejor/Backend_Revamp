@@ -10,7 +10,7 @@ import { useMemo } from "react";
 import { useDeskBookings } from "@/hooks/use-desk-data";
 import { useHotelClock } from "@/hooks/use-hotel-clock";
 import { useHotelDay } from "@/hooks/use-hotel-day";
-import { attentionItems, dayLists, waitingText } from "@/lib/ds/attention";
+import { attentionItems, dayLists, forThisPerson, waitingText } from "@/lib/ds/attention";
 import { fmtLongDate } from "@/lib/ds/format";
 import { usePhoneApprovals, useMayAnswer } from "@/components/m/phone-shell";
 import { ApprovalCard } from "@/components/m/approval-card";
@@ -29,7 +29,7 @@ export default function PhoneHome() {
   const lists = useMemo(() => dayLists(rows, today, clock.tz), [rows, today, clock.tz]);
   const fom = !!session && session.actorLevel !== "L1";
   const urgent = useMemo(
-    () => attentionItems(rows, clock.now, today, clock.tz, bookings.data?.repliesOff).filter((i) => i.band === "overdue" && (fom || !i.critical)),
+    () => forThisPerson(attentionItems(rows, clock.now, today, clock.tz, bookings.data?.repliesOff), (act) => may(act)).filter((i) => i.band === "overdue" && (fom || !i.critical)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [rows, today, fom, Math.floor(clock.now / 60_000)],
   );

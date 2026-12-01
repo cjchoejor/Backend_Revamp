@@ -4,6 +4,7 @@
  * selection, not arithmetic." Every rule here is a date or a step comparison; no money is worked
  * out, and a row only appears when the booking itself says it needs a person.
  */
+import type { ApprovalAct } from "@/lib/api/approvals";
 import type { DeskListRow } from "@/lib/api/desk";
 import { fmtDateTime, fmtDay, instantYmd, span } from "./format";
 import { bookerOfRow, guestNameOf, rowNameOf, rowNamed } from "./status";
@@ -40,6 +41,8 @@ export type AttentionItem = {
   critical?: boolean;
   /** Waiting for the FOM's answer (2026-11-26): first on the FOM's and GM's bell after a critical row. */
   fomDecides?: boolean;
+  /** The act that answers it (Admin › Rules › Who approves): the bell shows it to those who may (2026-12-01). */
+  act?: ApprovalAct;
   /** For folding identical work from one source (SS01 §3.2). */
   foldKey: string;
   sourceWord: string;
@@ -121,7 +124,7 @@ export function attentionItems(rows: DeskListRow[], now: number, hotelToday: str
     // later — the FOM, the GM or an admin answers; or the FOM's "during the stay, by …" has come.
     for (const d of r.checkInPaymentDeferrals ?? []) {
       if (d.status === "REQUESTED" && (step === 5 || step === 6)) {
-        push(r, { need: "Asks to pay the rest later · the FOM decides", band: "overdue", work: "money", fomDecides: true, since: new Date(d.requestedAt).getTime() });
+        push(r, { need: "Asks to pay the rest later · the FOM decides", band: "overdue", work: "money", fomDecides: true, act: "CHECKIN_PAY_LATER", since: new Date(d.requestedAt).getTime() });
       } else if (d.status === "APPROVED" && d.payBy === "DURING_STAY" && d.dueBy && step === 7) {
         const at = new Date(d.dueBy).getTime();
         if (at <= now) push(r, { need: "The rest of the bill is overdue", band: "overdue", work: "money", deadline: { label: "Due", at } });
@@ -132,20 +135,20 @@ export function attentionItems(rows: DeskListRow[], now: number, hotelToday: str
     // Waiting for the FOM (2026-11-26): the guest asks to leave owing at Check-out, and a change
     // to the booking prepared at Negotiation. The FOM, the GM or an admin answers either.
     for (const o of r.leaveOwingRequests ?? []) {
-      if (step === 8) push(r, { need: "Asks to let the guest leave owing · the FOM decides", band: "overdue", work: "money", fomDecides: true, since: new Date(o.requestedAt).getTime() });
+      if (step === 8) push(r, { need: "Asks to let the guest leave owing · the FOM decides", band: "overdue", work: "money", fomDecides: true, act: "LEAVE_OWING", since: new Date(o.requestedAt).getTime() });
     }
     for (const c of r.chargeCorrectionRequests ?? []) {
-      if (step === 8 || step === 9) push(r, { need: "Asks to correct a charge · the FOM decides", band: "overdue", work: "money", fomDecides: true, since: new Date(c.requestedAt).getTime() });
+      if (step === 8 || step === 9) push(r, { need: "Asks to correct a charge · the FOM decides", band: "overdue", work: "money", fomDecides: true, act: "CHARGE_CORRECTION", since: new Date(c.requestedAt).getTime() });
     }
     for (const a of r.negotiationAmendmentRequests ?? []) {
-      if (step === 2) push(r, { need: "A change waits for the FOM's approval", band: "overdue", work: "holds", fomDecides: true, since: new Date(a.requestedAt).getTime() });
+      if (step === 2) push(r, { need: "A change waits for the FOM's approval", band: "overdue", work: "holds", fomDecides: true, act: "NEGOTIATION_CHANGE", since: new Date(a.requestedAt).getTime() });
     }
     // A guest who will not give their ID (2026-12-01): the desk asks the GM (or whoever Admin › Rules
     // names) to check them in without it, or to let them leave with it still missing.
     for (const w of r.idWaiverRequests ?? []) {
       if (w.status !== "REQUESTED") continue;
-      if (w.kind === "CHECK_IN" && step === 6) push(r, { need: "Asks to check in without ID · the GM decides", band: "overdue", work: "arrivals", fomDecides: true, since: new Date(w.requestedAt).getTime() });
-      if (w.kind === "CHECK_OUT" && (step === 7 || step === 8)) push(r, { need: "Asks to let the guests leave without ID · the GM decides", band: "overdue", work: "departures", fomDecides: true, since: new Date(w.requestedAt).getTime() });
+      if (w.kind === "CHECK_IN" && step === 6) push(r, { need: "Asks to check in without ID · the GM decides", band: "overdue", work: "arrivals", fomDecides: true, act: "CHECKIN_WITHOUT_ID", since: new Date(w.requestedAt).getTime() });
+      if (w.kind === "CHECK_OUT" && (step === 7 || step === 8)) push(r, { need: "Asks to let the guests leave without ID · the GM decides", band: "overdue", work: "departures", fomDecides: true, act: "CHECKOUT_WITHOUT_ID", since: new Date(w.requestedAt).getTime() });
     }
     // Checked in without ID and the details still missing: check-out waits for them.
     if (r.idsOwed && (step === 7 || step === 8) && !(r.idWaiverRequests ?? []).some((w) => w.kind === "CHECK_OUT" && w.status === "REQUESTED")) {
@@ -153,7 +156,7 @@ export function attentionItems(rows: DeskListRow[], now: number, hotelToday: str
     }
     for (const x of r.roomRemovalRequests ?? []) {
       const rooms = x.roomNumbers.length === 1 ? `Room ${x.roomNumbers[0]}` : `Rooms ${x.roomNumbers.join(", ")}`;
-      if (step === 7) push(r, { need: `Asks to remove ${rooms} · booked by mistake`, band: "overdue", work: "departures", fomDecides: true, since: new Date(x.requestedAt).getTime() });
+      if (step === 7) push(r, { need: `Asks to remove ${rooms} · booked by mistake`, band: "overdue", work: "departures", fomDecides: true, act: "ROOM_REMOVE", since: new Date(x.requestedAt).getTime() });
     }
 
     // An arrival date that has passed before check-in
@@ -332,4 +335,14 @@ function ymdStart(ymd: string): number {
 
 function nextYmd(ymd: string): string {
   return new Date(ymdStart(ymd) + DAY).toISOString().slice(0, 10);
+}
+
+/**
+ * An ask for someone's approval is on the bell only of those who may answer it (2026-12-01, operator:
+ * "when user is logged in as a front desk and requests for approval it somehow shows a notification
+ * dropdown bar like for gm and admin"). The one who asked follows it on the booking and in
+ * Notifications › Approvals.
+ */
+export function forThisPerson<T extends { fomDecides?: boolean; act?: ApprovalAct }>(items: T[], may: (act: ApprovalAct) => boolean): T[] {
+  return items.filter((i) => !i.fomDecides || (i.act ? may(i.act) : true));
 }

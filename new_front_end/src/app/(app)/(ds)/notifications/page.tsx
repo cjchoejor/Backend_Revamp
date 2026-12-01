@@ -40,7 +40,7 @@ import {
   severityWord,
   type AlertGroup,
 } from "@/lib/ds/alerts";
-import { WORK_KINDS, attentionItems, waitingText, type AttentionItem, type Band } from "@/lib/ds/attention";
+import { WORK_KINDS, attentionItems, forThisPerson, waitingText, type AttentionItem, type Band } from "@/lib/ds/attention";
 import { fmtDateTime, fmtLongDate, fmtTime, plural, span } from "@/lib/ds/format";
 import { stepName, stepNoOfStage } from "@/lib/ds/steps";
 
@@ -95,12 +95,12 @@ function Notifications() {
   const items = useMemo(
     // A block whose time ended goes to the FOM and GM, and leads their list (2026-11-05).
     () =>
-      attentionItems(bookings.data?.items ?? [], clock.now, hotelDay?.today ?? null, clock.tz, bookings.data?.repliesOff)
+      forThisPerson(attentionItems(bookings.data?.items ?? [], clock.now, hotelDay?.today ?? null, clock.tz, bookings.data?.repliesOff), (act) => (acts ? !!acts[act]?.may : fom))
         .filter((i) => fom || !i.critical)
         .sort((a, b) => Number(!!b.critical) - Number(!!a.critical)),
     // clock.now moves every 30 s; the list follows it by the minute
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [bookings.data, hotelDay?.today, fom, Math.floor(clock.now / 60_000)],
+    [bookings.data, hotelDay?.today, fom, acts, Math.floor(clock.now / 60_000)],
   );
 
   return (

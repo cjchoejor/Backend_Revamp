@@ -8,14 +8,15 @@
 .ds.phone a { color: inherit; }
 .ph-top {
   position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px;
-  padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: var(--surface); border-bottom: 1px solid var(--line);
+  padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: var(--ink); border-bottom: 1px solid var(--ink); color: #fff;
 }
-.ph-top .mark { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: .08em; font-size: 14px; text-decoration: none; }
+.ph-top .mark { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: .06em; font-size: 14px; text-decoration: none; color: #fff; }
 .ph-top .mark img { width: 22px; height: auto; }
 .ph-top .who { margin-left: auto; text-align: right; line-height: 1.2; }
-.ph-top .who b { display: block; font-size: 14px; }
-.ph-top .who span { font-size: 12px; color: var(--ink-3); }
-.ph-top .menu-btn { min-width: 44px; min-height: 44px; border: 1px solid var(--line-2); border-radius: var(--r-control); background: var(--surface); font-size: 20px; line-height: 1; }
+.ph-top .who b { display: block; font-size: 14px; color: #fff; }
+.ph-top .who .role { display: inline-block; margin-top: 2px; padding: 1px 6px; border-radius: var(--r-chip); background: rgba(255,255,255,.14); color: #fff; font-size: 12px; font-weight: 600; }
+.ph-top .menu-btn { min-width: 44px; min-height: 44px; border: 1px solid rgba(255,255,255,.28); border-radius: var(--r-control); background: transparent; color: #D8D3CA; font-size: 20px; line-height: 1; display: inline-grid; place-items: center; }
+.ph-top .menu-btn:active, .ph-top .menu-btn[aria-expanded="true"] { background: rgba(255,255,255,.1); color: #fff; }
 .ph-menu { position: absolute; right: 12px; top: calc(100% + 4px); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-pop); display: grid; min-width: 220px; z-index: 30; }
 .ph-menu a, .ph-menu button { text-align: left; padding: 14px 16px; min-height: 48px; font-size: 16px; background: none; border: 0; border-bottom: 1px solid var(--line); text-decoration: none; color: var(--ink); }
 .ph-menu > :last-child { border-bottom: 0; }

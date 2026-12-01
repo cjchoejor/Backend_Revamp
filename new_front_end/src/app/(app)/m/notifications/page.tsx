@@ -10,7 +10,8 @@ import { useDeskBookings } from "@/hooks/use-desk-data";
 import { useHotelClock } from "@/hooks/use-hotel-clock";
 import { useHotelDay } from "@/hooks/use-hotel-day";
 import { useSession } from "@/hooks/use-session";
-import { attentionItems, waitingText, type Band } from "@/lib/ds/attention";
+import { attentionItems, forThisPerson, waitingText, type Band } from "@/lib/ds/attention";
+import { useMayAnswer } from "@/hooks/use-approval-alerts";
 import { PushCard } from "@/components/m/push-card";
 
 const BANDS: Array<[Band | "all", string]> = [
@@ -26,14 +27,15 @@ export default function PhoneAlerts() {
   const hotelDay = useHotelDay();
   const bookings = useDeskBookings();
   const [band, setBand] = useState<Band | "all">("all");
+  const may = useMayAnswer();
   const fom = !!session && session.actorLevel !== "L1";
   const items = useMemo(
     () =>
-      attentionItems(bookings.data?.items ?? [], clock.now, hotelDay?.today ?? null, clock.tz, bookings.data?.repliesOff)
+      forThisPerson(attentionItems(bookings.data?.items ?? [], clock.now, hotelDay?.today ?? null, clock.tz, bookings.data?.repliesOff), (act) => may(act))
         .filter((i) => fom || !i.critical)
         .sort((a, b) => Number(!!b.critical) - Number(!!a.critical)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [bookings.data, hotelDay?.today, fom, Math.floor(clock.now / 60_000)],
+    [bookings.data, hotelDay?.today, fom, may, Math.floor(clock.now / 60_000)],
   );
   const shown = band === "all" ? items : items.filter((i) => i.band === band);
   return (

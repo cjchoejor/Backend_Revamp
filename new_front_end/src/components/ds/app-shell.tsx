@@ -32,7 +32,9 @@ import { useDeskBookings } from "@/hooks/use-desk-data";
 import { useHousekeepingBoard } from "@/hooks/use-housekeeping";
 import { lockSession, logoutSession } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
-import { attentionItems, waitingText } from "@/lib/ds/attention";
+import { attentionItems, forThisPerson, waitingText } from "@/lib/ds/attention";
+import { useApprovals } from "@/hooks/use-approvals";
+import type { ApprovalAct } from "@/lib/api/approvals";
 import { clockParts } from "@/lib/ds/format";
 
 const MAIN = [
@@ -113,6 +115,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const fom = !!session && session.actorLevel !== "L1";
   // Who answers the desk's asks is the admin console's (2026-11-26) — the quick check and the loud rows follow it.
   const mayDecide = useMayApproveAnything(fom);
+  // Which asks this person may answer (Who approves); the rule as built until it is read.
+  const approvalActs = useApprovals().data?.acts ?? null;
+  const mayAct = (act: ApprovalAct) => (approvalActs ? !!approvalActs[act]?.may : mayDecide);
   // The asks waiting for this person's answer, as a number on the app's icon and the tab's (2026-12-01).
   // The bell rings for them already.
   useApprovalAlerts({ enabled: !!session && mayDecide, ring: false });
@@ -140,7 +145,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (waitingKey == null) return;
     const before = lastWaitingKey.current;
     lastWaitingKey.current = waitingKey;
-    if (before != null && before !== waitingKey) void qc.invalidateQueries({ queryKey: ["desk-bookings"] });
+    if (before != null && before !== waitingKey) {
+      void qc.invalidateQueries({ queryKey: ["desk-bookings"] });
+      void qc.invalidateQueries({ queryKey: ["desk-approvals"] });
+    }
   }, [waitingKey, qc]);
   // The bell's sound (2026-11-26): readied on the first press, on or off for this browser.
   const [sound, setSound] = useState(true);
@@ -178,7 +186,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // The one coloured count: things that are overdue or due within the next hours.
   const urgent = useMemo(() => {
     const rows = bookings.data?.items ?? [];
-    return attentionItems(rows, clock.now, hotelDay?.today ?? null, clock.tz)
+    return forThisPerson(attentionItems(rows, clock.now, hotelDay?.today ?? null, clock.tz), mayAct)
       .filter((i) => i.band !== "waiting")
       // A block whose time ended goes to the FOM and GM, first on their list (2026-11-05).
       .filter((i) => fom || !i.critical)
@@ -186,7 +194,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       .sort((a, b) => Number(!!b.critical) - Number(!!a.critical) || (mayDecide ? Number(!!b.fomDecides) - Number(!!a.fomDecides) : 0));
     // clock.now moves every 15 s; the list only needs to follow it loosely
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bookings.data, hotelDay?.today, fom, Math.floor(clock.now / 60_000)]);
+  }, [bookings.data, hotelDay?.today, fom, approvalActs, Math.floor(clock.now / 60_000)]);
   const bellCount = urgent.length + (lateRooms.length ? 1 : 0) + refundsWaiting.length + replies.length;
   // The bell says itself (2026-11-10, operator: "when notifications is there and also arrives, can it
   // show in the ui a little prominently"): the count is red while something is overdue, amber
@@ -208,7 +216,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const seenBell = useRef<Set<string> | null>(null);
   const [arrived, setArrived] = useState<{ text: string; who: string; href: string; more: number; at: number } | null>(null);
   // Watching starts once every list the bell reads has come in, so what was already there is not news.
-  const bellReady = !!bookings.data && !!hotelDay?.today && !housekeeping.isLoading && !refundsQ.isLoading && !repliesQ.isLoading;
+  // …and who may answer which ask, so an ask hidden before that read does not arrive as news after it.
+  const bellReady = !!bookings.data && !!hotelDay?.today && !housekeeping.isLoading && !refundsQ.isLoading && !repliesQ.isLoading && !!approvalActs;
   useEffect(() => {
     if (!bellReady) return;
     const keys = new Set(bellItems.map((x) => x.key));
