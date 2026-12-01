@@ -19,6 +19,7 @@ export const ALERT_KIND_WORD: Record<DeskAlertKind, string> = {
   PAY_LATER_ASKED: "Asks to pay later",
   LEAVE_OWING_ASKED: "Asks to leave owing",
   CHARGE_CORRECTION_ASKED: "Asks to correct a charge",
+  ID_WAIVER_ASKED: "Asks to go on without ID",
   VIP_ARRIVAL: "VIP arrival",
   BLOCK_ENDED: "Block time ended",
   REFUND_DUE: "Refund to make",
@@ -57,6 +58,13 @@ export function alertHeadline(a: DeskAlert): string {
       return [`Asks to let the guest leave owing at check-out — the FOM decides`, a.payment?.remaining != null ? money(a.payment.remaining) : null].filter(Boolean).join(" · ");
     case "CHARGE_CORRECTION_ASKED":
       return [`Asks to correct a charge on a settled bill — the FOM decides`, a.payment?.remaining != null ? `net to ${money(a.payment.remaining)}` : null].filter(Boolean).join(" · ");
+    case "ID_WAIVER_ASKED":
+      return [
+        a.idWaiver?.kind === "CHECK_OUT" ? "Asks to let the guests leave without their ID — the GM decides" : "Asks to check the guests in without ID — the GM decides",
+        a.reason ? `“${a.reason}”` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
     case "BLOCK_ENDED":
       return "The block's time ended. The rooms are still held, and the FOM or GM decides";
     case "REFUND_DUE":

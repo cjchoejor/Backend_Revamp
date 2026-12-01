@@ -22,6 +22,7 @@ import { toast } from "sonner";
 import { Button, Chip, Icon, Refusal } from "@/design-system";
 import { useSession } from "@/hooks/use-session";
 import { useHotelClock } from "@/hooks/use-hotel-clock";
+import { IdsOwed } from "./id-waiver";
 import { usePaymentStatus } from "@/hooks/use-payment-status";
 import { useRoomInspections } from "@/hooks/use-room-inspections";
 import { useRoomsReleased } from "@/hooks/use-rooms-released";
@@ -207,6 +208,8 @@ export function S8CheckOut({
           (2026-11-26). The FOM answers in Waiting for your answer at the top of the booking. */}
       {past ? null : <ChargeCorrectionAsks entry={entry} tz={clock.tz} live={live} />}
       <div className="pane" hidden={at(null)}>
+        {/* Checked in without ID (2026-12-01): check-out waits for the IDs, or the GM's word. */}
+        <IdsOwed entry={entry} tz={clock.tz} past={past} />
         {past ? null : <CheckoutAttention entry={entry} onDisputes={() => setDisputesOpen(true)} />}
         <Departure entry={entry} live={live} />
         {/* A damage found is answered before the bill is settled (2026-10-26). */}

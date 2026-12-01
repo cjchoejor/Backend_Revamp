@@ -96,6 +96,8 @@ export type DeskListRow = {
   chargeCorrectionRequests?: Array<{ id: string; reason: string; requestedAt: string }>;
   /** Waiting for the FOM (2026-11-26): the desk asks to remove a room booked by mistake. */
   roomRemovalRequests?: Array<{ id: string; roomNumbers: string[]; reason: string; requestedAt: string }>;
+  /** Checking guests in without ID, or out with it missing (2026-12-01): the asks and the approval. */
+  idWaiverRequests?: Array<{ id: string; kind: "CHECK_IN" | "CHECK_OUT"; status: "REQUESTED" | "APPROVED"; reason: string; requestedAt: string }>;
   timers: Array<{ timerCode: string; timerType: string; firesAt: string }>;
   custodianName: string | null;
   parkReason: string | null;
@@ -108,6 +110,8 @@ export type DeskListRow = {
   roomsHeld: { numbers: string[]; byType: Array<{ name: string; count: number }> } | null;
   /** Which stay of its enquiry this booking is, when there are several (2026-11-10). */
   stay: { no: number; of: number } | null;
+  /** Checked in without ID and the details still missing (2026-12-01): who, in words. */
+  idsOwed?: string | null;
 };
 
 export async function listDeskBookings(session: Session, q: { status?: EntryStatus; stage?: Stage; guestProfileId?: string; limit?: number } = {}) {
@@ -208,7 +212,7 @@ export async function listDeskActivity(session: Session, q: { date: string; acto
 
 /* ---------- the alerts the system sent (2026-10-23) ---------- */
 
-export type DeskAlertKind = "STAGE_DWELL" | "EXPIRED" | "PAYMENT_REMINDER" | "PAY_LATER_ASKED" | "LEAVE_OWING_ASKED" | "CHARGE_CORRECTION_ASKED" | "VIP_ARRIVAL" | "BLOCK_ENDED" | "REFUND_DUE" | "OTHER";
+export type DeskAlertKind = "STAGE_DWELL" | "EXPIRED" | "PAYMENT_REMINDER" | "PAY_LATER_ASKED" | "LEAVE_OWING_ASKED" | "CHARGE_CORRECTION_ASKED" | "ID_WAIVER_ASKED" | "VIP_ARRIVAL" | "BLOCK_ENDED" | "REFUND_DUE" | "OTHER";
 export type DeskAlertTarget = "OPERATOR" | "FOM" | "GM";
 
 export type DeskAlert = {
@@ -225,6 +229,8 @@ export type DeskAlert = {
   secondsInStage: number | null;
   reason: string | null;
   payment: { kind: string | null; remaining: number | null; remindersSent: number | null; dueBy: string | null; billed: boolean } | null;
+  /** Checking in without ID, or out with it missing (2026-12-01): which, and whose details. */
+  idWaiver?: { kind: string | null; missing: string | null } | null;
   /** The booking as it stands NOW. */
   booking: {
     id: string;

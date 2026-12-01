@@ -23,6 +23,7 @@ import { fmtDateTime, money } from "@/lib/ds/format";
 import type { EntryDetail } from "@/types/api";
 import { atLeast } from "../steps/kit";
 import { ChargeCorrectionAsks, useChargeCorrections } from "../steps/charge-correction-asks";
+import { IdWaiverAsks } from "../steps/id-waiver";
 
 type Go = { step: number; card: string };
 type Ask = { key: string; title: string; detail: string | null; at: string; go: Go; act: ApprovalAct };
@@ -86,7 +87,11 @@ export function WaitingForYourAnswer({
   if (entry.status !== "ACTIVE") return null;
   const asks = asksOf(row, entry).filter((a) => may(a.act));
   const removals = entry.currentStage === "S7" && may("ROOM_REMOVE") ? (row?.roomRemovalRequests ?? []) : [];
-  const count = asks.length + corrections.length + removals.length;
+  // Checking in without ID, or out with it missing (2026-12-01): answered right here.
+  const idAsks = (row?.idWaiverRequests ?? []).filter(
+    (w) => w.status === "REQUESTED" && may(w.kind === "CHECK_IN" ? "CHECKIN_WITHOUT_ID" : "CHECKOUT_WITHOUT_ID"),
+  );
+  const count = asks.length + corrections.length + removals.length + idAsks.length;
   if (!count) return null;
   return (
     <section className="fom-wait" role="region" aria-label="Waiting for your answer" data-fom-wait={count}>
@@ -98,6 +103,7 @@ export function WaitingForYourAnswer({
       </h3>
       {corrections.length ? <ChargeCorrectionAsks entry={entry} tz={tz} live mode="band" /> : null}
       {removals.length ? <RoomRemovalAsks entry={entry} /> : null}
+      {idAsks.length ? <IdWaiverAsks entry={entry} tz={tz} kinds={idAsks.map((w) => w.kind)} /> : null}
       {asks.map((a) => (
         <div key={a.key} className="fom-wait-row">
           <span className="fom-wait-text">

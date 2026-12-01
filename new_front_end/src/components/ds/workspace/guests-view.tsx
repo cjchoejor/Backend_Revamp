@@ -28,6 +28,7 @@ import { Overlay, Tool } from "../steps/kit";
 import type { EntryDetail } from "@/types/api";
 import { Button } from "@/design-system";
 import { SwapGuestsDialog, type SwapCandidate } from "./guests-swap";
+import { useIdStanding } from "../steps/id-waiver";
 
 const GENDER_WORDS: Record<string, string> = { MALE: "Male", FEMALE: "Female", OTHER: "Other" };
 
@@ -65,6 +66,9 @@ export function GuestsView({ entry }: { entry: EntryDetail }) {
 
 /** The guest table in a wide pop-up over the page. Close, the X or Escape closes it; what is typed is saved as it is typed. */
 function GuestsEditDialog({ entry, onClose }: { entry: EntryDetail; onClose: () => void }) {
+  // Checked in without ID (2026-12-01): the lead's ID check is recorded here later, as at Check-in.
+  const ids = useIdStanding(entry, entry.currentStage === "S7" || entry.currentStage === "S8").data;
+  const verifyLater = !!ids?.checkedInWithout && !ids.leadVerified;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -81,7 +85,7 @@ function GuestsEditDialog({ entry, onClose }: { entry: EntryDetail; onClose: () 
           </button>
           <div className="body">
             <Tool inert={false}>
-              <IdentityProofBlock entry={entry} title="The guests' details and ID" />
+              <IdentityProofBlock entry={entry} title="The guests' details and ID" verifyAfterCheckIn={verifyLater} />
             </Tool>
           </div>
           <div className="foot">

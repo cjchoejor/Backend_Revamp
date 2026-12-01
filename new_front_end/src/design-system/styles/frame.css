@@ -3428,3 +3428,17 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .ds .pref-line .pref-k:not(.desk-root *) { color: var(--ink-3); }
 .ds .pref-line .pref-v:not(.desk-root *) { display: grid; gap: 2px; }
 .ds .pref-line .who:not(.desk-root *) { color: var(--ink-3); font-size: var(--t-meta); }
+
+/* Checking guests in without ID, and out with it still missing (2026-12-01, "UIappeal"). At Check-in the
+   ask sits under the guest table as a row with its button, amber while it waits; at Stay and Check-out the
+   IDs still owed are a red box at the top of the page, the guest table one press away. */
+.ds .id-waiver:not(.desk-root *) { margin-top: var(--s3); display: grid; gap: var(--s1); }
+.ds .id-waiver-row:not(.desk-root *) { display: flex; align-items: center; justify-content: flex-end; gap: var(--s3); flex-wrap: wrap; }
+.ds .id-waiver .actbar:not(.desk-root *) { display: flex; gap: var(--s2); flex-wrap: wrap; margin-top: var(--s1); }
+.ds .ids-owed:not(.desk-root *) { margin: 0 0 var(--s3); display: grid; gap: var(--s1); border: 1px solid var(--danger-line, var(--danger)); border-left: 5px solid var(--danger); background: var(--danger-soft); border-radius: var(--r-control); padding: var(--s3) var(--s4); }
+.ds .ids-owed .due-head:not(.desk-root *) { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--t-base); font-weight: 700; color: var(--danger); }
+.ds .ids-owed-mark:not(.desk-root *) { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--danger); color: #fff; font-size: 13px; font-weight: 800; }
+.ds .ids-owed-what:not(.desk-root *) { font-size: var(--t-base); font-weight: 600; color: var(--ink); }
+.ds .ids-owed .actbar:not(.desk-root *) { display: flex; gap: var(--s2); flex-wrap: wrap; margin-top: var(--s1); }
+.ds .fom-wait-acts { display: inline-flex; gap: var(--s2); flex-wrap: wrap; margin-left: auto; }
+@media (prefers-reduced-motion: no-preference) { .ds .ids-owed:not(.desk-root *) { animation: ds-card-flash 1.8s ease-out 1; } }

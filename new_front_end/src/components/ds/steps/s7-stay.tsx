@@ -18,6 +18,7 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/design-system";
 import { useHotelClock } from "@/hooks/use-hotel-clock";
+import { IdsOwed } from "./id-waiver";
 import { useHotelDay } from "@/hooks/use-hotel-day";
 import { useSession } from "@/hooks/use-session";
 import { roomsInUseFor } from "@/lib/desk/party-rooms";
@@ -134,6 +135,8 @@ export function S7Stay({
   return (
     <StepCanvas past={past}>
       <div className="pane" hidden={at(null)}>
+        {/* Checked in without ID (2026-12-01): what is still to collect, first on the page. */}
+        <IdsOwed entry={entry} tz={tz} past={past} />
         {entry.earlyDeparture ? (
           <Tool inert={false}>
             <EarlyDepartureFacts entry={entry} />

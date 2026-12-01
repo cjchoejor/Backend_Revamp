@@ -570,6 +570,9 @@ export function s6Readiness(
     /** Rows whose date of birth puts the guest in another price band (2026-11-25) — the server's
      *  `ageCheck.blocks`. The FOM may check in with them as they are and say why. */
     ageMismatches?: { rows: string[]; fomMay: boolean } | null;
+    /** The GM's or an admin's word to check in without ID (2026-12-01) — the server's
+     *  `GET /id-waiver` checkIn.approved; it stands for the two ID lines, as `checkInWithoutIdApproved`. */
+    idWaived?: boolean;
   },
 ): Precondition[] {
   const g = entry.guestProfile;
@@ -594,10 +597,14 @@ export function s6Readiness(
   const refundLine = (opts?.refundWaiting ?? 0) > 0 ? [{ label: "The refund waiting: recorded by the FOM or GM", met: false, card: "advance" }] : [];
   return [
     ...refundLine,
-    { label: "Identity verified", met: opts?.identityVerified ?? false, card: "identity" },
-    ...(gd && !gd.vipExempt
-      ? [{ label: `Guest details recorded (${gd.filledSlots}/${gd.totalSlots})`, met: gd.satisfied, card: "identity" }]
-      : []),
+    ...(opts?.idWaived
+      ? [{ label: "Check-in without ID approved", met: true, card: "identity" }]
+      : [
+          { label: "Identity verified", met: opts?.identityVerified ?? false, card: "identity" },
+          ...(gd && !gd.vipExempt
+            ? [{ label: `Guest details recorded (${gd.filledSlots}/${gd.totalSlots})`, met: gd.satisfied, card: "identity" }]
+            : []),
+        ]),
     ...(opts?.ageMismatches && opts.ageMismatches.rows.length
       ? [
           {
@@ -738,6 +745,9 @@ export function s8Readiness(
     damage?: { any: boolean; unanswered: string[] } | null;
     /** The backend's answer to "has the guest left every room" (2026-11-24) — wins over the flags below. */
     roomsReleased?: { allReleased: boolean } | null;
+    /** Checked in without ID (2026-12-01): the details on file, or the GM's word to leave without
+     *  them — the server's `checkOutMet`, as IDS_NOT_COLLECTED. Only given when checked in without. */
+    ids?: { met: boolean } | null;
   } = {},
 ): Precondition[] {
   const folio = entry.folio;
@@ -791,6 +801,7 @@ export function s8Readiness(
       card: "settle",
     },
     { label: "Departure handoff done", met: !!h4 && (h4.state === "FULFILLED" || h4.isAutoFulfilled === true), card: "handoff" },
+    ...(opts.ids ? [{ label: "ID documents collected, or the GM's word", met: opts.ids.met } as Precondition] : []),
     { label: "No open disputes", met: openDisputes.length === 0 },
   ];
 }

@@ -140,6 +140,17 @@ export function attentionItems(rows: DeskListRow[], now: number, hotelToday: str
     for (const a of r.negotiationAmendmentRequests ?? []) {
       if (step === 2) push(r, { need: "A change waits for the FOM's approval", band: "overdue", work: "holds", fomDecides: true, since: new Date(a.requestedAt).getTime() });
     }
+    // A guest who will not give their ID (2026-12-01): the desk asks the GM (or whoever Admin › Rules
+    // names) to check them in without it, or to let them leave with it still missing.
+    for (const w of r.idWaiverRequests ?? []) {
+      if (w.status !== "REQUESTED") continue;
+      if (w.kind === "CHECK_IN" && step === 6) push(r, { need: "Asks to check in without ID · the GM decides", band: "overdue", work: "arrivals", fomDecides: true, since: new Date(w.requestedAt).getTime() });
+      if (w.kind === "CHECK_OUT" && (step === 7 || step === 8)) push(r, { need: "Asks to let the guests leave without ID · the GM decides", band: "overdue", work: "departures", fomDecides: true, since: new Date(w.requestedAt).getTime() });
+    }
+    // Checked in without ID and the details still missing: check-out waits for them.
+    if (r.idsOwed && (step === 7 || step === 8) && !(r.idWaiverRequests ?? []).some((w) => w.kind === "CHECK_OUT" && w.status === "REQUESTED")) {
+      push(r, { need: "ID documents still to collect", band: step === 8 ? "overdue" : "soon", work: "departures" });
+    }
     for (const x of r.roomRemovalRequests ?? []) {
       const rooms = x.roomNumbers.length === 1 ? `Room ${x.roomNumbers[0]}` : `Rooms ${x.roomNumbers.join(", ")}`;
       if (step === 7) push(r, { need: `Asks to remove ${rooms} · booked by mistake`, band: "overdue", work: "departures", fomDecides: true, since: new Date(x.requestedAt).getTime() });

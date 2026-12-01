@@ -12,6 +12,7 @@ export default function AdminApprovalsPage() {
       groups={[
         { title: "Rooms", keys: ["approvals.roomAdd.roles", "approvals.roomRemove.roles"] },
         { title: "Leaving early", keys: ["approvals.leavingEarly.roles", "approvals.waiveEarlyFee.roles"] },
+        { title: "ID documents", keys: ["approvals.checkInWithoutId.roles", "approvals.checkOutWithoutId.roles"] },
         { title: "Money", keys: ["approvals.leaveOwing.roles", "approvals.checkInPayLater.roles", "approvals.chargeCorrection.roles"] },
         { title: "Negotiation", keys: ["approvals.negotiationChange.roles"] },
       ]}

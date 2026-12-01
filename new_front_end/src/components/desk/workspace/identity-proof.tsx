@@ -528,6 +528,7 @@ function SuggestionStrip({
 export function IdentityProofBlock({
   entry,
   checkInGate = false,
+  verifyAfterCheckIn = false,
   collapsible = false,
   pendingSlots,
   pendingRoomOf,
@@ -540,6 +541,9 @@ export function IdentityProofBlock({
    *  are REQUIRED for every guest before "Check in & go live" (VIP bookings exempt). S5
    *  leaves this off. */
   checkInGate?: boolean;
+  /** Guests checked in without their ID (2026-12-01): the lead's ID check is recorded later, on the
+   *  Guests tab — the verification panel shows as at Check-in, without the check-in wording. */
+  verifyAfterCheckIn?: boolean;
   /** S5 rendering (2026-08-12, operator request): the block starts COLLAPSED — header click
    *  toggles. The queries and the returning-guest auto-pull still run while collapsed, so
    *  the header tag stays live and the pulled number lands either way. S6 stays always-open
@@ -1042,7 +1046,8 @@ export function IdentityProofBlock({
    * Check-in there is no verification to record, and it only locks the rows. A refused verification
    * locks nothing.
    */
-  const needsVerify = checkInGate && (!identityVerified || pathChanged);
+  const verifyOn = checkInGate || verifyAfterCheckIn;
+  const needsVerify = verifyOn && (!identityVerified || pathChanged);
   const confirmAllM = useMutation({
     mutationFn: async () => {
       if (!session) throw new Error("Not signed in");
@@ -1335,9 +1340,9 @@ export function IdentityProofBlock({
           verification" section is gone; the TABLE is the verification form): S6 puts the
           verification-path select here, the whole-party phone QR sits right. "Record
           verification" waits at the table's bottom. */}
-      {(slots.length > 1 || (checkInGate && (!identityVerified || editMode))) && (
+      {(slots.length > 1 || (verifyOn && (!identityVerified || editMode))) && (
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 10, marginBottom: 6 }}>
-          {checkInGate && (!identityVerified || editMode) ? (
+          {verifyOn && (!identityVerified || editMode) ? (
             <div className="field" style={{ width: "min(260px, 100%)" }}>
               <label>
                 Guest type
@@ -1772,7 +1777,7 @@ export function IdentityProofBlock({
             <>
               <span className="id-confirm-done">
                 <Lock style={{ width: 13, height: 13 }} />
-                {checkInGate && identityVerified
+                {verifyOn && identityVerified
                   ? `Guest details confirmed · identity verified${recordedPath ? ` (${PATH_WORD[recordedPath] ?? recordedPath})` : ""}`
                   : "Guest details confirmed — the table is locked"}
               </span>
@@ -1791,7 +1796,7 @@ export function IdentityProofBlock({
               // Why it waits, said beside it — a refusal the desk can act on.
               const why = dobBlockedRows.length
                 ? `A date of birth does not fit its row — ${dobBlockedRows.join(", ")}. Put the date right, swap the two guests' rows (Guests tab), or change the child's age`
-                : !checkInGate
+                : !verifyOn
                 ? confirmableSlots.length === 0
                   ? "Nothing is recorded for any guest yet"
                   : null

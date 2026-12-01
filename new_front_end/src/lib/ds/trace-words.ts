@@ -228,6 +228,11 @@ const WORDS: Record<string, string> = {
   "ROOM_REMOVAL.APPROVED": "Removing the room was approved",
   "ROOM_REMOVAL.REJECTED": "Removing the room was turned down",
   "ROOM_REMOVAL.WITHDRAWN": "The ask to remove a room was taken back",
+  "ID_WAIVER.REQUESTED": "Asked to go on without the guests' ID",
+  "ID_WAIVER.APPROVED": "Going on without the guests' ID approved",
+  "ID_WAIVER.REJECTED": "Going on without the guests' ID turned down",
+  "ID_WAIVER.WITHDRAWN": "The ask to go on without ID was taken back",
+  "NOTIFICATION.ID_WAIVER_REQUESTED": "The GM was asked to let the guests go on without ID",
   "NOTIFICATION.ROOM_REMOVAL_REQUESTED": "Those who approve were told the desk asks to remove a room",
   "FOLIO.SEAL_STAMP_CLEARED": "The bill read as sealed by mistake — put back",
   "CHARGE_CORRECTION.REQUESTED": "Asked the FOM to correct a charge",
@@ -695,6 +700,15 @@ export function traceDetail(ev: TraceEvent, names?: Partial<HistoryNames>): stri
   // Move to Reserve after the block ended blocks the rooms again for the hotel's time (2026-12-01).
   if (ev.eventType === "COMMITTED_HOLD.BLOCKED_AGAIN" && typeof p.houseWindowMinutes === "number") {
     bits.push(`for ${blockWindowWords(p.houseWindowMinutes)}`);
+  }
+  // Checking in without ID, or out with it missing (2026-12-01): which, the message, whose details.
+  if (ev.eventType.startsWith("ID_WAIVER.")) {
+    const kind = str("kind");
+    bits.push(kind === "CHECK_OUT" ? "to check out" : "to check in");
+    const note = str("note");
+    if (note) bits.push(`“${note}”`);
+    const missing = str("missing");
+    if (missing) bits.push(missing);
   }
   // The guest's note answered before Reserve or at Arrival (2026-12-01).
   if (ev.eventType === "ENTRY.PREFERENCE_ANSWERED") {

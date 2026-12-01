@@ -55,6 +55,7 @@ import {
 } from "./kit";
 import { RoomsTableCard } from "./rooms-table";
 import { CheckInBalance, payLaterWords } from "./s6-balance";
+import { IdWaiverAtCheckIn } from "./id-waiver";
 import { useCheckInPayment } from "@/hooks/use-checkin-payment";
 import { CancelAtArrivalDialog } from "./s4-other-ways";
 import { InlineTool, claimWord, distinctRoomRows, physicalWord, roomLabel } from "./s6-shared";
@@ -159,7 +160,7 @@ export function S6CheckIn({
   return (
     <StepCanvas past={past}>
       <div className="pane" hidden={at(null)}>
-        <GuestDocumentsCard entry={entry} lead={lead} verification={verification} coverage={coverage} docName={docName} tz={tz} />
+        <GuestDocumentsCard entry={entry} lead={lead} verification={verification} coverage={coverage} docName={docName} tz={tz} past={past} />
 
         <RegistrationCard entry={entry} tz={tz} confirmed={registrationConfirmed} setConfirmed={setRegistrationConfirmed} />
 
@@ -319,8 +320,10 @@ function GuestDocumentsCard({
   coverage,
   docName,
   tz,
+  past,
 }: {
   entry: EntryDetail;
+  past: boolean;
   lead: IdentityProofSummary | null;
   verification: StayVerification;
   coverage: { vipExempt: boolean; totalSlots: number; filledSlots: number; satisfied: boolean } | null;
@@ -356,6 +359,8 @@ function GuestDocumentsCard({
             <IdentityProofBlock entry={entry} checkInGate />
           </Tool>
         </div>
+        {/* A guest who will not give their ID (2026-12-01): ask the GM, or the GM's answer. */}
+        <IdWaiverAtCheckIn entry={entry} tz={tz} past={past} />
       </StepCard>
     </div>
   );

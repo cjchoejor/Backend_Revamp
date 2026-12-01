@@ -1516,6 +1516,8 @@ const APPROVALS = page("/admin/approvals", "Who approves", [
   approval("approvals.roomRemove.roles", "Removing a room booked by mistake", "A room the hotel booked by mistake comes off the stay with no fee.", ["L2", "L3"]),
   approval("approvals.leavingEarly.roles", "A guest leaving early", "Recording the whole booking, or some rooms, leaving before the booked check-out.", ["L3"]),
   approval("approvals.waiveEarlyFee.roles", "Waiving the early-departure fee", "Letting a guest who leaves early off the hotel's early-departure fee.", ["L3"]),
+  approval("approvals.checkInWithoutId.roles", "Checking guests in without ID", "At Check-in, guests who will not give their ID documents are checked in, the details filled in later.", ["L3"]),
+  approval("approvals.checkOutWithoutId.roles", "Guests leaving with their ID still missing", "Guests checked in without ID check out before their details were filled in.", ["L3"]),
   approval("approvals.leaveOwing.roles", "Letting a guest leave owing", "At Check-out, the guest leaves with money still owed on the bill.", ["L2", "L3"]),
   approval("approvals.checkInPayLater.roles", "The rest of the bill paid later", "At Check-in, a guest who said they would pay the rest then pays later instead.", ["L2", "L3"]),
   approval("approvals.chargeCorrection.roles", "Correcting a charge on a settled bill", "A wrong charge put right after the bill, or a share of it, was settled.", ["L2", "L3"]),

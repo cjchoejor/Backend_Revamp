@@ -13,7 +13,9 @@ export type ApprovalAct =
   | "ROOM_REMOVE"
   | "ROOM_ADD"
   | "LEAVING_EARLY"
-  | "WAIVE_EARLY_FEE";
+  | "WAIVE_EARLY_FEE"
+  | "CHECKIN_WITHOUT_ID"
+  | "CHECKOUT_WITHOUT_ID";
 
 export type ApprovalRule = { levels: string[]; words: string; what: string; may: boolean };
 

@@ -18,6 +18,7 @@
  */
 
 import { usePreferenceStandings } from "../steps/guest-preference";
+import { useIdStanding } from "../steps/id-waiver";
 import { useConversation } from "@/hooks/use-conversation";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -581,6 +582,11 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
   /* ---- the per-room key checklist (survives a refresh until check-in stamps it) ---- */
   // A guest's request left for Arrival holds the move to Check-in until it is said done (2026-12-01).
   const [prefAtArrival] = usePreferenceStandings(entry ? [entry] : [], entry?.currentStage === "S5");
+  // The guests' IDs (2026-12-01): an approved check-in without them stands for the ID lines at
+  // Check-in; checked in without them, Check-out waits for them or the GM's word.
+  const idStanding = useIdStanding(entry ?? null, entry?.currentStage === "S6" || entry?.currentStage === "S8").data ?? null;
+  const idWaived = !!idStanding?.checkIn.approved;
+  const idsAtCheckout = idStanding?.checkedInWithout ? { met: idStanding.checkOutMet } : null;
   const prefArrivalOpen = prefAtArrival?.data?.arrivalOpen === true;
   const [reserveExtras, setReserveExtras] = useState<string[]>([]);
 
@@ -1171,7 +1177,7 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
   const issuedKeyCount = checkInRoomIds.filter((id) => issuedKeyRooms[id]).length;
   const keysValid = checkInRoomIds.length > 0 && issuedKeyCount === checkInRoomIds.length;
   const canCheckIn =
-    s6Readiness(entry, { guestDetails: guestDetailsCoverage, identityVerified: stayIdentityVerified, balance: checkInBalance, refundWaiting: paymentStatusQuery.data?.refundWaiting, ageMismatches }).every((c) => c.met) &&
+    s6Readiness(entry, { guestDetails: guestDetailsCoverage, identityVerified: stayIdentityVerified, balance: checkInBalance, refundWaiting: paymentStatusQuery.data?.refundWaiting, ageMismatches, idWaived }).every((c) => c.met) &&
     registrationConfirmed &&
     keysValid;
 
@@ -1283,6 +1289,7 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
               ? s6Readiness(entry, {
                   refundWaiting: paymentStatusQuery.data?.refundWaiting,
                   ageMismatches,
+                  idWaived,
                   guestDetails: guestDetailsCoverage,
                   identityVerified: stayIdentityVerified,
                   balance: checkInBalance,
@@ -1306,7 +1313,7 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
                     ];
                   })()
                 : checkOutStepActive
-                  ? s8Readiness(entry, { inspections, damage, roomsReleased })
+                  ? s8Readiness(entry, { inspections, damage, roomsReleased, ids: idsAtCheckout })
                   : closedStepActive
                     ? closure
                       ? (() => {
@@ -1659,7 +1666,7 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
   } else if (checkOutStepActive) {
     // Green once it can be pressed and floating in, and the move is said in the middle of the
     // screen, as from Inquiry to Stay (2026-10-30).
-    const ok = canProgressS8(entry, { inspections, damage, roomsReleased });
+    const ok = canProgressS8(entry, { inspections, damage, roomsReleased, ids: idsAtCheckout });
     moveReady = ok;
     forward = (
       <Button
