@@ -1759,6 +1759,32 @@ entriesRouter.post("/:id/checkin-payment/deferral/:requestId/withdraw", requireA
   }
 });
 
+/**
+ * What last changed on this booking and the trip it belongs to (2026-12-01, operator: "users shouldn't
+ * have to refresh the page to see the updated data"). The open booking asks every few seconds and
+ * reads itself again when this changes — an ask answered on a phone, a change made on another screen,
+ * a night posted by the system. Every act writes a History line, so the newest line says it; the
+ * stays' own versions catch the rest.
+ */
+entriesRouter.get("/:id/stamp", requireActorLevel("L1"), async (req, res, next) => {
+  try {
+    const entry = await prisma.entry.findUnique({ where: { id: req.params.id }, select: { inquiryId: true } });
+    if (!entry) throw new NotFoundError("Entry");
+    const [last, stays] = await Promise.all([
+      prisma.traceEvent.findFirst({
+        where: { OR: [{ inquiryId: entry.inquiryId }, { entryId: req.params.id }] },
+        orderBy: { timestamp: "desc" },
+        select: { id: true },
+      }),
+      prisma.entry.findMany({ where: { inquiryId: entry.inquiryId }, select: { id: true, version: true, updatedAt: true }, orderBy: { id: "asc" } }),
+    ]);
+    const stamp = [last?.id ?? "", ...stays.map((s) => `${s.id}:${s.version}:${s.updatedAt.getTime()}`)].join("|");
+    res.set("Cache-Control", "no-store").json({ stamp, entryIds: stays.map((s) => s.id) });
+  } catch (e) {
+    next(e);
+  }
+});
+
 /** Where the guests' IDs stand: what is missing, the asks to go on without them and the answers (2026-12-01). */
 entriesRouter.get("/:id/id-waiver", requireActorLevel("L1"), async (req, res, next) => {
   try {
