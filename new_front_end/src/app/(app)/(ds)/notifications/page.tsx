@@ -8,6 +8,8 @@
  *    grouped by the kind of work: money · arrivals · departures and closing · quotes, holds and
  *    papers · follow-ups. Today groups the same items by urgency; here the desk sees one kind of
  *    work together. Derived on the screen from the bookings read, exactly as the bell and Today are.
+ *  - **Approvals** (2026-12-01) — every ask for someone's approval: waiting (Answer opens the
+ *    booking), then those answered in the chosen days. Read from `GET /api/desk/approvals`.
  *  - **Alerts sent** — what the system itself sent (a booking at a step too long, a lapse, a
  *    payment reminder, a VIP arrival), read from `GET /api/desk/alerts`, by hotel day, with who
  *    each was for and how the booking stands now.
@@ -22,7 +24,10 @@ import { useDeskBookings } from "@/hooks/use-desk-data";
 import { useHotelClock } from "@/hooks/use-hotel-clock";
 import { useHotelDay } from "@/hooks/use-hotel-day";
 import { useSession } from "@/hooks/use-session";
-import { listDeskAlerts, type DeskAlertTarget } from "@/lib/api/desk";
+import { listDeskAlerts, listDeskApprovals, type DeskAlertTarget, type DeskApproval } from "@/lib/api/desk";
+import { useApprovals } from "@/hooks/use-approvals";
+import { APPROVAL_KIND_WORD, APPROVAL_STATUS_WORD, approvalFacts } from "@/lib/ds/approvals";
+import { rowNameOf, rowNamed } from "@/lib/ds/status";
 import {
   ALERT_KIND_WORD,
   TARGET_ORDER,
@@ -36,10 +41,10 @@ import {
   type AlertGroup,
 } from "@/lib/ds/alerts";
 import { WORK_KINDS, attentionItems, waitingText, type AttentionItem, type Band } from "@/lib/ds/attention";
-import { fmtLongDate, fmtTime, plural } from "@/lib/ds/format";
-import { stepNoOfStage } from "@/lib/ds/steps";
+import { fmtDateTime, fmtLongDate, fmtTime, plural, span } from "@/lib/ds/format";
+import { stepName, stepNoOfStage } from "@/lib/ds/steps";
 
-type View = "now" | "sent";
+type View = "now" | "approvals" | "sent";
 const BAND_WORD: Record<Band, string> = { overdue: "Overdue", soon: "Due soon", waiting: "Waiting" };
 const BAND_TONE: Record<Band, "danger" | "warning" | "quiet"> = { overdue: "danger", soon: "warning", waiting: "quiet" };
 const RANGES = [1, 7, 14, 31] as const;
@@ -60,7 +65,7 @@ function Notifications() {
   const { session } = useSession();
   const fom = !!session && session.actorLevel !== "L1";
   const asked = search.get("view");
-  const view: View = asked === "sent" ? "sent" : "now";
+  const view: View = asked === "sent" ? "sent" : asked === "approvals" ? "approvals" : "now";
   // Refunds moved to Billing (2026-11-10): an old address lands there.
   useEffect(() => {
     if (asked !== "refunds") return;
@@ -75,6 +80,17 @@ function Notifications() {
 
   const clock = useHotelClock(30_000);
   const hotelDay = useHotelDay();
+  // The asks for an approval (2026-12-01): read for the tab's count on every view.
+  const [approvalDays, setApprovalDays] = useState<number>(7);
+  const approvals = useQuery({
+    queryKey: ["desk-approvals", approvalDays],
+    queryFn: () => listDeskApprovals(session!, { days: approvalDays }),
+    enabled: !!session,
+    refetchInterval: 30_000,
+  });
+  const acts = useApprovals().data?.acts ?? null;
+  const waitingCount = approvals.data?.waiting.length ?? 0;
+  const mineCount = (approvals.data?.waiting ?? []).filter((a) => !!acts?.[a.act]?.may).length;
   const bookings = useDeskBookings();
   const items = useMemo(
     // A block whose time ended goes to the FOM and GM, and leads their list (2026-11-05).
@@ -104,6 +120,14 @@ function Notifications() {
                 </>
               ),
             },
+            {
+              id: "approvals",
+              label: (
+                <>
+                  Approvals<span className={`tab-n${mineCount ? " warn" : ""}`}>{waitingCount}</span>
+                </>
+              ),
+            },
             { id: "sent", label: "Alerts sent" },
           ]}
           selected={view}
@@ -118,6 +142,17 @@ function Notifications() {
         ) : (
           <NeedsAPerson items={items} now={clock.now} tz={clock.tz} />
         )
+      ) : view === "approvals" ? (
+        <ApprovalsTab
+          data={approvals.data}
+          error={!!approvals.error}
+          loading={approvals.isLoading}
+          onRetry={() => void approvals.refetch()}
+          days={approvalDays}
+          setDays={setApprovalDays}
+          tz={clock.tz}
+          now={clock.now}
+        />
       ) : (
         <AlertsSent tz={clock.tz} today={hotelDay?.today ?? null} />
       )}
@@ -352,4 +387,212 @@ function AlertTable({ groups, tz }: { groups: AlertGroup[]; tz: string }) {
       </tbody>
     </table>
   );
+}
+
+/* ------------------------------------------------------------------ approvals */
+
+/**
+ * Approvals (2026-12-01, operator: "for notification page i think we need a proper approval tab where
+ * the approvals are shown"). Every ask for someone's approval — paying later, leaving owing,
+ * correcting a charge, a change at Negotiation, removing a room, checking in or out without ID:
+ * first those waiting (the ones this person may answer on top, with Answer), then those answered in
+ * the chosen days, with the answer, who gave it and why. Answer opens the booking, where the ask
+ * waits in "Waiting for your answer".
+ */
+function ApprovalsTab({
+  data,
+  error,
+  loading,
+  onRetry,
+  days,
+  setDays,
+  tz,
+  now,
+}: {
+  data: { waiting: DeskApproval[]; answered: DeskApproval[] } | undefined;
+  error: boolean;
+  loading: boolean;
+  onRetry: () => void;
+  days: number;
+  setDays: (d: number) => void;
+  tz: string;
+  now: number;
+}) {
+  const acts = useApprovals().data?.acts ?? null;
+  const may = (a: DeskApproval) => !!acts?.[a.act]?.may;
+  if (error && !data) return <LoadFailed what="the approvals" onRetry={onRetry} />;
+  if (loading || !data) return <LoadingBlock />;
+  const waiting = [...data.waiting].sort((a, b) => Number(may(b)) - Number(may(a)));
+  const mine = waiting.filter(may).length;
+  return (
+    <>
+      <section className="block ntf-group" data-approvals="waiting">
+        <div className="block-head">
+          <h3>Waiting for an answer</h3>
+          <span>
+            <span className="meta">{plural(waiting.length, "ask")}</span>
+            {mine ? <b className="warn-ink"> · {mine} for you to answer</b> : null}
+          </span>
+        </div>
+        {waiting.length ? (
+          <table className="table ntf-table ntf-approvals">
+            <thead>
+              <tr>
+                <th>Asked</th>
+                <th>What</th>
+                <th>Asked by</th>
+                <th>Who answers</th>
+                <th>Booking</th>
+                <th aria-label="Answer" />
+              </tr>
+            </thead>
+            <tbody>
+              {waiting.map((a) => (
+                <ApprovalRow key={`${a.kind}:${a.id}`} a={a} tz={tz}>
+                  <td className="nowrap">
+                    {fmtDateTime(a.requestedAt, tz)}
+                    <div className="meta">waiting {span(now - Date.parse(a.requestedAt))}</div>
+                  </td>
+                  <ApprovalWhat a={a} />
+                  <td>{a.requestedByName ?? <span className="dash">—</span>}</td>
+                  <td>{a.answeredBy ? cap(a.answeredBy) : <span className="dash">—</span>}</td>
+                  <ApprovalBooking a={a} />
+                  <td className="nowrap">
+                    {may(a) ? (
+                      <AnswerButton a={a} />
+                    ) : (
+                      <span className="meta">Waiting for {a.answeredBy ?? "an answer"}</span>
+                    )}
+                  </td>
+                </ApprovalRow>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <EmptyState title="Nothing waiting">No ask is waiting for an answer.</EmptyState>
+        )}
+      </section>
+
+      <section className="block ntf-group" data-approvals="answered">
+        <div className="block-head">
+          <h3>Answered</h3>
+          <span className="meta">{plural(data.answered.length, "ask")}</span>
+        </div>
+        <div className="filters">
+          {RANGES.map((d) => (
+            <Button key={d} kind={days === d ? "secondary" : "quiet"} compact aria-pressed={days === d} onClick={() => setDays(d)}>
+              {RANGE_WORD[d]}
+            </Button>
+          ))}
+        </div>
+        {data.answered.length ? (
+          <AnsweredTable rows={data.answered} tz={tz} />
+        ) : (
+          <EmptyState title="None answered">Nothing answered {days === 1 ? "today" : `in the last ${days} days`}.</EmptyState>
+        )}
+      </section>
+    </>
+  );
+}
+
+function AnsweredTable({ rows, tz }: { rows: DeskApproval[]; tz: string }) {
+  const paged = usePaged(rows);
+  return (
+    <table className="table ntf-table ntf-approvals">
+      <thead>
+        <tr>
+          <th>Answered</th>
+          <th>What</th>
+          <th>Answer</th>
+          <th>Booking</th>
+        </tr>
+      </thead>
+      <tbody>
+        {paged.shown.map((a) => (
+          <ApprovalRow key={`${a.kind}:${a.id}`} a={a} tz={tz}>
+            <td className="nowrap">
+              {a.decidedAt ? fmtDateTime(a.decidedAt, tz) : <span className="dash">—</span>}
+              <div className="meta">asked {fmtDateTime(a.requestedAt, tz)}{a.requestedByName ? ` · ${a.requestedByName}` : ""}</div>
+            </td>
+            <ApprovalWhat a={a} />
+            <td>
+              <Chip tone={a.status === "APPROVED" ? "success" : a.status === "REJECTED" ? "danger" : "quiet"}>{APPROVAL_STATUS_WORD[a.status]}</Chip>
+              {a.decidedByName ? <span className="ntf-by"> {a.decidedByName}</span> : null}
+              {a.decisionNote ? <div className="meta">“{a.decisionNote}”</div> : null}
+            </td>
+            <ApprovalBooking a={a} />
+          </ApprovalRow>
+        ))}
+        <MoreRow more={paged.more} onMore={paged.showMore} colSpan={4} />
+      </tbody>
+    </table>
+  );
+}
+
+/** Opens the booking, where the ask waits in "Waiting for your answer". */
+function AnswerButton({ a }: { a: DeskApproval }) {
+  const router = useRouter();
+  return (
+    <Button
+      className="go"
+      onClick={(e) => {
+        e.stopPropagation();
+        router.push(bookingHref(a));
+      }}
+    >
+      Answer
+    </Button>
+  );
+}
+
+function bookingHref(a: DeskApproval): string {
+  const step = a.booking ? stepNoOfStage(a.booking.currentStage) : undefined;
+  return `/bookings/${encodeURIComponent(a.entryId)}${step ? `?step=${step}` : ""}`;
+}
+
+function ApprovalRow({ a, children }: { a: DeskApproval; tz: string; children: React.ReactNode }) {
+  const step = a.booking ? stepNoOfStage(a.booking.currentStage) : undefined;
+  return a.booking ? (
+    <OpenRow entryId={a.entryId} step={step}>
+      {children}
+    </OpenRow>
+  ) : (
+    <tr className="static">{children}</tr>
+  );
+}
+
+function ApprovalWhat({ a }: { a: DeskApproval }) {
+  const facts = approvalFacts(a);
+  return (
+    <td>
+      <span className="ntf-need">
+        <Chip tone={a.status === "REQUESTED" ? "warning" : "quiet"}>{APPROVAL_KIND_WORD[a.kind]}</Chip>
+        {a.message ? <b>“{a.message}”</b> : null}
+      </span>
+      {facts ? <div className="meta">{facts}</div> : null}
+    </td>
+  );
+}
+
+function ApprovalBooking({ a }: { a: DeskApproval }) {
+  const b = a.booking;
+  return (
+    <td>
+      {b ? (
+        <Link className={`row-link${rowNamed(b) ? "" : " name-i"}`} href={bookingHref(a)} onClick={(e) => e.stopPropagation()}>
+          {rowNameOf(b)}
+        </Link>
+      ) : (
+        <span className="dash">—</span>
+      )}
+      <div className="meta">
+        {a.entryId}
+        {b ? ` · ${stepName(stepNoOfStage(b.currentStage))}` : ""}
+      </div>
+    </td>
+  );
+}
+
+function cap(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }

@@ -309,3 +309,31 @@ export async function getBillView(session: Session, entryId: string) {
 export async function listDeskAlerts(session: Session, q: { days: number }) {
   return apiRequest<{ items: DeskAlert[]; count: number; from: string; to: string; limit: number }>(`/api/desk/alerts?days=${q.days}`, { session });
 }
+
+/* ---------- the approvals (2026-12-01) ---------- */
+
+export type DeskApprovalKind = "PAY_LATER" | "LEAVE_OWING" | "CHARGE_CORRECTION" | "NEGOTIATION_CHANGE" | "ROOM_REMOVE" | "ID_CHECK_IN" | "ID_CHECK_OUT";
+
+/** One ask for someone's approval, waiting or answered — every figure and word the server's. */
+export type DeskApproval = {
+  kind: DeskApprovalKind;
+  act: import("./approvals").ApprovalAct;
+  id: string;
+  entryId: string;
+  status: "REQUESTED" | "APPROVED" | "REJECTED" | "WITHDRAWN";
+  /** The desk's words when it asked. */
+  message: string | null;
+  facts: { amount?: number | null; netBefore?: number | null; netAfter?: number | null; rooms?: string[]; missing?: string | null; summary?: string | null };
+  requestedAt: string;
+  requestedByName: string | null;
+  decidedAt: string | null;
+  decidedByName: string | null;
+  decisionNote: string | null;
+  /** Who may answer it ("the GM or an admin"). */
+  answeredBy: string | null;
+  booking: DeskAlert["booking"];
+};
+
+export async function listDeskApprovals(session: Session, q: { days: number }) {
+  return apiRequest<{ waiting: DeskApproval[]; answered: DeskApproval[]; from: string; to: string }>(`/api/desk/approvals?days=${q.days}`, { session });
+}
