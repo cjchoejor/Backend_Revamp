@@ -1,3 +1,4 @@
+import { enforcePreferenceAnsweredForReserve } from "./guest-preference-service.js";
 import { cancellationWordsForTerms } from "../../lib/cancellation-policy.js";
 import { resolveSendTo } from "../../lib/send-to.js";
 import { enforceProformaNotLapsed, stopProformaValidityTx } from "./proforma-validity-service.js";
@@ -850,6 +851,9 @@ export async function confirmReservationForDesk(
   const folioOf = await prisma.folio.findUnique({ where: { entryId }, select: { id: true } });
   if (folioOf) await enforceEarlierAdvanceAnswered(prisma, entryId, folioOf.id);
   await enforceProformaNotLapsed(prisma, entryId);
+  // The guest's note answered before Reserve (2026-12-01) — the desk's press only; the walks that
+  // reserve a booking again after a change call confirmReservation and are never held by it.
+  await enforcePreferenceAnsweredForReserve(prisma, entryId);
   const out = await confirmReservation(prisma, entryId, actor.actorId, { ...(input ?? {}), holdGuestEmail: true });
   await recordHeldDocument(prisma, {
     entryId,

@@ -1,3 +1,4 @@
+import { enforcePreferenceDoneForCheckIn } from "../../services/domain/guest-preference-service.js";
 import { Router } from "express";
 import { ensureQuietPlacement, markRoomsFixed } from "../../services/domain/quiet-rooms-service.js";
 import { prisma } from "../../db.js";
@@ -152,7 +153,7 @@ reservationsRouter.post("/entries/:id/progress-stage", requireActorLevel("L1"), 
       const td = transitionData && typeof transitionData === "object" ? transitionData : {};
       const r = typeof td.reEntryReason === "string" ? td.reEntryReason : "";
       if (!r.trim()) {
-        next(new ValidationError("transitionData.reEntryReason is required for S8→S7 re-entry"));
+        next(new ValidationError("The reason for taking the guest back to Stay is missing — type it"));
         return;
       }
       const updated = await entryService.reEnterS8ToS7(
@@ -174,7 +175,7 @@ reservationsRouter.post("/entries/:id/progress-stage", requireActorLevel("L1"), 
       const td = transitionData && typeof transitionData === "object" ? transitionData : {};
       const r = typeof td.reEntryReason === "string" ? td.reEntryReason : "";
       if (!r.trim()) {
-        next(new ValidationError("transitionData.reEntryReason is required for S8→S2 re-entry"));
+        next(new ValidationError("The reason for going back is missing — type it"));
         return;
       }
       const updated = await entryService.reEnterS8ToS2(
@@ -189,6 +190,8 @@ reservationsRouter.post("/entries/:id/progress-stage", requireActorLevel("L1"), 
     }
 
     if (targetStage === "S6") {
+      // A guest's request left for Arrival is said done first (2026-12-01) — the desk's move only.
+      await enforcePreferenceDoneForCheckIn(prisma, req.params.id);
       const updated = await entryService.progressStageS5ToS6(
         prisma,
         req.params.id,
@@ -214,7 +217,7 @@ reservationsRouter.post("/entries/:id/progress-stage", requireActorLevel("L1"), 
 
     if (targetStage === "S4") {
       if (typeof version !== "number") {
-        next(new ValidationError("version is required for S3→S4 progression"));
+        next(new ValidationError("The booking's version is missing — reload the page and try again"));
         return;
       }
       await reservationService.confirmReservationForDesk(prisma, req.params.id, { actorId: req.actor!.actorId, actorLevel: req.actor!.level }, { version });

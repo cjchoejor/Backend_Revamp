@@ -17,6 +17,7 @@ import {
   listGuestRequests,
   withdrawGuestRequest,
 } from "../../services/domain/guest-request-service.js";
+import { answerPreference, readPreferenceStanding } from "../../services/domain/guest-preference-service.js";
 
 /**
  * The booking's Notes and Guest requests tabs (2026-10-12) — both on every step, Inquiry to
@@ -76,6 +77,36 @@ bookingNotesRouter.post(
   async (req, res, next) => {
     try {
       res.json(await setBookingTodoDone(prisma, actorOf(req), req.params.noteId, req.body.done));
+    } catch (e) {
+      next(e);
+    }
+  },
+);
+
+/* ---- the guest's note, answered before Reserve and at Arrival (2026-12-01) ---- */
+
+bookingNotesRouter.get("/entries/:id/preference-answer", requireActorLevel("L1"), async (req, res, next) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    res.json(await readPreferenceStanding(prisma, req.params.id));
+  } catch (e) {
+    next(e);
+  }
+});
+
+bookingNotesRouter.post(
+  "/entries/:id/preference-answer",
+  requireActorLevel("L1"),
+  validateBody(
+    z.object({
+      at: z.enum(["RESERVE", "ARRIVAL"]),
+      answer: z.enum(["ARRANGED", "AT_ARRIVAL"]).optional(),
+      how: z.string().trim().max(300).nullable().optional(),
+    }),
+  ),
+  async (req, res, next) => {
+    try {
+      res.json(await answerPreference(prisma, actorOf(req), req.params.id, req.body));
     } catch (e) {
       next(e);
     }
