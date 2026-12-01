@@ -18,6 +18,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNoSelectAfterOpen } from "@/hooks/use-no-select-after-open";
+import { useApprovalAlerts } from "@/hooks/use-approval-alerts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getWaitingForFom } from "@/lib/api/charge-corrections";
 import { chimeOn, playChime, readyChimeOnFirstTouch, setChimeOn } from "@/lib/ds/chime";
@@ -112,6 +113,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const fom = !!session && session.actorLevel !== "L1";
   // Who answers the desk's asks is the admin console's (2026-11-26) — the quick check and the loud rows follow it.
   const mayDecide = useMayApproveAnything(fom);
+  // The asks waiting for this person's answer, as a number on the app's icon and the tab's (2026-12-01).
+  // The bell rings for them already.
+  useApprovalAlerts({ enabled: !!session && mayDecide, ring: false });
   const refundsQ = useRefunds("waiting");
   const refundsWaiting = refundsQ.data?.items ?? [];
   // A guest's reply by email nobody has read yet (2026-11-12): a row each, opening the booking's Emails.

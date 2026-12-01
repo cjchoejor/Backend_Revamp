@@ -13,15 +13,23 @@ self.addEventListener("push", (event) => {
   } catch (e) {
     if (event.data) msg.body = event.data.text();
   }
+  // The number on the app's icon: the asks waiting for this person's answer.
+  const badge =
+    typeof msg.badge === "number" && self.navigator && "setAppBadge" in self.navigator
+      ? (msg.badge > 0 ? self.navigator.setAppBadge(msg.badge) : self.navigator.clearAppBadge()).catch(() => undefined)
+      : Promise.resolve();
   event.waitUntil(
-    self.registration.showNotification(msg.title, {
-      body: msg.body,
-      tag: msg.tag,
-      renotify: true,
-      icon: "/icon-192.png",
-      badge: "/badge-96.png",
-      data: { url: msg.url || "/m/approvals" },
-    }),
+    Promise.all([
+      badge,
+      self.registration.showNotification(msg.title, {
+        body: msg.body,
+        tag: msg.tag,
+        renotify: true,
+        icon: "/icon-192.png",
+        badge: "/badge-96.png",
+        data: { url: msg.url || "/m/approvals" },
+      }),
+    ]),
   );
 });
 

@@ -35,6 +35,8 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   icons: { icon: "/icon-192.png", apple: "/apple-touch-icon.png" },
   appleWebApp: { capable: true, title: "Legphel", statusBarStyle: "default" },
+  // A phone does not turn the page's numbers into phone links (they upset the page's own drawing).
+  formatDetection: { telephone: false, date: false, address: false, email: false },
 };
 
 /** Same scale on localhost, LAN IP, and mobile browsers (avoids auto text inflation on network). */

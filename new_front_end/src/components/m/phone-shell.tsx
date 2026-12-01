@@ -10,35 +10,17 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { useSession, redirectToLogin } from "@/hooks/use-session";
 import { goToSignIn } from "@/lib/auth/sign-out";
 import { logoutSession } from "@/lib/api/auth";
-import { listDeskApprovals } from "@/lib/api/desk";
-import { useApprovals } from "@/hooks/use-approvals";
+import { useApprovalAlerts } from "@/hooks/use-approval-alerts";
 import { useNoSelectAfterOpen } from "@/hooks/use-no-select-after-open";
 import { Icon, IconSprite, type IconName } from "@/design-system";
 
 const ROLE_WORD: Record<string, string> = { L1: "Front desk", L2: "FOM", L3: "GM", L4: "Administrator" };
 
-/** The asks on the phone — read every 20 s, shared by the tab's count and the pages. */
-export function usePhoneApprovals(days = 7) {
-  const { session } = useSession();
-  return useQuery({
-    queryKey: ["desk-approvals", days],
-    queryFn: () => listDeskApprovals(session!, { days }),
-    enabled: !!session,
-    staleTime: 0,
-    refetchInterval: 20_000,
-    refetchOnWindowFocus: true,
-  });
-}
-
-/** May the person signed in answer this ask? The admin console's rule (Who approves). */
-export function useMayAnswer() {
-  const acts = useApprovals().data?.acts ?? null;
-  return (act: string) => !!acts?.[act as keyof typeof acts]?.may;
-}
+// The asks, and may this person answer one — shared with the desk (hooks/use-approval-alerts.ts).
+export { useApprovalsList as usePhoneApprovals, useMayAnswer } from "@/hooks/use-approval-alerts";
 
 export function PhoneShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "/m";
@@ -46,9 +28,8 @@ export function PhoneShell({ children }: { children: ReactNode }) {
   const [redirecting, setRedirecting] = useState(false);
   const [menu, setMenu] = useState(false);
   useNoSelectAfterOpen();
-  const approvals = usePhoneApprovals();
-  const may = useMayAnswer();
-  const mine = (approvals.data?.waiting ?? []).filter((a) => may(a.act)).length;
+  // The asks for this person: the tab's count, the number on the icon, and a ring when a new one comes.
+  const mine = useApprovalAlerts({ enabled: !!session, ring: true }).count;
 
   useEffect(() => {
     if (isLoading || isAuthenticated || redirecting) return;

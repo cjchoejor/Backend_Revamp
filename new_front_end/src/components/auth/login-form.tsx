@@ -287,9 +287,14 @@ export function LoginForm() {
                     autoCapitalize="none"
                     enterKeyHint="next"
                     onKeyDown={(e) => {
-                      // On a phone, Next puts the keyboard away so the PIN pad is in view.
-                      if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                      // On a phone, Next goes to the PIN and the phone's number keypad opens; elsewhere it
+                      // puts the keyboard away so the pad is in view.
+                      if (e.key !== "Enter") return;
+                      const pinBox = document.getElementById("pin-input");
+                      if (pinBox && pinBox.offsetParent) pinBox.focus();
+                      else (e.target as HTMLInputElement).blur();
                     }}
+                    suppressHydrationWarning
                     spellCheck={false}
                     value={username}
                     onChange={(e) => {

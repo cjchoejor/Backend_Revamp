@@ -101,7 +101,7 @@ export function PinPad({
   return (
     <div className="space-y-5">
       {/* PIN tiles */}
-      <div className={cn("flex items-center justify-center gap-2", shake && "animate-shake")}>
+      <div className={cn("relative flex items-center justify-center gap-2", shake && "animate-shake")}>
         {Array.from({ length: maxLength }).map((_, i) => {
           const filled = i < value.length;
           const kind: "empty" | "active" | "filled" = filled
@@ -140,10 +140,34 @@ export function PinPad({
             </div>
           );
         })}
+        {/* On a phone (2026-12-01, operator: "when they click the pin area, the number keypad of the
+            phone shows and remove the number on the screen, just for phone view"): the tiles are one
+            box for the phone's own number keypad; the last digit signs in as on the pad. */}
+        <input
+          id="pin-input"
+          aria-label="PIN"
+          type="text"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          maxLength={maxLength}
+          value={value}
+          disabled={locked}
+          onChange={(e) => {
+            const digits = e.target.value.replace(/\D/g, "").slice(0, maxLength);
+            if (digits.length === maxLength && digits !== value) input(digits);
+            else onChange(digits);
+          }}
+          className="absolute inset-0 h-full w-full cursor-pointer opacity-0 sm:hidden"
+          style={{ fontSize: 16, caretColor: "transparent" }}
+          suppressHydrationWarning
+        />
       </div>
 
-      {/* Keypad */}
-      <div className="grid grid-cols-3 gap-2.5 sm:gap-2">
+      {/* Keypad — the desk's and a tablet's; a phone uses its own number keypad */}
+      <div className="hidden grid-cols-3 gap-2 sm:grid">
         {KEYS.map((key) => {
           if (key === "clear")
             return (

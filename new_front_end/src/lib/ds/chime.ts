@@ -54,24 +54,33 @@ export function setChimeOn(on: boolean) {
   }
 }
 
-/** Two notes, rising — a few tenths of a second, quiet. Nothing when the sound is off or not readied. */
+/**
+ * A ring of about two seconds (2026-12-01, operator: "the sound can it be like 2 seconds long ring"):
+ * two short trills, like a desk phone. Nothing when the sound is off or not readied.
+ */
 export function playChime(force = false) {
   if (!force && !chimeOn()) return;
   const a = audio();
   if (!a || a.state !== "running") return;
   const start = a.currentTime + 0.02;
-  const note = (freq: number, at: number, length: number) => {
+  const master = a.createGain();
+  master.gain.value = 0.16;
+  master.connect(a.destination);
+  // A trill: two notes swapping sixteen times a second, in and out softly.
+  const trill = (at: number, length: number) => {
     const osc = a.createOscillator();
     const gain = a.createGain();
     osc.type = "sine";
-    osc.frequency.value = freq;
+    const steps = Math.round(length * 16);
+    for (let i = 0; i < steps; i++) osc.frequency.setValueAtTime(i % 2 ? 1046.5 : 880, at + i / 16); // C6 · A5
     gain.gain.setValueAtTime(0.0001, at);
-    gain.gain.exponentialRampToValueAtTime(0.18, at + 0.02);
+    gain.gain.exponentialRampToValueAtTime(1, at + 0.03);
+    gain.gain.setValueAtTime(1, at + length - 0.06);
     gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
-    osc.connect(gain).connect(a.destination);
+    osc.connect(gain).connect(master);
     osc.start(at);
     osc.stop(at + length + 0.05);
   };
-  note(880, start, 0.35); // A5
-  note(1318.5, start + 0.18, 0.5); // E6
+  trill(start, 0.8);
+  trill(start + 1.15, 0.8);
 }
