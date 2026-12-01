@@ -40,28 +40,10 @@ export function PushCard({ compact }: { compact?: boolean }) {
     }
   };
 
-  if (state.kind === "unsupported") {
-    return (
-      <section className="ph-push" data-push="unsupported">
-        <b>Notifications on this phone</b>
-        {state.why === "iphone-browser" ? (
-          <>
-            <p>On an iPhone they work from the app on the home screen:</p>
-            <ol>
-              <li>Press Share (the square with the arrow) below.</li>
-              <li>Choose Add to Home Screen, then Add.</li>
-              <li>Open Legphel from the home screen and sign in.</li>
-              <li>Come back here and turn notifications on.</li>
-            </ol>
-          </>
-        ) : state.why === "insecure" ? (
-          <p>They need the site opened over https. Ask whoever runs the hotel&rsquo;s server.</p>
-        ) : (
-          <p>This browser cannot show notifications. Use Chrome or Safari on the phone.</p>
-        )}
-      </section>
-    );
-  }
+  // Where notifications cannot work here (plain http, a browser without them, an iPhone's browser
+  // rather than the home-screen app) nothing is shown (2026-12-01, operator: "there is a section
+  // showing on phone view as notifications on this phone, don't show that").
+  if (state.kind === "unsupported") return null;
 
   if (state.kind === "blocked") {
     return (

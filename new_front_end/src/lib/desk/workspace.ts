@@ -477,6 +477,10 @@ export function s2Readiness(entry: EntryDetail, now: number = Date.now()): Preco
     { label: "Quote still valid", met: !!operative && validOk, card: "quotation" },
     { label: "Any holds still healthy", met: holdsOk },
     ...(openDuplicateQuestions(entry) ? [{ label: "Not the same booking entered twice", met: false, card: "table" }] : []),
+    // A change waiting for an answer holds the move (2026-12-01) — mirrors CHANGE_AWAITS_APPROVAL.
+    ...((entry.negotiationAmendmentRequests ?? []).some((r) => r.state === "REQUESTED")
+      ? [{ label: "The change waiting for an answer", met: false, todo: "A change waits for the FOM's or GM's answer — move on once it is answered, or take the ask back", card: "table" }]
+      : []),
   ];
 }
 
@@ -669,7 +673,12 @@ function shortDayLabel(iso: string): string {
 }
 
 /** S7 exit readiness (SIG-S7) — derivable gates before checkout prep (S8). Night audit is reported separately. */
-export function s7Readiness(entry: EntryDetail, hotelToday: string | null = null): Precondition[] {
+export function s7Readiness(
+  entry: EntryDetail,
+  hotelToday: string | null = null,
+  /** A room removal waiting for an answer (2026-12-01) — mirrors ROOM_REMOVAL_AWAITS_APPROVAL. */
+  opts?: { removalWaiting?: string[] | null },
+): Precondition[] {
   const folio = entry.folio;
   // Policy 36 (2026-08-22): the standard checkout is for a guest who slept every booked night. Before
   // the booked checkout day the gate stays locked and the Stay step offers the governed early
@@ -729,11 +738,20 @@ export function s7Readiness(entry: EntryDetail, hotelToday: string | null = null
       met: deficientFinal,
     },
     { label: "No open disputes", met: openDisputes.length === 0, card: "folio" },
+    ...(opts?.removalWaiting?.length
+      ? [
+          {
+            label: `Removing ${opts.removalWaiting.length === 1 ? `Room ${opts.removalWaiting[0]}` : `Rooms ${opts.removalWaiting.join(", ")}`} answered`,
+            met: false,
+            todo: "A room removal waits for an answer — move on once it is answered, or take the ask back",
+          },
+        ]
+      : []),
   ];
 }
 
-export function canProgressS7(entry: EntryDetail, nightAuditOk: boolean, hotelToday: string | null): boolean {
-  return entry.currentStage === "S7" && nightAuditOk && s7Readiness(entry, hotelToday).every((c) => c.met);
+export function canProgressS7(entry: EntryDetail, nightAuditOk: boolean, hotelToday: string | null, opts?: { removalWaiting?: string[] | null }): boolean {
+  return entry.currentStage === "S7" && nightAuditOk && s7Readiness(entry, hotelToday, opts).every((c) => c.met);
 }
 
 /** S8 exit readiness (SIG-S8) — gates before settlement & close (S9). H5 is auto-created on progress. */

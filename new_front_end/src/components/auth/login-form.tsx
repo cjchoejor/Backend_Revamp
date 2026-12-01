@@ -231,7 +231,7 @@ export function LoginForm() {
         {/* LEFT — brand over the photo (desktop) */}
         <div className="hidden flex-col justify-between p-12 text-white lg:flex">
           <div className="flex items-center gap-3">
-            <Image src="/brand/logo-mark.png" alt="" aria-hidden width={40} height={40} />
+            <Image src="/brand/logo-mark.png" alt="" aria-hidden width={28} height={40} className="h-10 w-auto" />
             <div className="leading-none">
               <p className="text-sm font-semibold tracking-[0.34em]">LEGPHEL</p>
               <p className="mt-1 text-[11px] tracking-[0.34em] text-white/75">HOTEL</p>
@@ -389,7 +389,8 @@ export function LoginForm() {
             <motion.div
               key="welcome"
               className="pointer-events-none fixed inset-x-0 z-[60] flex flex-col items-center"
-              style={{ top: "calc(45% + 76px)" }}
+              // Clear of the mark above it (2026-12-01, operator: "the welcome back is too close to the logo").
+              style={{ top: "calc(45% + 92px)" }}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: reduceMotion ? 0.15 : 0.95, duration: 0.35 }}
@@ -408,7 +409,8 @@ export function LoginForm() {
               animate={{ x: 0, y: 0, scale: 1, opacity: 1 }}
               transition={{ duration: reduceMotion ? 0.25 : 0.6, ease: [0.22, 1, 0.36, 1] }}
             >
-              <Image src="/brand/logo-mark.png" alt="" aria-hidden width={88} height={88} />
+              {/* The mark at its own proportions inside its square, so it never hangs below it. */}
+              <Image src="/brand/logo-mark.png" alt="" aria-hidden width={62} height={88} className="mx-auto h-[88px] w-auto" />
             </motion.div>
           </>
         )}

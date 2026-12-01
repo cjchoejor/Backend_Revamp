@@ -20,6 +20,7 @@
 import { usePreferenceStandings } from "../steps/guest-preference";
 import { useIdStanding } from "../steps/id-waiver";
 import { useLiveBooking } from "@/hooks/use-live-booking";
+import { getRoomRemovals } from "@/lib/api/leaving-early";
 import { useConversation } from "@/hooks/use-conversation";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -590,6 +591,15 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
   const idStanding = useIdStanding(entry ?? null, entry?.currentStage === "S6" || entry?.currentStage === "S8").data ?? null;
   const idWaived = !!idStanding?.checkIn.approved;
   const idsAtCheckout = idStanding?.checkedInWithout ? { met: idStanding.checkOutMet } : null;
+  // A room removal waiting for an answer holds the move to Check-out (2026-12-01); the same read as
+  // the Stay page's ask.
+  const removalsQ = useQuery({
+    queryKey: ["room-removals", entry?.id ?? ""],
+    queryFn: () => getRoomRemovals(session!, entry!.id),
+    enabled: !!session && entry?.currentStage === "S7",
+    staleTime: 0,
+  });
+  const removalWaiting = removalsQ.data?.waiting?.roomNumbers ?? null;
   const prefArrivalOpen = prefAtArrival?.data?.arrivalOpen === true;
   const [reserveExtras, setReserveExtras] = useState<string[]>([]);
 
@@ -1308,7 +1318,7 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
               : stayStepActive
                 ? (() => {
                     // The nights come right after the bill, as on the page (2026-10-29).
-                    const r = s7Readiness(entry, hotelToday);
+                    const r = s7Readiness(entry, hotelToday, { removalWaiting });
                     return [
                       ...r.filter((x) => !x.card || x.card === "folio"),
                       { label: "Night audit complete", met: nightAuditOk, card: "folio" },
@@ -1639,7 +1649,7 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
       </Button>
     );
   } else if (stayStepActive) {
-    const ok = canProgressS7(entry, nightAuditOk, hotelToday);
+    const ok = canProgressS7(entry, nightAuditOk, hotelToday, { removalWaiting });
     moveReady = ok;
     forward = (
       <Button
