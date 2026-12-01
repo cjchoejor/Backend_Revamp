@@ -13,8 +13,9 @@ export function useDeskBookings() {
     queryKey: ["desk-bookings"],
     queryFn: () => listDeskBookings(session!),
     enabled: !!session && !isLoading,
-    staleTime: 30_000,
-    refetchInterval: 60_000,
+    staleTime: 15_000,
+    // Every 30 s: what changes elsewhere shows by itself (2026-12-01).
+    refetchInterval: 30_000,
     refetchOnWindowFocus: true,
   });
 }

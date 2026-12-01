@@ -560,7 +560,7 @@ function TodayPageInner() {
     queryKey: ["room-chart", "tonight", today],
     queryFn: () => getRoomChart(session!, { from: today!, nights: 1 }),
     enabled: !!session && !!today,
-    refetchInterval: 60_000,
+    refetchInterval: 30_000,
   });
   const toClean = (board.data?.rooms ?? []).filter((r) => r.state === "TO_CLEAN");
   const lateRooms = toClean.filter((r) => r.toClean?.overdue || (r.toClean?.cleanBy && Date.parse(r.toClean.cleanBy) <= clock.now));

@@ -12,8 +12,8 @@ export function useHousekeepingBoard() {
     queryKey: ["housekeeping-board"],
     queryFn: () => getHousekeepingBoard(session!),
     enabled: !!session && !isLoading,
-    staleTime: 20_000,
-    refetchInterval: 60_000,
+    staleTime: 15_000,
+    refetchInterval: 30_000,
     refetchOnWindowFocus: true,
   });
 }

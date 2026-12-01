@@ -19,6 +19,7 @@
 
 import { usePreferenceStandings } from "../steps/guest-preference";
 import { useIdStanding } from "../steps/id-waiver";
+import { useLiveBooking } from "@/hooks/use-live-booking";
 import { useConversation } from "@/hooks/use-conversation";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -332,6 +333,8 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
   const pathname = usePathname() ?? "";
   const params = useSearchParams();
   const queryClient = useQueryClient();
+  // What changes on this booking elsewhere — an answer on a phone, another screen — shows by itself (2026-12-01).
+  useLiveBooking(entryId);
   const refreshEntry = useRefreshEntry(entryId);
   const hotelToday = useHotelDay()?.today ?? null;
   const clock = useHotelClock(30_000);

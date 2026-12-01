@@ -844,8 +844,8 @@ export function RoomChartView({ onOpenRoom }: { onOpenRoom: (room: { id: string;
     queryKey: chartKey,
     queryFn: () => getRoomChart(session!, { from, nights: nightsAsked }),
     enabled: !!session && !isLoading,
-    staleTime: 30_000,
-    refetchInterval: 60_000,
+    staleTime: 15_000,
+    refetchInterval: 30_000,
     // A chart left open in another tab is read again the moment the tab is back in front
     // (2026-11-25): the minute's re-read does not run while the tab is hidden.
     refetchOnWindowFocus: true,

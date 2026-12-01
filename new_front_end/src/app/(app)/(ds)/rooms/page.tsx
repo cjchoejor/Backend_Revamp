@@ -190,7 +190,7 @@ function RoomsPageBody() {
     queryKey: ["room-chart", "cards", hotelToday],
     queryFn: () => getRoomChart(session!, { from: hotelToday!, nights: 62 }),
     enabled: !!session && !isLoading && !!hotelToday && view === "tonight",
-    refetchInterval: 60_000,
+    refetchInterval: 30_000,
   });
   const tonight = useMemo(() => tonightByRoom(chart.data, hotelToday), [chart.data, hotelToday]);
   const bookingName = useMemo(() => {
