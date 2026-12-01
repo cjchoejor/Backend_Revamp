@@ -21,6 +21,8 @@ import { readBookingRooms, roomUnitsOf, sealHasBookingRooms } from "../../lib/bo
 import { currentPassSeal } from "./room-placement-service.js";
 import { effectiveCheckOutDate, hotelTodayUtc, utcDateOnly } from "../../lib/stay-dates.js";
 import { rowsInUse } from "../../lib/rooms-in-use.js";
+import { readApprovalRoles, type ApprovalAct } from "../../lib/approval-roles.js";
+import { missingWords as idMissingWords } from "./id-waiver-service.js";
 
 type Db = PrismaClient;
 
@@ -754,4 +756,128 @@ export async function listDeskAlerts(prisma: Db, q: { from: Date; to: Date; limi
       booking: entryId ? (byId.get(entryId) ?? null) : null,
     };
   });
+}
+
+/* ---------- the approvals (2026-12-01) ---------- */
+
+/** What an ask is for — one word per ask record. */
+export type DeskApprovalKind = "PAY_LATER" | "LEAVE_OWING" | "CHARGE_CORRECTION" | "NEGOTIATION_CHANGE" | "ROOM_REMOVE" | "ID_CHECK_IN" | "ID_CHECK_OUT";
+
+const APPROVAL_ACT: Record<DeskApprovalKind, ApprovalAct> = {
+  PAY_LATER: "CHECKIN_PAY_LATER",
+  LEAVE_OWING: "LEAVE_OWING",
+  CHARGE_CORRECTION: "CHARGE_CORRECTION",
+  NEGOTIATION_CHANGE: "NEGOTIATION_CHANGE",
+  ROOM_REMOVE: "ROOM_REMOVE",
+  ID_CHECK_IN: "CHECKIN_WITHOUT_ID",
+  ID_CHECK_OUT: "CHECKOUT_WITHOUT_ID",
+};
+
+type ApprovalFacts = { amount?: number | null; netBefore?: number | null; netAfter?: number | null; rooms?: string[]; missing?: string | null; summary?: string | null };
+type ApprovalRow = {
+  kind: DeskApprovalKind;
+  id: string;
+  entryId: string;
+  status: string;
+  message: string | null;
+  requestedBy: string;
+  requestedAt: Date;
+  decidedBy: string | null;
+  decidedAt: Date | null;
+  decisionNote: string | null;
+  facts: ApprovalFacts;
+};
+
+/**
+ * Every ask for someone's approval (2026-12-01, operator, on the Notifications page: "we need a proper
+ * approval tab where the approvals are shown"): those still waiting, whatever their age, on bookings
+ * still live; and those answered or taken back between `from` and `to`. One shape for the six kinds
+ * of ask, with who may answer each (Admin › Rules › Who approves) and the booking as it stands now.
+ * Read-only; money figures are the records' own, rounded here.
+ */
+export async function listDeskApprovals(prisma: Db, q: { from: Date; to: Date }) {
+  const answeredWhere = { decidedAt: { gte: q.from, lt: q.to } };
+  const live = { entry: { status: "ACTIVE" as const } };
+  const pick = { id: true, entryId: true, requestedBy: true, requestedAt: true, decidedBy: true, decidedAt: true, decisionNote: true } as const;
+  const both = { OR: [{ status: "REQUESTED", ...live }, { status: { not: "REQUESTED" }, ...answeredWhere }] };
+  const [payLater, owing, corrections, changes, removals, ids] = await Promise.all([
+    prisma.checkInPaymentDeferral.findMany({ where: both, select: { ...pick, status: true, reason: true, stillToPay: true } }),
+    prisma.leaveOwingRequest.findMany({ where: both, select: { ...pick, status: true, guestWords: true, amountOwed: true } }),
+    prisma.chargeCorrectionRequest.findMany({ where: both, select: { ...pick, status: true, reason: true, mode: true, value: true, netBefore: true } }),
+    prisma.negotiationAmendmentRequest.findMany({
+      where: { OR: [{ state: "REQUESTED", ...live }, { state: { not: "REQUESTED" }, ...answeredWhere }] },
+      select: { ...pick, state: true, reason: true, summary: true },
+    }),
+    prisma.roomRemovalRequest.findMany({ where: both, select: { ...pick, status: true, reason: true, roomNumbers: true } }),
+    prisma.idWaiverRequest.findMany({ where: both, select: { ...pick, status: true, kind: true, reason: true, missing: true, leadVerified: true } }),
+  ]);
+  const n = (v: Prisma.Decimal | number | string | null | undefined) => (v == null ? null : Number(toDecimal(v).toDecimalPlaces(2)));
+  const rows: ApprovalRow[] = [
+    ...payLater.map((r) => ({ ...r, kind: "PAY_LATER" as const, message: r.reason, facts: { amount: n(r.stillToPay) } })),
+    ...owing.map((r) => ({ ...r, kind: "LEAVE_OWING" as const, message: r.guestWords, facts: { amount: n(r.amountOwed) } })),
+    ...corrections.map((r) => ({
+      ...r,
+      kind: "CHARGE_CORRECTION" as const,
+      message: r.reason,
+      facts: { netBefore: n(r.netBefore), netAfter: n(r.mode === "SET_NET" ? r.value : toDecimal(r.netBefore).add(toDecimal(r.value))) },
+    })),
+    ...changes.map((r) => ({ ...r, kind: "NEGOTIATION_CHANGE" as const, status: r.state as string, message: r.reason, facts: { summary: r.summary } })),
+    ...removals.map((r) => ({ ...r, kind: "ROOM_REMOVE" as const, message: r.reason, facts: { rooms: r.roomNumbers } })),
+    ...ids.map((r) => {
+      const missing = Array.isArray(r.missing) ? (r.missing as Array<{ label?: unknown }>).map((m) => ({ label: String(m.label ?? "") })) : [];
+      return {
+        ...r,
+        kind: (r.kind === "CHECK_OUT" ? "ID_CHECK_OUT" : "ID_CHECK_IN") as DeskApprovalKind,
+        message: r.reason,
+        facts: { missing: idMissingWords(missing, r.leadVerified) },
+      };
+    }),
+  ];
+
+  const entryIds = [...new Set(rows.map((r) => r.entryId))];
+  const staffIds = [...new Set(rows.flatMap((r) => [r.requestedBy, r.decidedBy ?? ""]).filter(Boolean))];
+  const [entries, staff] = await Promise.all([
+    entryIds.length
+      ? prisma.entry.findMany({
+          where: { id: { in: entryIds } },
+          select: {
+            id: true,
+            currentStage: true,
+            status: true,
+            closedAs: true,
+            checkInDate: true,
+            checkOutDate: true,
+            guestProfile: { select: { title: true, firstName: true, lastName: true } },
+            inquiry: { select: { callerTitle: true, callerFirstName: true, callerLastName: true, callerPhone: true, callerEmail: true } },
+          },
+        })
+      : [],
+    staffIds.length ? prisma.staffUser.findMany({ where: { id: { in: staffIds } }, select: { id: true, fullName: true } }) : [],
+  ]);
+  const byId = new Map(entries.map((e) => [e.id, e]));
+  const nameOf = new Map(staff.map((s) => [s.id, s.fullName]));
+  const words = new Map<DeskApprovalKind, string>();
+  for (const k of Object.keys(APPROVAL_ACT) as DeskApprovalKind[]) words.set(k, (await readApprovalRoles(prisma, APPROVAL_ACT[k])).words);
+
+  const shaped = rows.map((r) => ({
+    kind: r.kind,
+    act: APPROVAL_ACT[r.kind],
+    id: r.id,
+    entryId: r.entryId,
+    status: r.status as "REQUESTED" | "APPROVED" | "REJECTED" | "WITHDRAWN",
+    message: r.message,
+    facts: r.facts,
+    requestedAt: r.requestedAt.toISOString(),
+    requestedByName: nameOf.get(r.requestedBy) ?? null,
+    decidedAt: r.decidedAt?.toISOString() ?? null,
+    decidedByName: r.decidedBy === "SYSTEM" ? "The system" : r.decidedBy ? (nameOf.get(r.decidedBy) ?? null) : null,
+    decisionNote: r.decisionNote,
+    /** Who may answer it, in words ("the GM or an admin"). */
+    answeredBy: words.get(r.kind) ?? null,
+    booking: byId.get(r.entryId) ?? null,
+  }));
+  return {
+    waiting: shaped.filter((r) => r.status === "REQUESTED").sort((a, b) => a.requestedAt.localeCompare(b.requestedAt)),
+    answered: shaped.filter((r) => r.status !== "REQUESTED").sort((a, b) => (b.decidedAt ?? "").localeCompare(a.decidedAt ?? "")),
+  };
 }
