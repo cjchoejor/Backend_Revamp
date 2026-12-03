@@ -55,7 +55,7 @@ The user's 16 commits on `integration-prod-frontend` were ported here theme by t
 | Database | Migrations | Contents | Used by |
 |---|---|---|---|
 | `legphel_pms_dev` | 32 | the older working data — 27 rooms, 170 entries | `integration-prod-frontend` (what `back_end/.env` still points at) |
-| `legphel_pms_dev2` | 56 | **the real property data** — 27 rooms / 10 types, 127 travel agents, 9 corporates, 137 rate packages, 100 imported bookings | **this branch** |
+| `legphel_pms_dev2` | 56 | **the real property data** — 27 rooms / 10 types, 127 travel agents, 9 corporates, 137 rate packages. Its bookings were cleared on 2026-12-03 for review data (backup: `d:/New Legphel Web/db-backups/legphel_pms_dev2-2026-12-03-before-wipe.dump`; see rooms-chart-and-moves.md) | **this branch** |
 
 `back_end/.env` still points at `legphel_pms_dev`, so running this branch's backend needs an override per terminal — never edit `.env`, or the other branch silently starts writing to the wrong database:
 
@@ -251,6 +251,7 @@ The boss's redesign (`September 14 2026/`, built on `September 11 2026/`) is bei
 These were written inside feature entries that now live in `docs/claude-notes/` (the file named in brackets). They are standing rules: follow them without opening the notes.
 
 **On the desk (`new_front_end/`)**
+- A room's state is drawn in the chart's colours wherever it appears — the room cards (`RoomTile`, `RoomSwatch`) and Housekeeping read the chart's `--rs-*` tokens through `.rs-scope`; a new place that shows a room's state does the same, with the chart legend's words. *(rooms-chart-and-moves)*
 - A guest's stay is drawn with `StayDates` (a green Check-in box, a dark Check-out box). **Use it for any new stay.** Where only words fit, `fmtStay` ("Check-in 5 Nov 2026 · Check-out 6 Nov 2026"); `fmtRange` only for spans that are not a stay. *(desk-stage-1-inquiry)*
 - A pick-one answer is `Choice` (choice buttons with a radio circle). **Write any new pick-one as `Choice`.** *(desk-set-up-money-and-trips)*
 - No "…" on an action's label; progress words ("Saving…") keep theirs. *(desk-set-up-money-and-trips)*
