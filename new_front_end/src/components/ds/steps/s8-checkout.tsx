@@ -1473,7 +1473,7 @@ function Invoices({ entry, live, tz }: { entry: EntryDetail; live: boolean; tz: 
   const booked = useBookedBy(entry);
   // Read, then send — the box with the paper beside it, by email or WhatsApp (2026-11-24, operator).
   // `null` target: the draft, issued on the press; an invoice: sent as it is.
-  const [sending, setSending] = useState<{ target: TaxInvoiceTarget | null } | null>(null);
+  const [sending, setSending] = useState<{ target: TaxInvoiceTarget | null; again?: boolean } | null>(null);
   const [paper, setPaper] = useState<PaperRef | null>(null);
   if (!entry.folio) return null;
   const tax = index.data?.documents.find((d) => d.kind === "tax-invoice") ?? null;
@@ -1526,6 +1526,13 @@ function Invoices({ entry, live, tz }: { entry: EntryDetail; live: boolean; tz: 
                 <Live>
                   <Button className="go" icon="send" compact onClick={() => setSending({ target: issued })}>
                     Send
+                  </Button>
+                </Live>
+              ) : issued.state !== "SUPERSEDED" ? (
+                // The same stored paper again, as many times as asked (2026-12-03).
+                <Live>
+                  <Button kind="quiet" icon="send" compact onClick={() => setSending({ target: issued, again: true })}>
+                    Send again
                   </Button>
                 </Live>
               ) : null}
@@ -1598,7 +1605,9 @@ function Invoices({ entry, live, tz }: { entry: EntryDetail; live: boolean; tz: 
         </p>
       ) : null}
       <PaperDrawer paper={paper} onClose={() => setPaper(null)} />
-      {sending ? <TaxInvoiceSendDialog entry={entry} target={sending.target} onClose={() => setSending(null)} onSent={() => setSending(null)} /> : null}
+      {sending ? (
+        <TaxInvoiceSendDialog entry={entry} target={sending.target} again={sending.again} onClose={() => setSending(null)} onSent={() => setSending(null)} />
+      ) : null}
     </StepCard>
   );
 

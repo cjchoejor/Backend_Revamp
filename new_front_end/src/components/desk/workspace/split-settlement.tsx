@@ -13,7 +13,7 @@ import type { EntryDetail } from "@/types/api";
 import { Help } from "@/components/ds/help";
 import { RoomInvoiceDialog, useRoomInvoices } from "@/components/ds/steps/room-invoice";
 import { TaxInvoiceSendDialog } from "@/components/ds/steps/tax-invoice-send";
-import type { RoomInvoiceListed } from "@/lib/api/documents";
+import { saveInvoicePdf, type RoomInvoiceListed } from "@/lib/api/documents";
 
 /**
  * "Who's paying for what" — one row per room and space, and what each still owes (PMS-237,
@@ -278,10 +278,35 @@ export function SplitSettlementBlock({
                               {inv.dispatchedAt ? (
                                 <span className="ok-ink">{inv.dispatchedTo ? `sent to ${inv.dispatchedTo}` : "handed over"}</span>
                               ) : (
-                                <button type="button" className="btn btn-ghost room-inv-send" onClick={() => setSending(inv)}>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost room-inv-send"
+                                  style={{ fontSize: 11, padding: "3px 9px", color: "var(--stop, #b42318)", fontWeight: 700 }}
+                                  onClick={() => setSending(inv)}
+                                >
                                   Not sent · Send
                                 </button>
                               )}
+                              {/* As many times as asked (2026-12-03): the same stored paper each time. */}
+                              <button
+                                type="button"
+                                className="btn btn-ghost room-inv-act"
+                                style={{ fontSize: 11, padding: "3px 9px" }}
+                                onClick={() =>
+                                  session &&
+                                  saveInvoicePdf(session, inv.id, `${inv.invoiceNumber}-tax-invoice-room-${inv.roomNumber ?? ""}`).catch((e) =>
+                                    toast.error(e instanceof Error ? e.message : "The PDF could not be saved"),
+                                  )
+                                }
+                              >
+                                Save PDF
+                              </button>
+                              {inv.dispatchedAt ? (
+                                <button type="button" className="btn btn-ghost room-inv-act"
+                                style={{ fontSize: 11, padding: "3px 9px" }} onClick={() => setSending(inv)}>
+                                  Email again
+                                </button>
+                              ) : null}
                             </div>
                           ))}
                         </td>
@@ -528,6 +553,7 @@ export function SplitSettlementBlock({
               entry={entry}
               target={{ id: sending.id, invoiceNumber: sending.invoiceNumber }}
               roomGuest={{ name: sending.billTo ?? "the guest", roomNumber: sending.roomNumber ?? "" }}
+              again={!!sending.dispatchedAt}
               onClose={() => setSending(null)}
               onSent={() => setSending(null)}
             />

@@ -148,6 +148,22 @@ export function openInvoicePdf(session: Session, invoiceId: string, opts?: Paper
   return openPdf(session, `/api/invoices/${invoiceId}/pdf${faceQuery({ nightsEach: opts?.nightsEach, roomTypes: opts?.roomTypes })}`);
 }
 
+/**
+ * Save an issued invoice's PDF to the computer (2026-12-03, operator: "an option to … save pdf as well,
+ * that can happen multiple times"). The stored paper, the same each time; nothing is recorded.
+ */
+export async function saveInvoicePdf(session: Session, invoiceId: string, fileName: string): Promise<void> {
+  const blob = await fetchPdfBlob(session, `/api/invoices/${invoiceId}/pdf`);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName.endsWith(".pdf") ? fileName : `${fileName}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
 /** S4 — confirmation voucher PDF. `GET /api/reservations/:id/confirmation-voucher-pdf`. */
 export function openConfirmationVoucherPdf(session: Session, reservationId: string, opts?: PaperFace): Promise<void> {
   return openPdf(session, `/api/reservations/${reservationId}/confirmation-voucher-pdf${faceQuery({ nightsEach: opts?.nightsEach, roomTypes: opts?.roomTypes })}`);

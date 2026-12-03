@@ -3541,3 +3541,4 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .room-inv-line .mono { font-family: var(--font-mono, ui-monospace, monospace); font-weight: 600; }
 .room-inv-line .room-inv-send { font-size: 11px; padding: 1px 7px; color: var(--danger); font-weight: 700; }
 .ds .room-inv-refusal { margin: var(--s2) 0 0; }
+.room-inv-line .room-inv-act { font-size: 11px; padding: 1px 7px; }

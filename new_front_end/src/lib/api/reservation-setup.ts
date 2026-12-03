@@ -392,7 +392,8 @@ export async function dispatchInvoice(
   session: Session,
   invoiceId: string,
   /** `channel: "WHATSAPP"` records it as sent on WhatsApp to the number in `dispatchedTo`; nothing is emailed. */
-  body?: { dispatchedTo?: string; nightsEach?: boolean; channel?: "EMAIL" | "WHATSAPP"; showRoomTypes?: boolean },
+  /** `again`: an invoice already sent goes out again — the same stored paper (2026-12-03). */
+  body?: { dispatchedTo?: string; nightsEach?: boolean; channel?: "EMAIL" | "WHATSAPP"; showRoomTypes?: boolean; again?: boolean },
 ) {
   return apiRequest<InvoiceSummary>(`/api/invoices/${invoiceId}/dispatch`, {
     method: "POST",

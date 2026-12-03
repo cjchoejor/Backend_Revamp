@@ -17,7 +17,7 @@ import { problemOfPhone } from "@/lib/ds/phone";
 import { PhoneField } from "@/components/ds/phone-field";
 import { issueFinalInvoice } from "@/lib/api/checkout";
 import { dispatchInvoice } from "@/lib/api/reservation-setup";
-import { openInvoicePdf } from "@/lib/api/documents";
+import { openInvoicePdf, saveInvoicePdf } from "@/lib/api/documents";
 import type { EntryDetail, InvoiceSummary } from "@/types/api";
 import { Choice, DsDialog, SendPaperPanel, toastRefusal, useRefreshEntry, useReplyAsked, type PaperRef } from "./kit";
 import { useFolioIndex } from "./s8-parts";
@@ -49,6 +49,7 @@ export function TaxInvoiceSendDialog({
   onClose,
   onSent,
   roomGuest,
+  again = false,
 }: {
   entry: EntryDetail;
   target: TaxInvoiceTarget | null;
@@ -56,6 +57,8 @@ export function TaxInvoiceSendDialog({
   onSent: () => void;
   /** A room's own tax invoice (2026-12-03): it goes to the guest it is made out to — no agency's address by default. */
   roomGuest?: { name: string; roomNumber: string } | null;
+  /** Already sent (2026-12-03): this sends the same stored paper again, as many times as asked. */
+  again?: boolean;
 }) {
   const { session } = useSession();
   const refresh = useRefreshEntry(entry.id);
@@ -90,7 +93,7 @@ export function TaxInvoiceSendDialog({
         await dispatchInvoice(session!, id, { channel: "EMAIL" });
         await openInvoicePdf(session!, id).catch(() => undefined);
       } else {
-        await dispatchInvoice(session!, id, { dispatchedTo: typed, channel });
+        await dispatchInvoice(session!, id, { dispatchedTo: typed, channel, ...(again ? { again: true } : {}) });
       }
       return number;
     },
@@ -99,8 +102,8 @@ export function TaxInvoiceSendDialog({
         channel === "HAND"
           ? `Tax invoice ${number} recorded as handed over${roomGuest ? ` to ${roomGuest.name}` : ""}`
           : channel === "WHATSAPP"
-          ? `Tax invoice ${number} recorded as sent on WhatsApp to ${typed}`
-          : `Tax invoice ${number} sent by email to ${typed}${replyAsked && !roomGuest ? " — their answer is awaited" : ""}`,
+          ? `Tax invoice ${number} recorded as sent${again ? " again" : ""} on WhatsApp to ${typed}`
+          : `Tax invoice ${number} sent${again ? " again" : ""} by email to ${typed}${replyAsked && !roomGuest && !again ? " — their answer is awaited" : ""}`,
       );
       refresh([["settlement-targets"], ["folio-documents", entry.id], ["entry-communications", entry.id], ["room-invoices", entry.id]]);
       onSent();
@@ -138,17 +141,26 @@ export function TaxInvoiceSendDialog({
       onClose={onClose}
       busy={send.isPending}
       beside={<SendPaperPanel paper={paper} nightsEach={false} />}
-      title={target ? `Send tax invoice ${invoiceLabel(target)}` : "Issue and send the tax invoice"}
-      caseLines={
-        roomGuest
-          ? [entry.id, `Room ${roomGuest.roomNumber} · made out to ${roomGuest.name}`, "Issued, not sent yet"]
-          : [entry.id, target ? "Issued, not sent yet" : "Not issued yet"]
-      }
+      title={target ? `Send tax invoice ${invoiceLabel(target)}${again ? " again" : ""}` : "Issue and send the tax invoice"}
+      caseLines={[
+        entry.id,
+        ...(roomGuest ? [`Room ${roomGuest.roomNumber} · made out to ${roomGuest.name}`] : []),
+        again ? "Sent before — this sends the same paper again" : target ? "Issued, not sent yet" : "Not issued yet",
+      ]}
       footer={
         <>
           <Button kind="quiet" state={send.isPending ? "inert" : "default"} onClick={onClose}>
             Not now
           </Button>
+          {target ? (
+            <Button
+              kind="secondary"
+              icon="file"
+              onClick={() => session && saveInvoicePdf(session, target.id, `${invoiceLabel(target)}-tax-invoice`).catch((e) => toastRefusal(e, "The PDF could not be saved"))}
+            >
+              Save PDF
+            </Button>
+          ) : null}
           <Button
             className="go"
             icon={target ? "send" : "lock"}
@@ -171,7 +183,7 @@ export function TaxInvoiceSendDialog({
       <div className="field">
         <label>Send via</label>
         <Choice
-          options={roomGuest ? ROOM_CHANNELS : SEND_CHANNELS}
+          options={roomGuest && !again ? ROOM_CHANNELS : SEND_CHANNELS}
           value={channel}
           onChange={(c) => {
             setChannel(c);

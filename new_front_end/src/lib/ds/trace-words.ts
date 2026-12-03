@@ -212,6 +212,7 @@ const WORDS: Record<string, string> = {
   "FOLIO.CHARGE_CORRECTED_AFTER_SETTLEMENT": "A charge corrected after the bill was settled",
   "INVOICE.REPLACED": "Tax invoice replaced by a new one",
   "INVOICE.ROOM_INVOICE_ISSUED": "A room's own tax invoice issued",
+  "INVOICE.SENT_AGAIN": "Invoice sent again",
   "LEAVE_OWING.REQUESTED": "Asked the FOM to let the guest leave owing",
   "LEAVE_OWING.APPROVED": "The FOM let the guest leave owing",
   "LEAVE_OWING.REJECTED": "The FOM turned down leaving owing",
@@ -522,6 +523,7 @@ export function traceDetail(ev: TraceEvent, names?: Partial<HistoryNames>): stri
     if (str("notes")) bits.push(`its note: ${str("notes")}`);
     if (p.blockReleased === true) bits.push("the block it placed is released");
   }
+  if (ev.eventType === "INVOICE.SENT_AGAIN") bits.push(`${str("invoiceId") ?? "?"} ${p.channel === "WHATSAPP" ? "on WhatsApp" : "by email"} to ${str("to") ?? "?"}`);
   // A room's own tax invoice (2026-12-03): its number, the room, whom it is made out to and its total.
   if (ev.eventType === "INVOICE.ROOM_INVOICE_ISSUED") {
     const n = Number(p.total);

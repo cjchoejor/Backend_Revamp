@@ -18,7 +18,7 @@ import { Button, Chip, Dialog, Icon, type ButtonProps, type DialogRegister, type
 import { useSession } from "@/hooks/use-session";
 import { ApiError } from "@/lib/api/client";
 import { acknowledgeCommunication, listEntryCommunications, type EntryCommunication, type EntryCommunicationType } from "@/lib/api/entries";
-import { getFolioDocuments, openCancellationConfirmationPdf, openConfirmationVoucherPdf, openFolioDocumentPdf, openInvoicePdf, openQuotationPdf, type FolioDocumentKind, getNightsShorten, getPaperRoomTypes, type PaperOf, type PaperRoomTypes, type RoomInvoiceShare } from "@/lib/api/documents";
+import { saveInvoicePdf, getFolioDocuments, openCancellationConfirmationPdf, openConfirmationVoucherPdf, openFolioDocumentPdf, openInvoicePdf, openQuotationPdf, type FolioDocumentKind, getNightsShorten, getPaperRoomTypes, type PaperOf, type PaperRoomTypes, type RoomInvoiceShare } from "@/lib/api/documents";
 import {
   CancellationVoucherPreview,
   FolioDocumentPreview,
@@ -2989,6 +2989,16 @@ export function PapersCard({
                 <Button kind="quiet" compact icon="eye" onClick={() => setOpen({ kind: "invoice", id: i.id, label: `${INVOICE_WORD[i.invoiceType] ?? "Invoice"} ${billNo(i)}`, issued: i.invoiceType === "FINAL", invoiceType: i.invoiceType })}>
                   Preview
                 </Button>
+                {i.invoiceType === "FINAL" && i.state !== "SUPERSEDED" ? (
+                  <Button
+                    kind="quiet"
+                    compact
+                    icon="file"
+                    onClick={() => session && saveInvoicePdf(session, i.id, `${billNo(i)}-tax-invoice`).catch((e) => toastRefusal(e, "The PDF could not be saved"))}
+                  >
+                    Save PDF
+                  </Button>
+                ) : null}
                 <Live>
                   {liveInvoice(i) ? (
                     <Button kind="quiet" compact icon="send" onClick={() => setSendInvoice(i)}>
@@ -3309,6 +3319,8 @@ export function InvoiceSendDialog({
   const [nightsEach, setNightsEach] = useState(false);
   // A room's own tax invoice goes to the guest it is made out to — never the booking's address by default (2026-12-03).
   const forRoom = !!target?.roomId;
+  // Sent before: this is a send again, and it needs an address (2026-12-03).
+  const sentBefore = !!target?.dispatchedAt;
   useEffect(() => {
     if (!target || touched) return;
     setTo(target.dispatchedTo ?? (forRoom ? "" : recipient.defaultTo));
@@ -3319,9 +3331,17 @@ export function InvoiceSendDialog({
   // A proforma to an agency or a company names no room type (2026-11-13).
   const rt = useSendRoomTypes(target && isProforma ? { invoiceId: target.id } : null);
   const send = useMutation({
-    mutationFn: () => dispatchInvoice(session!, target!.id, { dispatchedTo: typed || undefined, nightsEach: isProforma && nightsEach, ...rt.body }),
+    // Sent before (2026-12-03): "Send again" sends the same stored paper again — it used to answer and send nothing.
+    mutationFn: () =>
+      dispatchInvoice(session!, target!.id, { dispatchedTo: typed || undefined, nightsEach: isProforma && nightsEach, ...rt.body, ...(sentBefore ? { again: true } : {}) }),
     onSuccess: () => {
-      toast.success(typed ? `${target ? billNo(target) : "The bill"} sent to ${typed}${rt.words}` : `${target ? billNo(target) : "The bill"} recorded as sent — nothing was emailed; hand it over`);
+      toast.success(
+        sentBefore
+          ? `${target ? billNo(target) : "The bill"} sent again to ${typed}${rt.words}`
+          : typed
+            ? `${target ? billNo(target) : "The bill"} sent to ${typed}${rt.words}`
+            : `${target ? billNo(target) : "The bill"} recorded as sent — nothing was emailed; hand it over`,
+      );
       onSent();
     },
     onError: (e) => toastRefusal(e, "The bill could not be sent"),
@@ -3354,7 +3374,7 @@ export function InvoiceSendDialog({
           </Button>
           <Button
             icon="send"
-            state={send.isPending ? "working" : !typed || emailish ? "default" : "inert"}
+            state={send.isPending ? "working" : (sentBefore ? emailish : !typed || emailish) ? "default" : "inert"}
             title={!typed || emailish ? undefined : "that is not an email address"}
             workingLabel="Sending…"
             onClick={() => send.mutate()}
