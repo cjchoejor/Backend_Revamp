@@ -111,6 +111,8 @@ export async function listHousekeepingRooms(prisma: PrismaClient, opts: { now?: 
       currentClaimState: true,
       physicalState: true,
       isDeficient: true,
+      isBlocked: true,
+      isUnderMaintenance: true,
       roomType: { select: { name: true } },
     },
   });
@@ -196,7 +198,8 @@ export async function listHousekeepingRooms(prisma: PrismaClient, opts: { now?: 
       ? "TO_CLEAN"
       : r.currentClaimState === InventoryClaimState.OCCUPIED
         ? "OCCUPIED"
-        : r.isDeficient || r.physicalState === RoomPhysicalState.UNDER_MAINTENANCE
+        : // Out of order as the Rooms page reads it: a fault, maintenance, or taken out of service (2026-12-03).
+          r.isDeficient || r.isBlocked || r.isUnderMaintenance || r.physicalState === RoomPhysicalState.UNDER_MAINTENANCE
           ? "OUT_OF_ORDER"
           : "READY";
     return {
