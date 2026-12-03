@@ -655,7 +655,7 @@
 
 /* ===== The house chart — Rooms › Chart (2026-10-12, after the boss's journey mockup) =====
    Colour = how firmly a booking holds the room; room types carry no colour, their row names them. */
-.ds .rchart, .ds .rchart-hc, .ds .rchart-pick {
+.ds .rchart, .ds .rchart-hc, .ds .rchart-pick, .ds .rs-scope {
   --rs-line: #e2ddd5; --rs-head: #faf8f5; --rs-stay: #f3f0eb;
   --rs-prov-bg: #fffaf0; --rs-prov-line: #d9b45f; --rs-prov-tx: #7a5b20;
   --rs-pick-line: #a99f90; --rs-pick-tx: #5f574c;
@@ -1818,7 +1818,7 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .ds:has(.theme-blue) .btn.btn-primary.go:not(.inert):not(.faulty):hover:not(.desk-root *) { background: #175E37; border-color: #175E37; }
 /* The house chart in the same palette (2026-10-30) — its greys and lines cool, its type bands and the
    today column in the blue palette's ink. The booking colours stay: they say how firmly a room is held. */
-.ds:has(.theme-blue) .rchart, .ds:has(.theme-blue) .rchart-hc, .ds:has(.theme-blue) .rchart-pick {
+.ds:has(.theme-blue) .rchart, .ds:has(.theme-blue) .rchart-hc, .ds:has(.theme-blue) .rchart-pick, .ds:has(.theme-blue) .rs-scope {
   --rs-line: #DFE2DD; --rs-head: #F7F8F5; --rs-stay: #EEF0EC;
   --rs-pick-line: #9AA19B; --rs-pick-tx: #545B56;
   --rs-out-bg: #E6E8E3; --rs-ooo-a: #EEF0EC; --rs-ooo-b: #DCDFDA; --rs-ooo-tx: #4F5651;
@@ -3448,3 +3448,90 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 @media (max-width: 760px) {
   .ds .phone-hint { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 16px; background: var(--accent); color: #fff; font-weight: 600; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
 }
+
+/* ===== Room states in colour — Rooms › Room cards and Housekeeping (2026-12-03, operator: "add like
+   color scheme to differentiate different states so that user can know the status of rooms at a
+   glance, also for house keeping"). A room card is filled as the chart fills the same claim (the
+   --rs-* tokens above, shared through .rs-scope), and its word says it too. Housekeeping's own
+   states: to clean amber (the chart's "to clean" dot), late red, guest in the in-house blue, ready
+   green, out of order the chart's stripes. */
+.ds .rs-scope { --rs-res-line: #a9c1d9; --hk-to-clean: #d39a2c; --hk-to-clean-bg: #fdf5e4; --hk-to-clean-tx: #7a4f0e; --hk-ok: #2f7a4b; }
+.ds .rs-scope .hkdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.ds .rs-scope .hkdot.hk-ok { background: var(--hk-ok); }
+.ds .rs-scope .hkdot.hk-warn { background: var(--hk-to-clean); }
+.ds .rs-scope .hkdot.hk-bad { background: var(--danger); }
+
+/* the tile */
+.ds .rs-scope .room:not(.desk-root *) { position: relative; }
+.ds .rs-scope .room[role="button"]:not(.desk-root *) { cursor: pointer; }
+.ds .rs-scope .room[role="button"]:hover:not(.desk-root *) { filter: brightness(.96); }
+.ds .rs-scope .room[role="button"]:focus-visible:not(.desk-root *) { outline: none; box-shadow: var(--focus); }
+.ds .rs-scope .room .standing:not(.desk-root *) { font-weight: 600; }
+.ds .rs-scope .room .standing b:not(.desk-root *) { font-weight: 700; }
+.ds .rs-scope .room .standing .st-dot:not(.desk-root *) { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.ds .rs-scope .room.free .who:not(.desk-root *) { color: var(--ink-3); }
+.ds .rs-scope .room.free:not(.desk-root *), .ds .rs-scope .rk-sw.free:not(.desk-root *) { background: var(--surface); border: 1px dashed var(--ink-4, #a7a196); }
+.ds .rs-scope .room.speculatively-held:not(.desk-root *), .ds .rs-scope .rk-sw.speculatively-held:not(.desk-root *) { background: var(--rs-prov-bg); border: 1.5px dotted var(--rs-prov-line); }
+.ds .rs-scope .room.speculatively-held .standing:not(.desk-root *) { color: var(--rs-prov-tx); }
+.ds .rs-scope .room.committed-held:not(.desk-root *), .ds .rs-scope .rk-sw.committed-held:not(.desk-root *) { background: var(--rs-held-bg); border: 1.5px dashed var(--rs-held-line); }
+.ds .rs-scope .room.committed-held .standing:not(.desk-root *) { color: var(--rs-held-tx); }
+.ds .rs-scope .room.moving:not(.desk-root *), .ds .rs-scope .rk-sw.moving:not(.desk-root *) { background: var(--accent-soft); border: 2px dashed var(--accent); }
+.ds .rs-scope .room.moving .standing:not(.desk-root *) { color: var(--accent-ink); }
+.ds .rs-scope .room.reserved:not(.desk-root *), .ds .rs-scope .rk-sw.reserved:not(.desk-root *),
+.ds .rs-scope .room.advance-short:not(.desk-root *), .ds .rs-scope .rk-sw.advance-short:not(.desk-root *) { background: var(--rs-res-bg); border: 1px solid var(--rs-res-line); }
+.ds .rs-scope .room.advance-short:not(.desk-root *), .ds .rs-scope .rk-sw.advance-short:not(.desk-root *) { box-shadow: inset 4px 0 0 var(--rs-held-line); }
+.ds .rs-scope .room.advance-short:not(.desk-root *) { padding-left: 14px; }
+.ds .rs-scope .room.reserved .standing:not(.desk-root *), .ds .rs-scope .room.advance-short .standing:not(.desk-root *) { color: var(--rs-res-tx); }
+.ds .rs-scope .room.occupied:not(.desk-root *), .ds .rs-scope .rk-sw.occupied:not(.desk-root *) { background: var(--rs-in-bg); border: 1px solid var(--rs-in-bg); }
+.ds .rs-scope .room.due-out:not(.desk-root *), .ds .rs-scope .rk-sw.due-out:not(.desk-root *) { background: var(--rs-over-bg); border: 1px solid var(--rs-over-bg); }
+.ds .rs-scope .room.occupied > *:not(.desk-root *), .ds .rs-scope .room.due-out > *:not(.desk-root *) { color: #fff; }
+.ds .rs-scope .room.occupied .who:not(.desk-root *), .ds .rs-scope .room.due-out .who:not(.desk-root *),
+.ds .rs-scope .room.occupied .phys:not(.desk-root *), .ds .rs-scope .room.due-out .phys:not(.desk-root *),
+.ds .rs-scope .room.occupied .meta:not(.desk-root *), .ds .rs-scope .room.due-out .meta:not(.desk-root *) { color: rgba(255, 255, 255, .88); }
+.ds .rs-scope .room.ooo:not(.desk-root *), .ds .rs-scope .rk-sw.ooo:not(.desk-root *) { background: repeating-linear-gradient(45deg, var(--rs-ooo-a), var(--rs-ooo-a) 5px, var(--rs-ooo-b) 5px, var(--rs-ooo-b) 10px); border: 1px solid var(--rs-ooo-b); }
+.ds .rs-scope .room.ooo .standing:not(.desk-root *) { color: var(--rs-ooo-tx); }
+.ds .rs-scope .room.deficient:not(.desk-root *), .ds .rs-scope .rk-sw.deficient:not(.desk-root *) { background: repeating-linear-gradient(45deg, var(--rs-ooo-a), var(--rs-ooo-a) 5px, var(--rs-ooo-b) 5px, var(--rs-ooo-b) 10px); border: 2px solid var(--danger); }
+.ds .rs-scope .room.deficient .standing:not(.desk-root *) { color: var(--danger); }
+.ds .rs-scope .room.selected:not(.desk-root *) { box-shadow: 0 0 0 2px var(--accent); }
+/* housekeeping on the tile: a room to clean is a chip that cannot be missed; clean, a green dot */
+.ds .rs-scope .room .phys.hk-chip:not(.desk-root *) { width: max-content; max-width: 100%; padding: 1px 7px 1px 5px; border-radius: 3px; background: var(--hk-to-clean-bg); border: 1px solid var(--hk-to-clean); color: var(--hk-to-clean-tx); font-weight: 700; }
+.ds .rs-scope .room .phys.hk-chip .ic:not(.desk-root *) { width: 12px; height: 12px; }
+.ds .rs-scope .room .phys.hk-clean:not(.desk-root *) { color: var(--hk-ok); font-weight: 600; gap: 6px; }
+.ds .rs-scope .room.occupied .phys.hk-clean:not(.desk-root *), .ds .rs-scope .room.due-out .phys.hk-clean:not(.desk-root *) { color: rgba(255, 255, 255, .88); }
+.ds .rs-scope .room.occupied .phys.hk-chip:not(.desk-root *), .ds .rs-scope .room.due-out .phys.hk-chip:not(.desk-root *) { color: var(--hk-to-clean-tx); }
+
+/* the key: a swatch drawn by the tile's own rules */
+.ds .rs-scope .rk-sw.room:not(.desk-root *) { display: inline-block; width: 18px; height: 12px; min-height: 0; padding: 0; border-radius: 3px; vertical-align: -1px; flex: none; }
+.ds .rs-scope .rk-sw.advance-short:not(.desk-root *) { box-shadow: inset 3px 0 0 var(--rs-held-line); }
+.ds .room-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 13px; color: var(--ink-2); }
+.ds .room-key > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ds .room-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--s3); }
+.ds .room-kpis .card.kpi .meta { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--ink-2); }
+.ds .room-kpis .card.kpi .rk-sw.room:not(.desk-root *) { width: 22px; height: 14px; }
+.ds .room-kpis .card.kpi .hkdot { width: 12px; height: 12px; }
+
+/* Housekeeping: the cards to clean */
+.ds .rs-scope .hk-card { background: var(--hk-to-clean-bg); border-color: var(--hk-to-clean); box-shadow: inset 4px 0 0 var(--hk-to-clean); padding-left: calc(var(--s3) + 4px); }
+.ds .rs-scope .hk-card.soon { border-color: var(--hk-to-clean); box-shadow: inset 6px 0 0 var(--hk-to-clean); }
+.ds .rs-scope .hk-card.late { background: var(--danger-soft); border-color: var(--danger); box-shadow: inset 6px 0 0 var(--danger); }
+.ds .rs-scope .hk-card.flash { outline: 3px solid var(--accent); outline-offset: 2px; }
+.ds .rs-scope .hk-state { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px; border-radius: 3px; font-size: 12px; font-weight: 700; background: var(--surface); border: 1px solid var(--hk-to-clean); color: var(--hk-to-clean-tx); }
+.ds .rs-scope .hk-card.late .hk-state { border-color: var(--danger); color: var(--danger); }
+.ds .rs-scope .hk-today { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px; border-radius: 3px; font-size: 12px; font-weight: 700; background: var(--rs-res-bg); border: 1px solid var(--rs-res-line); color: var(--rs-res-tx); }
+/* Housekeeping: every room as a tile, coloured by its state */
+.ds .rs-scope .hk-tile.to_clean, .ds .rs-scope .hk-sw.to_clean { background: var(--hk-to-clean-bg); border-color: var(--hk-to-clean); }
+.ds .rs-scope .hk-tile.to_clean span { color: var(--hk-to-clean-tx); font-weight: 700; }
+.ds .rs-scope .hk-tile.late, .ds .rs-scope .hk-sw.late { background: var(--danger-soft); border-color: var(--danger); }
+.ds .rs-scope .hk-tile.late span { color: var(--danger); font-weight: 700; }
+.ds .rs-scope .hk-tile.ready, .ds .rs-scope .hk-sw.ready { background: var(--success-soft); border-color: var(--success-line); }
+.ds .rs-scope .hk-tile.ready span { color: var(--success); }
+.ds .rs-scope .hk-tile.occupied, .ds .rs-scope .hk-sw.occupied { background: var(--rs-in-bg); border-color: var(--rs-in-bg); }
+.ds .rs-scope .hk-tile.occupied b, .ds .rs-scope .hk-tile.occupied span { color: #fff; }
+.ds .rs-scope .hk-tile.out_of_order, .ds .rs-scope .hk-sw.out_of_order { background: repeating-linear-gradient(45deg, var(--rs-ooo-a), var(--rs-ooo-a) 5px, var(--rs-ooo-b) 5px, var(--rs-ooo-b) 10px); border-color: var(--rs-ooo-b); }
+.ds .rs-scope .hk-tile.out_of_order span { color: var(--rs-ooo-tx); }
+.ds .rs-scope .hk-tile:hover { filter: brightness(.96); }
+.ds .rs-scope .hk-tile.sel { box-shadow: 0 0 0 2px var(--accent); border-color: var(--accent); }
+.ds .rs-scope .hk-sw { display: inline-block; width: 18px; height: 12px; border: 1px solid var(--line-2); border-radius: 3px; vertical-align: -1px; flex: none; }
+.ds .hk-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: 13px; color: var(--ink-2); }
+.ds .hk-key > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ds .hk-key b { color: var(--ink); }

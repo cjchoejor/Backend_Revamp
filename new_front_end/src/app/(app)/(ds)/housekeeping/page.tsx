@@ -12,7 +12,7 @@
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button, Chip, EmptyState, Icon } from "@/design-system";
 import { Help } from "@/components/ds/help";
@@ -55,10 +55,22 @@ export default function HousekeepingPage() {
   const today = useHotelDay()?.today ?? null;
   const data = board.data;
   const toClean = useMemo(() => (data?.rooms ?? []).filter((r) => r.state === "TO_CLEAN"), [data]);
-  const others = useMemo(() => (data?.rooms ?? []).filter((r) => r.state !== "TO_CLEAN"), [data]);
+  // A room's card brought into view from its tile, marked for a moment (2026-12-03).
+  const [flash, setFlash] = useState<string | null>(null);
+  useEffect(() => {
+    if (!flash) return;
+    const t = setTimeout(() => setFlash(null), 1800);
+    return () => clearTimeout(t);
+  }, [flash]);
+  const goToCard = (roomId: string) => {
+    document.getElementById(`hk-card-${roomId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setFlash(roomId);
+  };
+  const late = (r: HousekeepingRoom) => isLate(r, clock.now);
+  const lateCount = toClean.filter(late).length;
 
   return (
-    <div className="page">
+    <div className="page rs-scope">
       <div className="page-head">
         <div>
           <h2>
@@ -73,7 +85,7 @@ export default function HousekeepingPage() {
           {data ? (
             <div className="meta">
               <b className={data.counts.toClean ? "warn-ink" : "ok-ink"}>{plural(data.counts.toClean, "room")} to clean</b>
-              {data.counts.overdue ? <> · <b className="stop-ink">{data.counts.overdue} late</b></> : null}
+              {lateCount ? <> · <b className="stop-ink">{lateCount} late</b></> : null}
               {data.counts.guestDueToday ? <> · {plural(data.counts.guestDueToday, "room")} with a guest due in today</> : null}
               {" · "}
               {data.cleanedToday.length} cleaned today
@@ -95,7 +107,7 @@ export default function HousekeepingPage() {
             {toClean.length ? (
               <div className="hk-grid">
                 {toClean.map((r) => (
-                  <ToCleanCard key={r.roomId} room={r} now={clock.now} tz={clock.tz} today={today} />
+                  <ToCleanCard key={r.roomId} room={r} now={clock.now} tz={clock.tz} today={today} flash={flash === r.roomId} />
                 ))}
               </div>
             ) : (
@@ -145,15 +157,29 @@ export default function HousekeepingPage() {
             )}
           </section>
 
+          {/* Every room on one map, coloured by its state (2026-12-03, operator: "so that user can know the
+              status of rooms at a glance") — the key carries the counts. */}
           <section className="block">
             <div className="block-head">
-              <h3>Every other room</h3>
-              <span className="meta">
-                {plural(data.counts.occupied, "room")} with a guest in · {data.counts.ready} ready
-                {data.counts.outOfOrder ? ` · ${data.counts.outOfOrder} out of order` : ""}
-              </span>
+              <h3>All rooms</h3>
             </div>
-            <OtherRooms rooms={others} />
+            <div className="hk-key" aria-label="What the colours mean">
+              {(
+                [
+                  ["to_clean", "To clean", toClean.length - lateCount],
+                  ["late", "Late", lateCount],
+                  ["occupied", "Guest in", data.counts.occupied],
+                  ["ready", "Ready", data.counts.ready],
+                  ["out_of_order", "Out of order", data.counts.outOfOrder],
+                ] as const
+              ).map(([k, w, n]) => (
+                <span key={k} data-key={k}>
+                  <i className={`hk-sw ${k}`} />
+                  {w} <b>{n}</b>
+                </span>
+              ))}
+            </div>
+            <OtherRooms rooms={data.rooms} now={clock.now} onGoToCard={goToCard} />
           </section>
         </>
       )}
@@ -161,7 +187,13 @@ export default function HousekeepingPage() {
   );
 }
 
-function ToCleanCard({ room, now, tz, today }: { room: HousekeepingRoom; now: number; tz: string; today: string | null }) {
+/** Past its clean-by time, by the hotel's clock now (the server's flag, or the time itself). */
+function isLate(r: HousekeepingRoom, now: number): boolean {
+  if (r.state !== "TO_CLEAN" || !r.toClean) return false;
+  return r.toClean.overdue || (!!r.toClean.cleanBy && new Date(r.toClean.cleanBy).getTime() <= now);
+}
+
+function ToCleanCard({ room, now, tz, today, flash }: { room: HousekeepingRoom; now: number; tz: string; today: string | null; flash?: boolean }) {
   const { session } = useSession();
   const qc = useQueryClient();
   const t = room.toClean!;
@@ -184,13 +216,16 @@ function ToCleanCard({ room, now, tz, today }: { room: HousekeepingRoom; now: nu
   });
 
   return (
-    <div className={`hk-card${late ? " late" : soon ? " soon" : ""}${next?.arrivesToday ? " due-today" : ""}`}>
+    <div id={`hk-card-${room.roomId}`} className={`hk-card${late ? " late" : soon ? " soon" : ""}${next?.arrivesToday ? " due-today" : ""}${flash ? " flash" : ""}`}>
       <div className="hk-card-head">
         <b className="hk-room">Room {room.roomNumber}</b>
-        <span className="meta">
-          {[room.roomTypeName, room.bedType ? BED[room.bedType] ?? room.bedType : null].filter(Boolean).join(" · ")}
+        <span className="hk-state">
+          <i className={`hkdot ${late ? "hk-bad" : "hk-warn"}`} />
+          {late ? "Late" : "To clean"}
         </span>
+        {next?.arrivesToday ? <span className="hk-today">Guest due today</span> : null}
       </div>
+      <div className="meta">{[room.roomTypeName, room.bedType ? BED[room.bedType] ?? room.bedType : null].filter(Boolean).join(" · ")}</div>
       <div className={`hk-due${late ? " stop-ink" : soon ? " warn-ink" : ""}`} role={late ? "alert" : undefined}>
         <Icon name={late ? "alert" : "clock"} />
         {due == null
@@ -246,7 +281,7 @@ function instantDay(iso: string | null, tz: string, today: string | null): strin
   return ymd === today ? "" : ` · ${fmtDate(ymd)}`;
 }
 
-const OTHER_WORD: Record<string, string> = { OCCUPIED: "guest in", READY: "ready", OUT_OF_ORDER: "out of order" };
+const OTHER_WORD: Record<string, string> = { TO_CLEAN: "to clean", OCCUPIED: "guest in", READY: "ready", OUT_OF_ORDER: "out of order" };
 
 /** The room as the pop-up's top lines: its type and bed, where it stands, an open fault. */
 function roomFacts(r: HousekeepingRoom): string[] {
@@ -255,7 +290,7 @@ function roomFacts(r: HousekeepingRoom): string[] {
   return lines;
 }
 
-function OtherRooms({ rooms }: { rooms: HousekeepingRoom[] }) {
+function OtherRooms({ rooms, now, onGoToCard }: { rooms: HousekeepingRoom[]; now: number; onGoToCard: (roomId: string) => void }) {
   const { session } = useSession();
   const qc = useQueryClient();
   const [open, setOpen] = useState<string | null>(null);
@@ -272,7 +307,7 @@ function OtherRooms({ rooms }: { rooms: HousekeepingRoom[] }) {
     onError: (e) => toast.error(errText(e, "Could not put the room back on the list")),
   });
 
-  if (!rooms.length) return <EmptyState title="No other rooms" />;
+  if (!rooms.length) return <EmptyState title="No rooms" />;
   return (
     <div className="stack">
       {/* The room types sit side by side and fill the row (2026-10-26, operator: "wasting a lot of space on the right"). */}
@@ -280,6 +315,7 @@ function OtherRooms({ rooms }: { rooms: HousekeepingRoom[] }) {
       {groupByRoomType(rooms, (r) => r.roomTypeName, (r) => r.roomNumber).map((g) => {
         const counts = (
           [
+            ["to clean", g.rooms.filter((r) => r.state === "TO_CLEAN").length],
             ["ready", g.rooms.filter((r) => r.state === "READY").length],
             ["guest in", g.rooms.filter((r) => r.state === "OCCUPIED").length],
             ["out of order", g.rooms.filter((r) => r.state === "OUT_OF_ORDER").length],
@@ -298,19 +334,23 @@ function OtherRooms({ rooms }: { rooms: HousekeepingRoom[] }) {
               </span>
             </div>
             <div className="hk-tiles">
-              {g.rooms.map((r) => (
-                <button
-                  key={r.roomId}
-                  type="button"
-                  className={`hk-tile ${r.state.toLowerCase()}${open === r.roomId ? " sel" : ""}`}
-                  aria-haspopup="dialog"
-                  title={r.openFault ? `Fault open · ${r.openFault.description}` : undefined}
-                  onClick={() => setOpen(r.roomId)}
-                >
-                  <b>{r.roomNumber}</b>
-                  <span>{OTHER_WORD[r.state] ?? r.state}</span>
-                </button>
-              ))}
+              {g.rooms.map((r) => {
+                const late = isLate(r, now);
+                return (
+                  <button
+                    key={r.roomId}
+                    type="button"
+                    className={`hk-tile ${late ? "late" : r.state.toLowerCase()}${open === r.roomId ? " sel" : ""}`}
+                    aria-haspopup={r.state === "TO_CLEAN" ? undefined : "dialog"}
+                    title={r.openFault ? `Fault open · ${r.openFault.description}` : undefined}
+                    // A room to clean goes to its card, where Mark clean is.
+                    onClick={() => (r.state === "TO_CLEAN" ? onGoToCard(r.roomId) : setOpen(r.roomId))}
+                  >
+                    <b>{r.roomNumber}</b>
+                    <span>{late ? "late" : (OTHER_WORD[r.state] ?? r.state)}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         );
@@ -335,7 +375,7 @@ function OtherRooms({ rooms }: { rooms: HousekeepingRoom[] }) {
         </DsDialog>
       ) : null}
       <ReasonDialog
-        open={!!room && room.state !== "OCCUPIED"}
+        open={!!room && room.state !== "OCCUPIED" && room.state !== "TO_CLEAN"}
         onClose={() => setOpen(null)}
         title={room ? `Room ${room.roomNumber} needs cleaning again` : ""}
         caseLines={room ? roomFacts(room) : undefined}

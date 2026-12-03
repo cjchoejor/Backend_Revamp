@@ -22,31 +22,72 @@ export function MoneyCell({ value }: { value?: string | null }) {
   return <td className={`num ${value ? "money" : "dash"}`}>{value ?? "—"}</td>;
 }
 
-/* ---------- room tile: claim standing and physical state, kept apart ---------- */
-export type RoomStanding = "free" | "speculatively-held" | "committed-held" | "reserved" | "occupied" | "ooo" | "deficient";
+/* ---------- room tile: claim standing and physical state, kept apart ----------
+   Each standing has its own colour, the chart's own (2026-12-03, operator: "add like color scheme to
+   differentiate different states so that user can know the status of rooms at a glance"): the tile
+   is filled as the chart's bar for the same claim, and the word says it too — never colour alone. */
+export type RoomStanding =
+  | "free"
+  | "speculatively-held"
+  | "committed-held"
+  | "moving"
+  | "reserved"
+  | "advance-short"
+  | "occupied"
+  | "due-out"
+  | "ooo"
+  | "deficient";
 export type RoomPhysical = "clean" | "inspected" | "needs-cleaning" | "out-of-order" | "blocked" | "deficient";
-const STANDING_WORD: Record<RoomStanding, string> = { free: "free", "speculatively-held": "Speculatively held", "committed-held": "Committed held", reserved: "Reserved", occupied: "Occupied", ooo: "Out of order", deficient: "Deficient" };
+/** The chart legend's words (room-chart.tsx `Legend`), so the two pages name a state the same way. */
+export const ROOM_STANDING_WORD: Record<RoomStanding, string> = {
+  free: "Free",
+  "speculatively-held": "Provisional block",
+  "committed-held": "Held · not confirmed",
+  moving: "Moving in",
+  reserved: "Reserved",
+  "advance-short": "Reserved · advance short",
+  occupied: "In house",
+  "due-out": "Due out · still in",
+  ooo: "Out of order",
+  deficient: "Fault reported",
+};
 const PHYS_WORD: Record<RoomPhysical, string> = { clean: "Clean", inspected: "Inspected", "needs-cleaning": "Needs cleaning", "out-of-order": "Out of order", blocked: "Blocked", deficient: "Deficient" };
 const PHYS_ICON: Record<RoomPhysical, IconName> = { clean: "check", inspected: "check", "needs-cleaning": "broom", "out-of-order": "wrench", blocked: "lock", deficient: "alert" };
+const STANDING_ICON: Partial<Record<RoomStanding, IconName>> = { occupied: "person", "due-out": "person", ooo: "wrench", deficient: "alert" };
 
-export function RoomTile({ number, standing, qualifier, occupant, physical, note, selected, guide, onSelect }: {
-  number: string; standing: RoomStanding; qualifier?: React.ReactNode; occupant?: string; physical?: RoomPhysical; note?: React.ReactNode; selected?: boolean; guide?: boolean; onSelect?: () => void;
+export function RoomTile({ number, standing, standingWord, qualifier, occupant, physical, note, selected, guide, onSelect }: {
+  number: string; standing: RoomStanding; /** In place of the standing's own word (a hall: "Event in progress"). */ standingWord?: string; qualifier?: React.ReactNode; occupant?: string; physical?: RoomPhysical; note?: React.ReactNode; selected?: boolean; guide?: boolean; onSelect?: () => void;
 }) {
   const cls = ["room", standing, selected ? "selected" : ""].filter(Boolean).join(" ");
+  const icon = STANDING_ICON[standing];
+  // Housekeeping's state is a mark of its own: a room to clean is a chip, clean a green dot.
+  const phys =
+    physical === "needs-cleaning" ? (
+      <div className="phys hk-chip"><Icon name="broom" />{PHYS_WORD[physical]}</div>
+    ) : physical === "clean" || physical === "inspected" ? (
+      <div className="phys hk-clean"><i className="hkdot hk-ok" />{PHYS_WORD[physical]}</div>
+    ) : physical ? (
+      <div className="phys"><Icon name={PHYS_ICON[physical]} />{PHYS_WORD[physical]}</div>
+    ) : null;
   return (
     <div className={cls} onClick={onSelect} role={onSelect ? "button" : undefined} tabIndex={onSelect ? 0 : undefined} aria-pressed={selected || undefined}>
       <div className="no">{number}</div>
-      <div className="who" style={occupant ? undefined : { color: "var(--ink-4)" }}>{occupant ?? (guide ? "guide room · free" : "free")}</div>
+      <div className="who">{occupant ?? (guide ? "guide room · free" : "free")}</div>
       {standing !== "free" ? (
-        <div className="standing" style={standing === "deficient" ? { color: "var(--warning)" } : undefined}>
-          {standing === "occupied" ? <Icon name="person" /> : standing === "ooo" ? <Icon name="wrench" /> : standing === "deficient" ? <Icon name="alert" /> : null}
-          {STANDING_WORD[standing]}{qualifier ? <span className="meta"> · {qualifier}</span> : null}{guide && standing === "occupied" ? <span className="meta"> · guide room</span> : null}
+        <div className="standing">
+          {icon ? <Icon name={icon} /> : <i className="st-dot" />}
+          <b>{standingWord ?? ROOM_STANDING_WORD[standing]}</b>{qualifier ? <span className="meta"> · {qualifier}</span> : null}{guide && standing === "occupied" ? <span className="meta"> · guide room</span> : null}
         </div>
       ) : null}
-      {physical ? <div className="phys"><Icon name={PHYS_ICON[physical]} />{PHYS_WORD[physical]}</div> : null}
+      {phys}
       {note ? <div className="phys">{note}</div> : null}
     </div>
   );
+}
+
+/** A small sample of a standing's colour, drawn by the tile's own rules — the page's key. */
+export function RoomSwatch({ standing }: { standing: RoomStanding }) {
+  return <i className={`rk-sw room ${standing}`} aria-hidden="true" />;
 }
 
 /* ---------- dialogs: two registers and the report ---------- */

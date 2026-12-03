@@ -13,7 +13,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { Button, Dialog, EmptyState, RoomTile, Tabs, type RoomPhysical, type RoomStanding } from "@/design-system";
+import { Button, Dialog, EmptyState, ROOM_STANDING_WORD, RoomSwatch, RoomTile, Tabs, type RoomPhysical, type RoomStanding } from "@/design-system";
 import { RoomChartView } from "@/components/ds/rooms/room-chart";
 import { ChartGuideButton } from "@/components/ds/rooms/chart-guide";
 import { LoadFailed, LoadingBlock } from "@/components/ds/ui";
@@ -53,19 +53,29 @@ function standingOfRoom(r: RoomListItem): RoomStanding {
  */
 type Tonight = { standing: RoomStanding; bar: RoomChartBar | null; next: RoomChartBar | null };
 
+/** Each chart bar's own colour on the card (2026-12-03): the card is filled as the chart's bar is. */
 function standingOfBar(b: RoomChartBar): RoomStanding {
   switch (b.kind) {
     case "IN_HOUSE":
-    case "OVERSTAY":
       return "occupied";
+    case "OVERSTAY":
+      return "due-out";
     case "RESERVED":
-      return b.paymentPending ? "committed-held" : "reserved";
+      return b.paymentPending ? "advance-short" : "reserved";
+    case "MOVING":
+      return "moving";
     case "PROVISIONAL":
       return "speculatively-held";
     default:
       return "committed-held";
   }
 }
+
+const IN_HOUSE: RoomStanding[] = ["occupied", "due-out"];
+const RESERVED: RoomStanding[] = ["reserved", "advance-short", "moving"];
+const HELD: RoomStanding[] = ["speculatively-held", "committed-held"];
+/** The key under the figures: every colour a card can take, in the chart's order. */
+const KEY: RoomStanding[] = ["free", "speculatively-held", "committed-held", "moving", "reserved", "advance-short", "occupied", "due-out", "ooo", "deficient"];
 
 function tonightByRoom(chart: RoomChart | undefined, today: string | null): Map<string, Tonight> | null {
   const bars = barsTonight(chart, today);
@@ -211,21 +221,23 @@ function RoomsPageBody() {
   };
 
   const count = (pred: (r: RoomListItem) => boolean) => items.filter(pred).length;
-  const occupied = count((r) => standingNow(r) === "occupied");
-  const held = count((r) => ["reserved", "committed-held", "speculatively-held"].includes(standingNow(r)));
+  const occupied = count((r) => IN_HOUSE.includes(standingNow(r)));
+  const reserved = count((r) => RESERVED.includes(standingNow(r)));
+  const held = count((r) => HELD.includes(standingNow(r)));
   const out = count((r) => !!(r.isBlocked || r.isUnderMaintenance || r.isDeficient));
   const free = count((r) => standingNow(r) === "free");
+  const toClean = count((r) => physicalOfRoom(r) === "needs-cleaning");
 
   const spaceItems = spaces.data?.items ?? [];
 
   return (
-    <div className={`page${view === "chart" ? " rooms-chart" : ""}`}>
+    <div className={`page rs-scope${view === "chart" ? " rooms-chart" : ""}`}>
       {/* The two sections sit beside the title, so the chart has the height below (2026-10-22). */}
       <div className="page-head lead-tabs">
         <div>
           <h2>Rooms</h2>
           <div className="meta">
-            Tonight · {occupied} of {items.length} occupied{chart.isLoading && view === "tonight" ? " · reading tonight…" : ""}
+            Tonight · {occupied} of {items.length} in house{chart.isLoading && view === "tonight" ? " · reading tonight…" : ""}
           </div>
         </div>
         <Tabs
@@ -254,32 +266,56 @@ function RoomsPageBody() {
         <EmptyState title="No rooms configured yet">Rooms are added in the console under Inventory.</EmptyState>
       ) : (
         <>
-          <div className="grid4">
-            {[
-              ["Free", free],
-              ["Occupied", occupied],
-              ["Reserved · block", held],
-              ["Out of order · deficient", out],
-            ].map(([k, v]) => (
-              <div className="card kpi" key={k}>
-                <span className="meta">{k}</span>
+          {/* Each figure carries its colour, so the figures are the key too (2026-12-03). */}
+          <div className="room-kpis">
+            {(
+              [
+                ["Free", free, <RoomSwatch key="s" standing="free" />],
+                ["In house", occupied, <RoomSwatch key="s" standing="occupied" />],
+                ["Reserved", reserved, <RoomSwatch key="s" standing="reserved" />],
+                ["Held", held, <RoomSwatch key="s" standing="committed-held" />],
+                ["To clean", toClean, <i key="s" className="hkdot hk-warn" />],
+                ["Out of order", out, <RoomSwatch key="s" standing="ooo" />],
+              ] as const
+            ).map(([k, v, sw]) => (
+              <div className="card kpi" key={k} data-kpi={k}>
+                <span className="meta">
+                  {sw}
+                  {k}
+                </span>
                 <span className="figure">{v}</span>
               </div>
             ))}
+          </div>
+          <div className="room-key" aria-label="What the colours mean">
+            {KEY.map((k) => (
+              <span key={k}>
+                <RoomSwatch standing={k} />
+                {ROOM_STANDING_WORD[k]}
+              </span>
+            ))}
+            <span>
+              <i className="hkdot hk-ok" />
+              Clean
+            </span>
+            <span>
+              <i className="hkdot hk-warn" />
+              Needs cleaning
+            </span>
           </div>
 
           {/* Grouped by room type (2026-10-26, operator: "show rooms here in room types category"),
               each type in the order of its lowest room number, as on the chart. */}
           <div className="type-groups flow">
             {groupByRoomType(items, (r) => r.roomType?.name, (r) => r.roomNumber).map((g) => {
-              const busy = g.rooms.filter((r) => standingNow(r) === "occupied").length;
+              const busy = g.rooms.filter((r) => IN_HOUSE.includes(standingNow(r))).length;
               const freeHere = g.rooms.filter((r) => standingNow(r) === "free").length;
               return (
                 <div key={g.name} className="floor type-group">
                   <div className="tg-head">
                     <b>{g.name}</b>
                     <span className="meta">
-                      {g.rooms.length} {g.rooms.length === 1 ? "room" : "rooms"} · {freeHere} free · {busy} occupied
+                      {g.rooms.length} {g.rooms.length === 1 ? "room" : "rooms"} · {freeHere} free · {busy} in house
                     </span>
                   </div>
                   <div className="tiles">
@@ -287,6 +323,9 @@ function RoomsPageBody() {
                       const standing = standingNow(r);
                       const t = tonight?.get(r.id) ?? null;
                       const bed = r.bedType ? BED_WORD[r.bedType] ?? r.bedType : null;
+                      // "Clean" says nothing while a guest is in the room; "Needs cleaning" always shows.
+                      const phys = physicalOfRoom(r);
+                      const physShown = IN_HOUSE.includes(standing) && (phys === "clean" || phys === "inspected") ? undefined : phys;
                       // A room free tonight but kept for a later stay says from when.
                       const later = t && !t.bar && t.next ? `${t.next.kind === "RESERVED" ? "reserved" : "held"} from ${fmtDay(t.next.from)}` : null;
                       const who = t?.bar ? bookingName.get(t.bar.entryId) : occupant.get(r.roomNumber);
@@ -295,8 +334,8 @@ function RoomsPageBody() {
                           key={r.id}
                           number={r.roomNumber}
                           standing={standing}
-                          occupant={standing === "free" ? undefined : (who ?? (standing === "occupied" ? "in-house" : standing === "ooo" || standing === "deficient" ? "out of service" : "held"))}
-                          physical={physicalOfRoom(r)}
+                          occupant={standing === "free" ? undefined : (who ?? (IN_HOUSE.includes(standing) ? "in house" : standing === "ooo" || standing === "deficient" ? "out of service" : "held"))}
+                          physical={physShown}
                           qualifier={r.isDeficient && standing !== "deficient" ? "fault reported" : undefined}
                           note={later ? <span>{bed ? `${bed} · ` : ""}{later}</span> : (bed ?? undefined)}
                           onSelect={() => setTarget({ kind: "room", id: r.id, label: `Room ${r.roomNumber}` })}
@@ -331,6 +370,7 @@ function RoomsPageBody() {
                       key={s.id}
                       number={s.code}
                       standing={s.isDeficient ? "deficient" : !s.isAvailable ? "ooo" : s.isEventInProgress ? "occupied" : "free"}
+                      standingWord={s.isEventInProgress && !s.isDeficient && s.isAvailable ? "Event in progress" : undefined}
                       occupant={s.isEventInProgress ? "event in progress" : undefined}
                       note={`${s.name} · ${s.capacity || s.defaultCapacity} seats`}
                       onSelect={() => setTarget({ kind: "space", id: s.id, label: s.name })}
