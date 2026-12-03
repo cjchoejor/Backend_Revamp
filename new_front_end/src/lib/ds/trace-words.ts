@@ -211,6 +211,7 @@ const WORDS: Record<string, string> = {
   "HOUSEKEEPING.ROOM_CLEANED": "Room cleaned",
   "FOLIO.CHARGE_CORRECTED_AFTER_SETTLEMENT": "A charge corrected after the bill was settled",
   "INVOICE.REPLACED": "Tax invoice replaced by a new one",
+  "INVOICE.ROOM_INVOICE_ISSUED": "A room's own tax invoice issued",
   "LEAVE_OWING.REQUESTED": "Asked the FOM to let the guest leave owing",
   "LEAVE_OWING.APPROVED": "The FOM let the guest leave owing",
   "LEAVE_OWING.REJECTED": "The FOM turned down leaving owing",
@@ -520,6 +521,13 @@ export function traceDetail(ev: TraceEvent, names?: Partial<HistoryNames>): stri
     bits.push(`${str("paymentId")} · Nu ${Number.isFinite(n) ? n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "?"}`);
     if (str("notes")) bits.push(`its note: ${str("notes")}`);
     if (p.blockReleased === true) bits.push("the block it placed is released");
+  }
+  // A room's own tax invoice (2026-12-03): its number, the room, whom it is made out to and its total.
+  if (ev.eventType === "INVOICE.ROOM_INVOICE_ISSUED") {
+    const n = Number(p.total);
+    bits.push(`${str("invoiceId") ?? "?"} · Room ${str("roomNumber") ?? "?"} · made out to ${str("billTo") ?? "?"}`);
+    if (p.share === "GUEST") bits.push("what the guest pays");
+    if (Number.isFinite(n)) bits.push(`Nu ${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
   }
   if (ev.eventType === "FOLIO.DOCUMENT_SENT") bits.push(`${str("paper") ?? "the bill"} ${p.channel === "WHATSAPP" ? "on WhatsApp" : "by email"} to ${str("to") ?? "?"}`);
   if (ev.eventType === "COMMUNICATION.REPLY_NOT_ASKED") bits.push(PAPER_WORD[str("commType") ?? ""] ?? "paper");

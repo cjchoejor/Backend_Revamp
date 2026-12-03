@@ -245,6 +245,9 @@ export type InvoiceSummary = {
   lapsedAt?: string | null;
   /** JSON metadata blob. Group invoices set `{ groupBooking: true, roomCount, guestCount, groupLeader }`. */
   metadata?: Record<string, unknown> | null;
+  /** A room's own tax invoice (2026-12-03): the room, and whom it is made out to. */
+  roomId?: string | null;
+  billToName?: string | null;
 };
 
 export type PaymentRecordSummary = {

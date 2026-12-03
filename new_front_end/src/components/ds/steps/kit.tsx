@@ -18,10 +18,11 @@ import { Button, Chip, Dialog, Icon, type ButtonProps, type DialogRegister, type
 import { useSession } from "@/hooks/use-session";
 import { ApiError } from "@/lib/api/client";
 import { acknowledgeCommunication, listEntryCommunications, type EntryCommunication, type EntryCommunicationType } from "@/lib/api/entries";
-import { getFolioDocuments, openCancellationConfirmationPdf, openConfirmationVoucherPdf, openFolioDocumentPdf, openInvoicePdf, openQuotationPdf, type FolioDocumentKind, getNightsShorten, getPaperRoomTypes, type PaperOf, type PaperRoomTypes } from "@/lib/api/documents";
+import { getFolioDocuments, openCancellationConfirmationPdf, openConfirmationVoucherPdf, openFolioDocumentPdf, openInvoicePdf, openQuotationPdf, type FolioDocumentKind, getNightsShorten, getPaperRoomTypes, type PaperOf, type PaperRoomTypes, type RoomInvoiceShare } from "@/lib/api/documents";
 import {
   CancellationVoucherPreview,
   FolioDocumentPreview,
+  RoomInvoiceDraftPreview,
   IssuedInvoicePreview,
   PaperFill,
   ProformaPreview,
@@ -2459,7 +2460,9 @@ export type PaperRef =
   | { kind: "invoice"; id: string; frozen?: boolean; label: string; notice?: string; issued?: boolean; invoiceType?: string }
   | { kind: "voucher"; reservationId: string; label: string }
   | { kind: "cancellation"; entryId: string; label: string }
-  | { kind: "folio"; entryId: string; doc: FolioDocumentKind; label: string; refreshKey: string };
+  | { kind: "folio"; entryId: string; doc: FolioDocumentKind; label: string; refreshKey: string }
+  /** A room's own tax invoice before it is issued (2026-12-03) — beside its issue box only. */
+  | { kind: "room-invoice"; entryId: string; roomId: string; share: RoomInvoiceShare; billTo: string; label: string; refreshKey: string };
 
 /**
  * How the nights are written on a paper (2026-10-30, operator — a choice like "without prices"):
@@ -2673,6 +2676,8 @@ function PaperBody({
           <VoucherPreview reservationId={paper.reservationId} nightsEach={nightsEach} roomTypes={roomTypes} />
         ) : paper.kind === "cancellation" ? (
           <CancellationVoucherPreview entryId={paper.entryId} />
+        ) : paper.kind === "room-invoice" ? (
+          <RoomInvoiceDraftPreview entryId={paper.entryId} roomId={paper.roomId} share={paper.share} billTo={paper.billTo} title={paper.label} refreshKey={paper.refreshKey} />
         ) : (
           <FolioDocumentPreview entryId={paper.entryId} kind={paper.doc} title={paper.label} refreshKey={paper.refreshKey} nightsEach={nightsEach} />
         )}
@@ -2760,7 +2765,9 @@ export function PaperDrawer({ paper, onClose }: { paper: PaperRef | null; onClos
             ? openConfirmationVoucherPdf(session, paper.reservationId, { nightsEach: each, roomTypes })
             : paper.kind === "cancellation"
               ? openCancellationConfirmationPdf(session, paper.entryId)
-              : openFolioDocumentPdf(session, paper.entryId, paper.doc, { nightsEach: each });
+              : paper.kind === "room-invoice"
+                ? Promise.reject(new Error("Issue the room's invoice first — a draft has no PDF"))
+                : openFolioDocumentPdf(session, paper.entryId, paper.doc, { nightsEach: each });
     run.catch((e) => toastRefusal(e, "The PDF could not be opened"));
   };
   return (
@@ -2969,6 +2976,7 @@ export function PapersCard({
               <span className="nm">
                 <b>{proformaBaseNo(i)}</b>
                 <span className="v"> · {INVOICE_WORD[i.invoiceType] ?? "Invoice"}</span>
+                {i.roomId ? <span className="v"> · {roomInvoiceWords(i)}</span> : null}
                 {(i.versionNumber ?? 1) > 1 ? <span className="v"> · v{i.versionNumber}</span> : null}
               </span>
               {i.state === "DRAFT" && !i.dispatchedAt ? (
@@ -3276,6 +3284,12 @@ export function QuotationSendDialog({
     </DsDialog>
   );
 }
+/** "Room 203 · Pema Wangmo" — a room's own tax invoice (2026-12-03). */
+function roomInvoiceWords(i: InvoiceSummary): string {
+  const roomNo = ((i.metadata as { roomFace?: { roomNumber?: string } } | null)?.roomFace?.roomNumber) ?? "";
+  return [roomNo ? `Room ${roomNo}` : "a room's own", i.billToName].filter(Boolean).join(" · ");
+}
+
 /** A bill goes out by email; the backend records no WhatsApp send for one. */
 export function InvoiceSendDialog({
   entry,
@@ -3293,10 +3307,12 @@ export function InvoiceSendDialog({
   const [to, setTo] = useState("");
   const [touched, setTouched] = useState(false);
   const [nightsEach, setNightsEach] = useState(false);
+  // A room's own tax invoice goes to the guest it is made out to — never the booking's address by default (2026-12-03).
+  const forRoom = !!target?.roomId;
   useEffect(() => {
     if (!target || touched) return;
-    setTo(target.dispatchedTo ?? recipient.defaultTo);
-  }, [target, touched, recipient.defaultTo]);
+    setTo(target.dispatchedTo ?? (forRoom ? "" : recipient.defaultTo));
+  }, [target, touched, recipient.defaultTo, forRoom]);
   const typed = to.trim();
   const emailish = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(typed);
   const isProforma = target?.invoiceType === "PROFORMA";
@@ -3330,7 +3346,7 @@ export function InvoiceSendDialog({
         />
       }
       title={`Send ${INVOICE_WORD[target.invoiceType] ?? "invoice"} ${billNo(target)}`}
-      caseLines={[entry.id, target.dispatchedAt ? "Already sent once — this sends it again" : "Not sent yet"]}
+      caseLines={[entry.id, ...(forRoom ? [roomInvoiceWords(target)] : []), target.dispatchedAt ? "Already sent once — this sends it again" : "Not sent yet"]}
       footer={
         <>
           <Button kind="quiet" state={send.isPending ? "inert" : "default"} onClick={onClose}>
@@ -3352,8 +3368,12 @@ export function InvoiceSendDialog({
         <label>
           Send to
           <Help label="About the address">
-            {recipient.party ? `${recipient.party} booked — the bill carries their rates.` : "The guest's email on file."} WhatsApp is not
-            recorded for a bill yet; hand it over and it stays on the booking either way.
+            {forRoom
+              ? `Made out to ${target.billToName ?? "the guest"} — type their email, or send it with none and hand it over.`
+              : recipient.party
+                ? `${recipient.party} booked — the bill carries their rates.`
+                : "The guest's email on file."}{" "}
+            WhatsApp is not recorded for a bill yet; hand it over and it stays on the booking either way.
           </Help>
         </label>
         <input className="input" value={to} onChange={(e) => { setTouched(true); setTo(e.target.value); }} placeholder="email address" />

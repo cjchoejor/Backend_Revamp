@@ -61,6 +61,7 @@ export function FolioPapersCard({ entry }: { entry: EntryDetail }) {
   const docs = (q.data?.documents ?? []).filter((d) => d.available && !(d.kind === "tax-invoice" && d.state === "ISSUED"));
   const firstReason = (q.data?.documents ?? []).find((d) => !d.available && d.unavailableReason)?.unavailableReason ?? null;
   const refreshKey = `${entry.updatedAt}|${q.data?.asAt ?? ""}`;
+  const roomInvs = (q.data?.documents ?? []).find((d) => d.kind === "tax-invoice")?.roomInvoices ?? [];
 
   return (
     <StepCard title="Bills & statements">
@@ -121,6 +122,13 @@ export function FolioPapersCard({ entry }: { entry: EntryDetail }) {
         </div>
       ) : null}
       {docs.some((d) => d.kind === "tax-invoice") ? <p className="sm meta" style={{ marginTop: 6 }}>Tax invoice — {issueWhere(entry.currentStage)}.</p> : null}
+      {/* The rooms with their own tax invoice (2026-12-03): the booking's carries the rest. They are listed with the bills. */}
+      {roomInvs.length ? (
+        <p className="sm" style={{ marginTop: 6 }} data-room-invoices>
+          Rooms with their own tax invoice: {roomInvs.map((i) => `Room ${i.roomNumber ?? "?"} (${i.invoiceNumber}, ${i.billTo ?? "—"})`).join(", ")} — the
+          booking&apos;s tax invoice carries the rest.
+        </p>
+      ) : null}
       <HelpHere label="About these bills">
         The tentative invoice shows the guest what they have been charged so far, during the stay. The master bill is the bill the
         guest signs at check-out: every charge by kind and what was paid. The tax invoice is the numbered bill for tax, issued once

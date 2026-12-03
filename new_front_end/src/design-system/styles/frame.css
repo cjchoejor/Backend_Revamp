@@ -3535,3 +3535,9 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .ds .hk-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: 13px; color: var(--ink-2); }
 .ds .hk-key > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .ds .hk-key b { color: var(--ink); }
+
+/* A room's own tax invoice (2026-12-03): listed under its room in "Who's paying for what"; not sent is red. */
+.room-inv-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 3px; font-size: 11.5px; color: var(--ink-2); }
+.room-inv-line .mono { font-family: var(--font-mono, ui-monospace, monospace); font-weight: 600; }
+.room-inv-line .room-inv-send { font-size: 11px; padding: 1px 7px; color: var(--danger); font-weight: 700; }
+.ds .room-inv-refusal { margin: var(--s2) 0 0; }

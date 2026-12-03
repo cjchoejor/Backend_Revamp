@@ -189,6 +189,8 @@ export type FolioDocumentEntry = {
     /** The address it was emailed to — null when it went out with no email. */
     dispatchedTo?: string | null;
   } | null;
+  /** The rooms' own tax invoices (2026-12-03), on the tax invoice's row. */
+  roomInvoices?: RoomInvoiceListed[];
 };
 
 export type FolioDocumentsIndex = {
@@ -287,4 +289,71 @@ export async function getSendTo(session: Session, entryId: string): Promise<Send
   const res = await fetch(`/api/entries/${entryId}/send-to`, { headers: authHeaders(session), credentials: "same-origin" });
   if (!res.ok) throw new Error(`Could not read whom the papers go to (HTTP ${res.status})`);
   return res.json();
+}
+
+// ---------------------------------------------------------------------------------------------
+// A room's own tax invoice (2026-12-03) — made out to the guest staying in the room, with its own
+// number. The backend decides what each would carry and whether it may be issued; the desk renders.
+// ---------------------------------------------------------------------------------------------
+
+export type RoomInvoiceShare = "GUEST" | "WHOLE_ROOM";
+
+export type RoomInvoiceListed = {
+  id: string;
+  invoiceNumber: string;
+  roomId: string;
+  roomNumber: string | null;
+  billTo: string | null;
+  share: RoomInvoiceShare | null;
+  total: number | null;
+  state: string;
+  pdfReady: boolean;
+  issuedAt: string | null;
+  dispatchedAt: string | null;
+  dispatchedTo: string | null;
+  replaces: string | null;
+};
+
+export type RoomInvoiceRoom = {
+  roomId: string;
+  roomNumber: string;
+  guests: Array<{ key: string; name: string; named: boolean; lead: boolean }>;
+  guestsWords: string | null;
+  defaultBillTo: string | null;
+  left: Array<{ share: RoomInvoiceShare; total: number; charges: number; refusal: string | null; code: string | null }>;
+  invoices: RoomInvoiceListed[];
+};
+
+export type RoomInvoicesView = {
+  entryId: string;
+  folioId: string | null;
+  stage: string;
+  party: string | null;
+  available: boolean;
+  unavailableReason: string | null;
+  /** Advance held for the booking and put against no room. */
+  unappliedAdvance: number;
+  rooms: RoomInvoiceRoom[];
+};
+
+export function getRoomInvoices(session: Session, entryId: string): Promise<RoomInvoicesView> {
+  return apiRequest<RoomInvoicesView>(`/api/entries/${entryId}/room-invoices`, { session });
+}
+
+/** How the room's invoice will read — composed fresh, nothing kept. */
+export function fetchRoomInvoiceDraftHtml(
+  session: Session,
+  entryId: string,
+  ask: { roomId: string; share: RoomInvoiceShare; billTo: string },
+): Promise<string> {
+  const q = new URLSearchParams({ roomId: ask.roomId, share: ask.share, billTo: ask.billTo });
+  return fetchPreviewHtml(session, `/api/entries/${entryId}/room-invoices/preview-html?${q.toString()}`, "room invoice");
+}
+
+export function issueRoomInvoice(
+  session: Session,
+  entryId: string,
+  body: { roomId: string; share?: RoomInvoiceShare; billToName: string },
+): Promise<RoomInvoiceListed> {
+  return apiRequest<RoomInvoiceListed>(`/api/entries/${entryId}/room-invoices`, { method: "POST", session, body });
 }

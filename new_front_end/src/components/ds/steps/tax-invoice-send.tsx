@@ -17,6 +17,7 @@ import { problemOfPhone } from "@/lib/ds/phone";
 import { PhoneField } from "@/components/ds/phone-field";
 import { issueFinalInvoice } from "@/lib/api/checkout";
 import { dispatchInvoice } from "@/lib/api/reservation-setup";
+import { openInvoicePdf } from "@/lib/api/documents";
 import type { EntryDetail, InvoiceSummary } from "@/types/api";
 import { Choice, DsDialog, SendPaperPanel, toastRefusal, useRefreshEntry, useReplyAsked, type PaperRef } from "./kit";
 import { useFolioIndex } from "./s8-parts";
@@ -33,6 +34,9 @@ const SEND_CHANNELS = [
   ["WHATSAPP", "WhatsApp"],
 ] as const;
 
+/** A room's own invoice is often printed and handed to the guest at the desk (2026-12-03). */
+const ROOM_CHANNELS = [...SEND_CHANNELS, ["HAND", "Handed over"]] as const;
+
 /**
  * Send the tax invoice from the payment box (2026-11-10, operator: "when send invoice is clicked, show
  * the page like how we show for other paper sends, where on the right it views the invoice and on the
@@ -44,11 +48,14 @@ export function TaxInvoiceSendDialog({
   target,
   onClose,
   onSent,
+  roomGuest,
 }: {
   entry: EntryDetail;
   target: TaxInvoiceTarget | null;
   onClose: () => void;
   onSent: () => void;
+  /** A room's own tax invoice (2026-12-03): it goes to the guest it is made out to — no agency's address by default. */
+  roomGuest?: { name: string; roomNumber: string } | null;
 }) {
   const { session } = useSession();
   const refresh = useRefreshEntry(entry.id);
@@ -56,17 +63,17 @@ export function TaxInvoiceSendDialog({
   const phoneRules = usePhoneRules();
   const replyAsked = useReplyAsked(entry.id, "FINAL_INVOICE");
   const index = useFolioIndex(entry);
-  const [channel, setChannel] = useState<"EMAIL" | "WHATSAPP">("EMAIL");
+  const [channel, setChannel] = useState<"EMAIL" | "WHATSAPP" | "HAND">("EMAIL");
   const [to, setTo] = useState("");
   const [touched, setTouched] = useState(false);
   useEffect(() => {
     if (touched) return;
-    setTo(channel === "EMAIL" ? recipient.defaultTo : recipient.phone);
-  }, [channel, touched, recipient.defaultTo, recipient.phone]);
+    setTo(roomGuest ? "" : channel === "EMAIL" ? recipient.defaultTo : recipient.phone);
+  }, [channel, touched, recipient.defaultTo, recipient.phone, roomGuest]);
   const typed = to.trim();
   const emailish = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(typed);
   const numberBad = channel === "WHATSAPP" ? problemOfPhone(phoneRules, typed) : null;
-  const ok = channel === "WHATSAPP" ? typed.length > 0 && !numberBad : emailish;
+  const ok = channel === "HAND" ? true : channel === "WHATSAPP" ? typed.length > 0 && !numberBad : emailish;
   const send = useMutation({
     mutationFn: async () => {
       let id = target?.id ?? null;
@@ -78,16 +85,24 @@ export function TaxInvoiceSendDialog({
         id = issued.id;
         number = issued.invoiceNumber ?? issued.id;
       }
-      await dispatchInvoice(session!, id, { dispatchedTo: typed, channel });
+      // Handed over: recorded as gone with no email, and the paper opened to print.
+      if (channel === "HAND") {
+        await dispatchInvoice(session!, id, { channel: "EMAIL" });
+        await openInvoicePdf(session!, id).catch(() => undefined);
+      } else {
+        await dispatchInvoice(session!, id, { dispatchedTo: typed, channel });
+      }
       return number;
     },
     onSuccess: (number) => {
       toast.success(
-        channel === "WHATSAPP"
+        channel === "HAND"
+          ? `Tax invoice ${number} recorded as handed over${roomGuest ? ` to ${roomGuest.name}` : ""}`
+          : channel === "WHATSAPP"
           ? `Tax invoice ${number} recorded as sent on WhatsApp to ${typed}`
-          : `Tax invoice ${number} sent by email to ${typed}${replyAsked ? " — their answer is awaited" : ""}`,
+          : `Tax invoice ${number} sent by email to ${typed}${replyAsked && !roomGuest ? " — their answer is awaited" : ""}`,
       );
-      refresh([["settlement-targets"], ["folio-documents", entry.id], ["entry-communications", entry.id]]);
+      refresh([["settlement-targets"], ["folio-documents", entry.id], ["entry-communications", entry.id], ["room-invoices", entry.id]]);
       onSent();
     },
     onError: (e) => {
@@ -98,8 +113,15 @@ export function TaxInvoiceSendDialog({
   const paper: PaperRef = target
     ? { kind: "invoice", id: target.id, label: `Tax invoice ${invoiceLabel(target)}`, issued: true, invoiceType: "FINAL" }
     : { kind: "folio", entryId: entry.id, doc: "tax-invoice", label: "Tax invoice · not issued yet", refreshKey: `${entry.updatedAt}|${index.data?.asAt ?? ""}` };
-  const hint =
-    channel === "WHATSAPP"
+  const hint = roomGuest
+    ? channel === "WHATSAPP"
+      ? `${roomGuest.name}'s number — send it on WhatsApp yourself; the desk records the send with this number`
+      : !typed
+        ? `type ${roomGuest.name}'s email`
+        : !emailish
+          ? "that is not an email address"
+          : `goes to ${roomGuest.name} for Room ${roomGuest.roomNumber}`
+    : channel === "WHATSAPP"
       ? recipient.phoneWhose && typed === recipient.phone
         ? `${recipient.phoneWhose} — send it on WhatsApp yourself; the desk records the send with this number`
         : "send it on WhatsApp yourself — the desk records the send with this number"
@@ -117,7 +139,11 @@ export function TaxInvoiceSendDialog({
       busy={send.isPending}
       beside={<SendPaperPanel paper={paper} nightsEach={false} />}
       title={target ? `Send tax invoice ${invoiceLabel(target)}` : "Issue and send the tax invoice"}
-      caseLines={[entry.id, target ? "Issued, not sent yet" : "Not issued yet"]}
+      caseLines={
+        roomGuest
+          ? [entry.id, `Room ${roomGuest.roomNumber} · made out to ${roomGuest.name}`, "Issued, not sent yet"]
+          : [entry.id, target ? "Issued, not sent yet" : "Not issued yet"]
+      }
       footer={
         <>
           <Button kind="quiet" state={send.isPending ? "inert" : "default"} onClick={onClose}>
@@ -131,7 +157,7 @@ export function TaxInvoiceSendDialog({
             workingLabel={target ? "Sending…" : "Issuing…"}
             onClick={() => send.mutate()}
           >
-            {target ? "Send now" : "Issue and send"}
+            {channel === "HAND" ? "Record as handed over" : target ? "Send now" : "Issue and send"}
           </Button>
         </>
       }
@@ -145,7 +171,7 @@ export function TaxInvoiceSendDialog({
       <div className="field">
         <label>Send via</label>
         <Choice
-          options={SEND_CHANNELS}
+          options={roomGuest ? ROOM_CHANNELS : SEND_CHANNELS}
           value={channel}
           onChange={(c) => {
             setChannel(c);
@@ -153,6 +179,9 @@ export function TaxInvoiceSendDialog({
           }}
         />
       </div>
+      {channel === "HAND" ? (
+        <p className="sm">The paper opens to print. It is recorded as given to {roomGuest?.name ?? "the guest"}; nothing is emailed.</p>
+      ) : (
       <div className="field">
         <label>{channel === "EMAIL" ? "Email address" : "WhatsApp number"}</label>
         {channel === "EMAIL" ? (
@@ -179,6 +208,7 @@ export function TaxInvoiceSendDialog({
         )}
         <span className="hint">{hint}</span>
       </div>
+      )}
     </DsDialog>
   );
 }

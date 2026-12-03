@@ -11,6 +11,9 @@ import { getSettlementTargets, recordTargetPayment, type SettlementTargetRow } f
 import { money } from "@/lib/desk/workspace";
 import type { EntryDetail } from "@/types/api";
 import { Help } from "@/components/ds/help";
+import { RoomInvoiceDialog, useRoomInvoices } from "@/components/ds/steps/room-invoice";
+import { TaxInvoiceSendDialog } from "@/components/ds/steps/tax-invoice-send";
+import type { RoomInvoiceListed } from "@/lib/api/documents";
 
 /**
  * "Who's paying for what" — one row per room and space, and what each still owes (PMS-237,
@@ -59,6 +62,11 @@ export function SplitSettlementBlock({
   // booking's money and must never land on a room because a form defaulted it there.
   const [advMode, setAdvMode] = useState<"" | "ALL" | "PERCENT" | "AMOUNT">("");
   const [advValue, setAdvValue] = useState("");
+  // A room's own tax invoice (2026-12-03): made from here, where a guest pays for one room.
+  const roomInvoices = useRoomInvoices(entry, !!folioId);
+  const [invoiceFor, setInvoiceFor] = useState<string | null>(null);
+  const [sending, setSending] = useState<RoomInvoiceListed | null>(null);
+  const invoicesOf = (roomId: string | null | undefined) => (roomId ? (roomInvoices.data?.rooms.find((x) => x.roomId === roomId)?.invoices ?? []) : []);
 
   const q = useQuery({
     queryKey: ["settlement-targets", folioId, entry.updatedAt],
@@ -164,10 +172,20 @@ export function SplitSettlementBlock({
       } else if (out.departureRefused) {
         toast.warning(`The money is recorded, but the room was NOT released — ${out.departureRefused}`, { duration: 12_000 });
       }
+      // The guest who paid for a room may want that room's own tax invoice (2026-12-03).
+      const paidRoom = activeRow?.kind === "ROOM" ? activeRow.roomId ?? null : null;
+      if (paidRoom && roomInvoices.data?.available) {
+        toast(`Tax invoice for ${name}?`, {
+          description: "Made out to the guest staying in it, with its own number",
+          action: { label: "Make it", onClick: () => setInvoiceFor(paidRoom) },
+          duration: 12_000,
+        });
+      }
       setCollecting(null);
       setAmount("");
       setRef("");
       invalidate();
+      void qc.invalidateQueries({ queryKey: ["room-invoices", entry.id] });
     },
     onError: (e: unknown) => toast.error(e instanceof ApiError ? e.message : (e as Error)?.message ?? "Couldn't record that payment"),
   });
@@ -253,6 +271,19 @@ export function SplitSettlementBlock({
                           <span style={{ marginLeft: 6, fontSize: 10.5, color: "var(--ink-4)" }}>
                             {r.lineCount} line{r.lineCount === 1 ? "" : "s"}
                           </span>
+                          {/* The room's own tax invoices, each with whom it is made out to and whether it went. */}
+                          {invoicesOf(r.roomId).map((inv) => (
+                            <div key={inv.id} className="room-inv-line">
+                              <span className="mono">{inv.invoiceNumber}</span> · {inv.billTo ?? "—"} · {money(inv.total ?? 0, cur)} ·{" "}
+                              {inv.dispatchedAt ? (
+                                <span className="ok-ink">{inv.dispatchedTo ? `sent to ${inv.dispatchedTo}` : "handed over"}</span>
+                              ) : (
+                                <button type="button" className="btn btn-ghost room-inv-send" onClick={() => setSending(inv)}>
+                                  Not sent · Send
+                                </button>
+                              )}
+                            </div>
+                          ))}
                         </td>
                         <td style={{ padding: "6px 10px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
                           {money(r.charges, cur)}
@@ -278,7 +309,17 @@ export function SplitSettlementBlock({
                         >
                           {done ? "paid" : money(r.outstanding, cur)}
                         </td>
-                        <td style={{ padding: "6px 10px" }}>
+                        <td style={{ padding: "6px 10px", whiteSpace: "nowrap" }}>
+                          {r.kind === "ROOM" && r.roomId && r.charges !== 0 && roomInvoices.data?.available ? (
+                            <button
+                              type="button"
+                              className="btn btn-ghost"
+                              style={{ fontSize: 11, padding: "3px 9px", marginRight: 6 }}
+                              onClick={() => setInvoiceFor(r.roomId!)}
+                            >
+                              Tax invoice
+                            </button>
+                          ) : null}
                           {!done && !settled && (
                             <button
                               type="button"
@@ -480,6 +521,17 @@ export function SplitSettlementBlock({
               </button>
             </div>
           )}
+
+          {invoiceFor ? <RoomInvoiceDialog entry={entry} roomId={invoiceFor} onClose={() => setInvoiceFor(null)} /> : null}
+          {sending ? (
+            <TaxInvoiceSendDialog
+              entry={entry}
+              target={{ id: sending.id, invoiceNumber: sending.invoiceNumber }}
+              roomGuest={{ name: sending.billTo ?? "the guest", roomNumber: sending.roomNumber ?? "" }}
+              onClose={() => setSending(null)}
+              onSent={() => setSending(null)}
+            />
+          ) : null}
 
           {settled && (
             <p style={{ fontSize: 11.5, color: "var(--ink-3)", marginTop: 8 }}>

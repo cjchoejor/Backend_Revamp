@@ -8,7 +8,9 @@ import {
   fetchInvoicePreviewHtml,
   fetchPdfBlob,
   fetchQuotationPreviewHtml,
+  fetchRoomInvoiceDraftHtml,
   type FolioDocumentKind,
+  type RoomInvoiceShare,
 } from "@/lib/api/documents";
 import { fetchTripPaperPreviewHtml } from "@/lib/api/trip-papers";
 import { PdfPages } from "./pdf-pages";
@@ -382,6 +384,32 @@ export function FolioDocumentPreview({
     <DocumentPreviewFrame
       queryKey={["folio-document-preview", entryId, kind, refreshKey, nightsEach ? "each" : "short"] as const}
       fetchHtml={() => fetchFolioDocumentPreviewHtml(session!, entryId, kind, { nightsEach })}
+      title={title}
+    />
+  );
+}
+
+/** A room's own tax invoice before it is issued (2026-12-03) — composed fresh, nothing kept. */
+export function RoomInvoiceDraftPreview({
+  entryId,
+  roomId,
+  share,
+  billTo,
+  title,
+  refreshKey,
+}: {
+  entryId: string;
+  roomId: string;
+  share: RoomInvoiceShare;
+  billTo: string;
+  title: string;
+  refreshKey: string;
+}) {
+  const { session } = useSession();
+  return (
+    <DocumentPreviewFrame
+      queryKey={["room-invoice-preview", entryId, roomId, share, billTo, refreshKey] as const}
+      fetchHtml={() => fetchRoomInvoiceDraftHtml(session!, entryId, { roomId, share, billTo })}
       title={title}
     />
   );
