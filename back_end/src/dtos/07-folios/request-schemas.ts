@@ -345,6 +345,8 @@ export const dispatchInvoiceRequestSchema = z.object({
   nightsEach: z.boolean().optional(),
   /** A proforma sent WITH the room types on an agency's or a company's booking (2026-11-13, lib/paper-room-types.ts). */
   showRoomTypes: z.boolean().optional(),
+  /** Send it again (2026-12-03): an invoice already sent goes out again — the same stored paper. */
+  again: z.boolean().optional(),
 });
 export type DispatchInvoiceRequestDto = z.infer<typeof dispatchInvoiceRequestSchema>;
 

@@ -237,11 +237,15 @@ async function dispatchInvoiceInner(
     /** WHATSAPP (2026-11-10): the desk sends it on WhatsApp itself; this records the send and the
      *  number (`dispatchedTo`) and emails nothing. EMAIL, the default, emails it. */
     channel?: "EMAIL" | "WHATSAPP";
+    /** Send it again (2026-12-03): an invoice already sent goes out again — the same stored paper. */
+    again?: boolean;
   },
 ) {
   const invoice = await prisma.invoice.findUnique({ where: { id: invoiceId } });
   if (!invoice) throw new NotFoundError("Invoice");
-  if (invoice.state !== InvoiceState.DRAFT) return invoice;
+  // Already sent: nothing happens unless the desk asked to send it again (the settlement and the
+  // other callers dispatch once; a second call from them must not email the guest twice).
+  if (invoice.state !== InvoiceState.DRAFT) return input?.again ? sendInvoiceAgain(prisma, invoice, actorId, input) : invoice;
   // A proforma prints the advance, so it does not go out before the desk says what happens to the
   // money paid before this booking was sent back (2026-11-05).
   if (invoice.invoiceType === "PROFORMA") await enforceEarlierAdvanceAnswered(prisma, invoice.entryId, invoice.folioId);
@@ -456,6 +460,64 @@ async function dispatchInvoiceInner(
   if (!via && !onWhatsApp) await sendInvoiceEmailBestEffort(prisma, actorId, result.id, recipient, { nightsEach: input?.nightsEach === true, hideRoomTypes });
 
   return result;
+}
+
+/**
+ * An invoice already sent, sent again (2026-12-03, operator: "an option to email, or save pdf as well,
+ * that can happen multiple times"). The same stored paper goes out — by email to the address typed (a
+ * room's own invoice: never the party's by default), or recorded as sent on WhatsApp. Its first send
+ * stays as it was; each send again is recorded (`INVOICE.SENT_AGAIN`), the email's own record beside it.
+ * Before this, "Send again" answered with the invoice and sent nothing.
+ */
+async function sendInvoiceAgain(
+  prisma: PrismaClient,
+  invoice: { id: string; entryId: string; invoiceType: string; state: string; invoiceNumber: string | null; roomId: string | null; billToName: string | null; supersededById: string | null; dispatchedTo: string | null },
+  actorId: string,
+  input: { dispatchedTo?: string; channel?: "EMAIL" | "WHATSAPP"; nightsEach?: boolean; showRoomTypes?: boolean; actorLevel?: string | null },
+) {
+  const ref = invoice.invoiceNumber ?? invoice.id;
+  if (invoice.state === InvoiceState.SUPERSEDED) {
+    throw new PolicyGateBlockedError(
+      "INVOICE_REPLACED",
+      `${ref} was replaced${invoice.supersededById ? ` by ${invoice.supersededById}` : ""} — send the one in force`,
+    );
+  }
+  const channel: "EMAIL" | "WHATSAPP" = input.channel === "WHATSAPP" ? "WHATSAPP" : "EMAIL";
+  let to: string;
+  if (channel === "WHATSAPP") {
+    const phone = cleanPhone(input.dispatchedTo, "The WhatsApp number");
+    if (!phone) throw new ValidationError("Put in the WhatsApp number it was sent to");
+    to = phone;
+  } else {
+    const typed = input.dispatchedTo?.trim() || null;
+    const r = invoice.roomId
+      ? { to: typed, greetName: invoice.billToName?.trim() || "Guest", skipReason: null }
+      : await resolveInvoiceRecipient(prisma, invoice.entryId, typed);
+    if (!r.to) throw new ValidationError("Type the email address to send it to");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.to)) throw new ValidationError(`"${r.to}" is not an email address`);
+    const hideRoomTypes =
+      invoice.invoiceType === "PROFORMA" ? await resolveRoomTypesFace(prisma, invoice.entryId, input.showRoomTypes, input.actorLevel) : false;
+    await sendInvoiceEmailBestEffort(prisma, actorId, invoice.id, { to: r.to, greetName: r.greetName, skipReason: null }, { nightsEach: input.nightsEach === true, hideRoomTypes });
+    to = r.to;
+  }
+  const entry = await prisma.entry.findUnique({ where: { id: invoice.entryId }, select: { currentStage: true, inquiryId: true } });
+  await prisma.traceEvent.create({
+    data: {
+      eventType: "INVOICE.SENT_AGAIN",
+      actorId,
+      actorLevel: "SYSTEM",
+      entityType: "Invoice",
+      entityId: invoice.id,
+      operation: "DISPATCH",
+      timestamp: new Date(),
+      stageContext: entry?.currentStage ?? null,
+      inquiryId: entry?.inquiryId ?? null,
+      entryId: invoice.entryId,
+      payload: { invoiceId: invoice.id, invoiceType: invoice.invoiceType, channel, to, roomId: invoice.roomId, billTo: invoice.billToName },
+      createdBy: actorId,
+    } as Prisma.TraceEventUncheckedCreateInput,
+  });
+  return invoice;
 }
 
 async function sendInvoiceEmailBestEffort(

@@ -131,6 +131,26 @@ function newestFinalInvoice(folio: Context["folio"]) {
   return (folio?.invoices ?? []).find((i) => i.invoiceType === "FINAL" && i.state !== "SUPERSEDED" && !i.roomId) ?? null;
 }
 
+/** "Room 502" · "Rooms 502 and 601" · "Rooms 502, 503 and 601". */
+function roomsListWords(nos: readonly string[]): string {
+  const sorted = [...new Set(nos)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  if (sorted.length === 1) return `Room ${sorted[0]}`;
+  return `Rooms ${sorted.slice(0, -1).join(", ")} and ${sorted[sorted.length - 1]}`;
+}
+
+/** "For Rooms 502 and 601 — Room 501 has its own": what the booking's tax invoice carries beside the rooms' own. */
+function restOfBookingWords(
+  linesLeft: ReadonlyArray<{ roomId: string | null; room?: { roomNumber: string } | null }>,
+  roomInvoices: ReadonlyArray<{ room?: { roomNumber: string } | null }>,
+): string {
+  const left = linesLeft.map((l) => l.room?.roomNumber).filter((n): n is string => !!n);
+  const noRoom = linesLeft.some((l) => !l.roomId);
+  const parts = [left.length ? roomsListWords(left) : null, noRoom ? "the charges on no room" : null].filter(Boolean).join(" and ");
+  const own = roomInvoices.map((i) => i.room?.roomNumber).filter((n): n is string => !!n);
+  const ownWords = own.length ? `${roomsListWords(own)} ${new Set(own).size === 1 ? "has its" : "have their"} own` : "";
+  return [parts ? `For ${parts}` : "Nothing left for it", ownWords].filter(Boolean).join(" — ");
+}
+
 /** The rooms' own tax invoices in force, room by room (2026-12-03). */
 function roomInvoicesOf(folio: Context["folio"]) {
   return (folio?.invoices ?? [])
@@ -295,10 +315,13 @@ export async function listFolioDocuments(prisma: PrismaClient, entryId: string):
   const leftForBooking = folio ? scopeForTaxInvoice({}, folio) : null;
   const allOnRoomInvoices = !!leftForBooking?.hasRoomInvoices && leftForBooking.lines.length === 0;
   const draftAvailable = !finalInvoice && !!folio && hasLines && !allOnRoomInvoices && (live || !!sealedAt || shareSettled);
+  // Beside the rooms' own (2026-12-03, operator: "after paid and invoice has been issued its still
+  // draft?"): the draft is the BOOKING's invoice for what the rooms' own do not carry, and says so.
+  const rest = leftForBooking?.hasRoomInvoices && !finalInvoice ? restOfBookingWords(leftForBooking.lines, roomInvoicesOf(folio)) : null;
   const tax: FolioDocumentEntry = {
     kind: "tax-invoice",
-    title: "Tax invoice",
-    subtitle: "The numbered bill for tax",
+    title: rest ? "Booking's tax invoice" : "Tax invoice",
+    subtitle: rest ?? "The numbered bill for tax",
     purpose: finalInvoice
       ? "The numbered bill for tax, issued once and never changed. Every copy is the same original."
       : "How the tax invoice will read — to check the name, the tax number and the charges before it is issued. It gets its number when the bill is settled, and is not handed to the guest before then.",
