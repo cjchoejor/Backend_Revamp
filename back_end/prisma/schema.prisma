@@ -1675,6 +1675,8 @@ model Room {
   folioLines                FolioLine[]
   payments                  PaymentRecord[]
   advanceApplications       AdvanceApplication[]
+  /// A room's own tax invoices (2026-12-03).
+  invoices                  Invoice[]
   roomMoveLegsFrom          RoomMoveLeg[]              @relation("RoomMoveLegFrom")
   apartmentExtraBeds        ApartmentExtraBed[]
   roomMoveLegsTo            RoomMoveLeg[]              @relation("RoomMoveLegTo")
@@ -2071,6 +2073,25 @@ model Invoice {
   metadata       Json?
   createdAt      DateTime     @default(now())
 
+  // === A room's own tax invoice (2026-12-03, operator: "customers ask for different invoice per
+  // room … with the guest name directed to the person staying in that room") ===
+  /// The room this tax invoice is for. Null on the booking's own invoice (and every other kind).
+  roomId                String?
+  room                  Room?    @relation(fields: [roomId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  /// The ledger lines a room's invoice carries, fixed at issue — each charge with its own service
+  /// charge and GST. The booking's invoice carries every line no room's invoice in force carries
+  /// (lib/room-tax-invoices.ts), so no line is on two tax invoices.
+  folioLineIds          String[] @default([])
+  /// The payments for the room it lists, fixed at issue.
+  paymentIds            String[] @default([])
+  /// The advance put against the room that it lists, fixed at issue.
+  advanceApplicationIds String[] @default([])
+  /// The name it is made out to: the guest staying in the room, as the desk chose.
+  billToName            String?
+  /// "GUEST" — only what the guest pays; "WHOLE_ROOM" — everything on the room (an agency's or a
+  /// company's booking, the desk's choice).
+  roomShare             String?
+
   // === PDF artifact (write-once, checksum-verified) ===
   // Populated when the PROFORMA (S3) / FINAL (S8/S9) PDF is rendered. The stored file is
   // legally authoritative — the guest received THIS file, byte-for-byte. Never re-render
@@ -2090,6 +2111,7 @@ model Invoice {
   interimPaymentRequest InterimPaymentRequest?
 
   @@index([documentNumber])
+  @@index([folioId, roomId])
   @@map("invoices")
 }
 

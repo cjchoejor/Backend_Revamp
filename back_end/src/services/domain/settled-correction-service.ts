@@ -27,6 +27,7 @@ import { folioNetBalance, recomputeFolioOutstandingBalance } from "../../lib/fol
 import { computeNetForBillingModel, computeOutstandingForBillingModel } from "../../lib/folio-outstanding-per-billing-model.js";
 import { round2, toDecimal } from "../../lib/money.js";
 import { updateIssuedInvoice } from "../../policies/31-invoice-integrity/p68-invoice-immutability.js";
+import { salesTaxCorrectionDescription, serviceChargeCorrectionDescription } from "../../lib/folio-tax-lines.js";
 
 type Tx = Prisma.TransactionClient;
 
@@ -72,13 +73,41 @@ function invoiceCovers(invoiceBucket: string | null, bucket: string) {
   return !invoiceBucket || invoiceBucket === bucket;
 }
 
-/** The tax invoices in force that a correction on `bucket` changes. */
-export async function coveringTaxInvoices(db: PrismaClient | Tx, folioId: string, bucket: string) {
+/**
+ * The tax invoices in force that a correction on `bucket` changes. A charge on a room's own tax
+ * invoice (2026-12-03) changes that invoice only; any other charge, the booking's own (or its
+ * payer's share invoice) — never a room's.
+ */
+export async function coveringTaxInvoices(db: PrismaClient | Tx, folioId: string, bucket: string, originalLineId?: string | null) {
   const all = await db.invoice.findMany({
     where: { folioId, invoiceType: InvoiceType.FINAL, state: { not: InvoiceState.SUPERSEDED } },
     orderBy: { createdAt: "asc" },
   });
-  return all.filter((i) => invoiceCovers(i.billingModel, bucket));
+  if (originalLineId) {
+    const onRoom = all.filter((i) => i.roomId && i.folioLineIds.includes(originalLineId));
+    if (onRoom.length) return onRoom;
+  }
+  return all.filter((i) => !i.roomId && invoiceCovers(i.billingModel, bucket));
+}
+
+/** The correction's own lines — the correction and the service charge and GST it moved. */
+async function correctionFamilyIds(tx: Tx, folioId: string, originalLineId: string, correctionLineId: string): Promise<string[]> {
+  const [original, correction] = await Promise.all([
+    tx.folioLine.findUnique({ where: { id: originalLineId }, select: { description: true, roomId: true } }),
+    tx.folioLine.findUnique({ where: { id: correctionLineId }, select: { createdAt: true, chargeDate: true } }),
+  ]);
+  if (!original || !correction) return [correctionLineId];
+  const taxes = await tx.folioLine.findMany({
+    where: {
+      folioId,
+      roomId: original.roomId,
+      chargeDate: correction.chargeDate,
+      createdAt: { gte: correction.createdAt },
+      description: { in: [serviceChargeCorrectionDescription(original.description), salesTaxCorrectionDescription(original.description)] },
+    },
+    select: { id: true },
+  });
+  return [correctionLineId, ...taxes.map((t) => t.id).filter((id) => id !== correctionLineId)];
 }
 
 /** "the guest" · the agency's name · the company's name. */
@@ -223,17 +252,25 @@ export async function afterSettledCorrectionTx(
   }
 
   // 4. The tax invoices that cover this share and already went out (or were printed): replaced.
-  const covering = await coveringTaxInvoices(tx, input.folioId, bucket);
+  const covering = await coveringTaxInvoices(tx, input.folioId, bucket, input.originalLineId);
   const invoicesReplaced: SettledCorrectionOutcome["invoicesReplaced"] = [];
   const invoicesCarry: string[] = [];
   for (const old of covering) {
     const oldRef = old.invoiceNumber ?? old.id;
-    if (!old.dispatchedAt && !old.pdfStorageKey) {
+    // A room's own invoice carries the lines it was issued with, so it is always made again.
+    if (!old.roomId && !old.dispatchedAt && !old.pdfStorageKey) {
       invoicesCarry.push(oldRef);
       continue;
     }
     const newId = await allocateReadableId(tx, "INVOICE" as const, now);
     const oldMeta = (old.metadata ?? {}) as Record<string, unknown>;
+    // A room's own invoice (2026-12-03): the lines it carried and the correction's own.
+    const roomLineIds = old.roomId
+      ? [...old.folioLineIds, ...(await correctionFamilyIds(tx, input.folioId, input.originalLineId, input.correctionLineId)).filter((id) => !old.folioLineIds.includes(id))]
+      : null;
+    const roomTotal = roomLineIds
+      ? (await tx.folioLine.aggregate({ where: { id: { in: roomLineIds } }, _sum: { amount: true } }))._sum.amount
+      : null;
     const group = ["groupBooking", "roomCount", "guestCount", "groupLeader"].reduce<Record<string, unknown>>((acc, k) => {
       if (oldMeta[k] !== undefined) acc[k] = oldMeta[k];
       return acc;
@@ -247,7 +284,21 @@ export async function afterSettledCorrectionTx(
         state: InvoiceState.DRAFT,
         templateKey: old.templateKey,
         billingModel: old.billingModel,
-        totalAmount: old.billingModel ? await computeOutstandingForBillingModel(tx, input.folioId, old.billingModel) : undefined,
+        totalAmount: roomLineIds
+          ? round2(toDecimal(roomTotal))
+          : old.billingModel
+            ? await computeOutstandingForBillingModel(tx, input.folioId, old.billingModel)
+            : undefined,
+        ...(old.roomId
+          ? {
+              roomId: old.roomId,
+              folioLineIds: roomLineIds!,
+              paymentIds: old.paymentIds,
+              advanceApplicationIds: old.advanceApplicationIds,
+              billToName: old.billToName,
+              roomShare: old.roomShare,
+            }
+          : {}),
         issuedAt: now,
         issuedBy: input.actor.actorId,
         versionNumber: (old.versionNumber ?? 1) + 1,
@@ -260,6 +311,7 @@ export async function afterSettledCorrectionTx(
           correctionLineId: input.correctionLineId,
           reason: input.reason,
           ...(old.billingModel ? { billingModel: old.billingModel } : {}),
+          ...(old.roomId && oldMeta.roomFace ? { roomFace: oldMeta.roomFace } : {}),
         } as Prisma.InputJsonValue,
       },
     });

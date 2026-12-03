@@ -7,7 +7,12 @@ import { StageGateBlockedError, ValidationError } from "../../lib/errors.js";
  */
 export function enforceInvoicesDispatchedForS9Closure(input: { draftInvoice: unknown | null | undefined }) {
   if (!input.draftInvoice) return;
-  throw new StageGateBlockedError("A tax invoice has not gone out yet — send it before sealing", "INVOICE_NOT_DISPATCHED");
+  // Named, and a room's own by its room (2026-12-03), so the desk knows which one to send.
+  const inv = input.draftInvoice as { id?: string; invoiceNumber?: string | null; roomId?: string | null; billToName?: string | null; metadata?: unknown };
+  const ref = inv.invoiceNumber ?? inv.id ?? "";
+  const roomNo = (inv.metadata as { roomFace?: { roomNumber?: string } } | null)?.roomFace?.roomNumber;
+  const what = inv.roomId ? `Room ${roomNo ?? "?"}'s tax invoice ${ref}${inv.billToName ? ` (made out to ${inv.billToName})` : ""}` : ref ? `The tax invoice ${ref}` : "A tax invoice";
+  throw new StageGateBlockedError(`${what} has not gone out yet — send it, or record it as handed over, before sealing`, "INVOICE_NOT_DISPATCHED");
 }
 
 export function enforceGovernmentInvoicePaymentTrackedForS9Closure(input: {

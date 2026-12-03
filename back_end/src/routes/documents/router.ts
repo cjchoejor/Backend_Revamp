@@ -11,7 +11,9 @@ import { resolveSendTo } from "../../lib/send-to.js";
 import { Router } from "express";
 import { prisma } from "../../db.js";
 import { requireActorLevel } from "../../middleware/auth.js";
-import { NotFoundError } from "../../lib/errors.js";
+import { NotFoundError, ValidationError } from "../../lib/errors.js";
+import { ROOM_INVOICE_SHARES, isRoomInvoiceShare } from "../../lib/room-tax-invoices.js";
+import { issueRoomInvoice, listRoomInvoices, renderRoomInvoiceDraftHtml } from "../../services/domain/room-invoice-service.js";
 import { readDocument } from "../../lib/document-storage.js";
 import { generateOrLoadQuotationPdf, quotationPriceLines, renderQuotationPdfFace, renderQuotationPreviewHtml } from "../../services/domain/quotation-pdf-service.js";
 import { entryNightsShorten, readNightsMode } from "../../lib/room-nights-for-entry.js";
@@ -416,6 +418,60 @@ documentsRouter.get("/entries/:id/folio-documents/:kind/pdf", requireActorLevel(
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "no-store");
     res.send(bytes);
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * A room's own tax invoice (2026-12-03, operator: "customers … ask for different invoice per room …
+ * with the guest name directed to the person staying in that room"). From Stay to Closed:
+ *   GET  /api/entries/:id/room-invoices                — every room: who is in it, what is left to invoice, its invoices
+ *   GET  /api/entries/:id/room-invoices/preview-html   — ?roomId=&share=GUEST|WHOLE_ROOM&billTo= — the draft
+ *   POST /api/entries/:id/room-invoices                — {roomId, share?, billToName} — issued with its own number
+ * Sent from its own row like the booking's (`POST /api/invoices/:id/dispatch`).
+ */
+documentsRouter.get("/entries/:id/room-invoices", requireActorLevel("L1"), async (req, res, next) => {
+  try {
+    res.setHeader("Cache-Control", "no-store");
+    res.json(await listRoomInvoices(prisma, req.params.id));
+  } catch (e) {
+    next(e);
+  }
+});
+
+documentsRouter.get("/entries/:id/room-invoices/preview-html", requireActorLevel("L1"), async (req, res, next) => {
+  try {
+    const roomId = typeof req.query.roomId === "string" ? req.query.roomId : "";
+    if (!roomId) throw new ValidationError("Pick the room the invoice is for");
+    const share = isRoomInvoiceShare(req.query.share) ? req.query.share : null;
+    const billTo = typeof req.query.billTo === "string" ? req.query.billTo : null;
+    const { html } = await renderRoomInvoiceDraftHtml(prisma, req.params.id, { roomId, share, billToName: billTo });
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "no-store");
+    res.send(html);
+  } catch (e) {
+    next(e);
+  }
+});
+
+const issueRoomInvoiceSchema = z.object({
+  roomId: z.string().trim().min(1, "Pick the room the invoice is for"),
+  share: z.enum(ROOM_INVOICE_SHARES).optional(),
+  billToName: z.string().trim().min(1, "Type the name the invoice is made out to").max(120, "The name is too long — keep it under 120 letters"),
+});
+
+documentsRouter.post("/entries/:id/room-invoices", requireActorLevel("L1"), validateBody(issueRoomInvoiceSchema), async (req, res, next) => {
+  try {
+    const body = req.body as z.infer<typeof issueRoomInvoiceSchema>;
+    const out = await issueRoomInvoice(
+      prisma,
+      req.params.id,
+      { actorId: req.actor?.actorId ?? "SYSTEM", actorLevel: req.actor?.level ?? "L1" },
+      { roomId: body.roomId, share: body.share ?? null, billToName: body.billToName },
+    );
+    res.status(201).json(out);
   } catch (e) {
     next(e);
   }

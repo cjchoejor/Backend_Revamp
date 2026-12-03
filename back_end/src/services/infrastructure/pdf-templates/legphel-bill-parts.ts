@@ -143,6 +143,10 @@ export function paymentWords(p: {
 }): { how: string; detail: string | null } {
   const method = p.method ? (METHOD_WORDS[p.method] ?? p.method.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase())) : "Payment";
   if (p.tripMove) return { how: p.direction === "OUT" ? "Moved to another stay of the trip" : "Moved from another stay of the trip", detail: null };
+  // A room's own tax invoice (2026-12-03): the advance paid for the booking, put against this room;
+  // and on the booking's invoice, the same advance leaving for that room's own invoice.
+  if (p.method === "ADVANCE_FOR_THIS_ROOM") return { how: p.direction === "OUT" ? "Advance taken back from this room" : "Advance paid earlier, put against this room", detail: null };
+  if (p.method === "ADVANCE_TO_ROOM_INVOICE") return { how: p.direction === "OUT" ? "Advance used on a room's own invoice" : "Advance given back from a room's own invoice", detail: p.reference };
   // A charge on the agency's share corrected after settlement, before the agency paid (2026-11-26).
   if (p.direction === "OUT" && p.method === "VOUCHER") return { how: "Agency voucher reduced", detail: null };
   const how = [p.direction === "OUT" ? `Refund · ${method.toLowerCase()}` : method, p.bankName].filter(Boolean).join(" · ");

@@ -24,6 +24,7 @@ import { emailsGoAfterAnswer, runAfterAnswer } from "../../lib/outbox.js";
 import { renderFolioStatementEmail } from "../infrastructure/stage-email-templates.js";
 import { cleanPhone } from "../../lib/phone-numbers.js";
 import { resolveInvoiceRecipient } from "./s9-service.js";
+import { isRoomInvoiceInForce, scopeForTaxInvoice } from "../../lib/room-tax-invoices.js";
 import {
   buildFinalInvoiceFigures,
   composeTaxInvoiceHtml,
@@ -87,8 +88,9 @@ const CONTEXT_INCLUDE = {
     include: {
       lines: { include: { room: { select: { roomNumber: true } } } },
       payments: true,
-      invoices: { orderBy: { createdAt: "desc" as const } },
+      invoices: { orderBy: { createdAt: "desc" as const }, include: { room: { select: { roomNumber: true } } } },
       writeOffRecords: true,
+      advanceApplications: { include: { room: { select: { roomNumber: true } } } },
     },
   },
   roomAssignments: { include: { room: { select: { roomNumber: true } } } },
@@ -124,8 +126,16 @@ function roomNumbersOf(entry: Context): string[] {
   );
 }
 
+/** The booking's own tax invoice in force — never a room's own (2026-12-03). */
 function newestFinalInvoice(folio: Context["folio"]) {
-  return (folio?.invoices ?? []).find((i) => i.invoiceType === "FINAL" && i.state !== "SUPERSEDED") ?? null;
+  return (folio?.invoices ?? []).find((i) => i.invoiceType === "FINAL" && i.state !== "SUPERSEDED" && !i.roomId) ?? null;
+}
+
+/** The rooms' own tax invoices in force, room by room (2026-12-03). */
+function roomInvoicesOf(folio: Context["folio"]) {
+  return (folio?.invoices ?? [])
+    .filter((i) => isRoomInvoiceInForce(i))
+    .sort((a, b) => (a.room?.roomNumber ?? "").localeCompare(b.room?.roomNumber ?? "", undefined, { numeric: true }) || a.createdAt.getTime() - b.createdAt.getTime());
 }
 
 /** Sealed Master Bill reprints so far — the ordinal the NEXT print carries (first print = 0). */
@@ -154,6 +164,8 @@ export type FolioDocumentEntry = {
   frozenAt: string | null;
   /** The last time the desk sent it (2026-11-10): by email or recorded as sent on WhatsApp. */
   sent: { at: string; channel: "EMAIL" | "WHATSAPP"; to: string | null } | null;
+  /** The rooms' own tax invoices (2026-12-03) — listed under the tax invoice. */
+  roomInvoices?: RoomInvoiceListed[];
   /** Issued tax invoice: the Invoice row to open via `/api/invoices/:id/pdf`. */
   invoice: {
     id: string;
@@ -166,6 +178,55 @@ export type FolioDocumentEntry = {
     dispatchedTo: string | null;
   } | null;
 };
+
+export type RoomInvoiceListed = {
+  id: string;
+  invoiceNumber: string;
+  roomId: string;
+  roomNumber: string | null;
+  billTo: string | null;
+  share: string | null;
+  total: number | null;
+  state: string;
+  pdfReady: boolean;
+  issuedAt: string | null;
+  dispatchedAt: string | null;
+  dispatchedTo: string | null;
+  replaces: string | null;
+};
+
+export function roomInvoiceListed(i: {
+  id: string;
+  invoiceNumber: string | null;
+  roomId: string | null;
+  room?: { roomNumber: string } | null;
+  billToName: string | null;
+  roomShare: string | null;
+  totalAmount: unknown;
+  state: string;
+  pdfStorageKey: string | null;
+  issuedAt: Date | null;
+  dispatchedAt: Date | null;
+  dispatchedTo: string | null;
+  metadata: unknown;
+}): RoomInvoiceListed {
+  const replaces = (i.metadata as { replaces?: unknown } | null)?.replaces;
+  return {
+    id: i.id,
+    invoiceNumber: i.invoiceNumber ?? i.id,
+    roomId: i.roomId ?? "",
+    roomNumber: i.room?.roomNumber ?? null,
+    billTo: i.billToName ?? null,
+    share: i.roomShare ?? null,
+    total: i.totalAmount == null ? null : Number(toDecimal(i.totalAmount as never).toFixed(2)),
+    state: i.state,
+    pdfReady: !!i.pdfStorageKey,
+    issuedAt: i.issuedAt?.toISOString() ?? null,
+    dispatchedAt: i.dispatchedAt?.toISOString() ?? null,
+    dispatchedTo: i.dispatchedTo ?? null,
+    replaces: typeof replaces === "string" ? replaces : null,
+  };
+}
 
 export type FolioDocumentsIndex = {
   entryId: string;
@@ -230,7 +291,10 @@ export async function listFolioDocuments(prisma: PrismaClient, entryId: string):
     invoice: null,
   };
 
-  const draftAvailable = !finalInvoice && !!folio && hasLines && (live || !!sealedAt || shareSettled);
+  // Every charge on the rooms' own tax invoices (2026-12-03): the booking's has nothing left to carry.
+  const leftForBooking = folio ? scopeForTaxInvoice({}, folio) : null;
+  const allOnRoomInvoices = !!leftForBooking?.hasRoomInvoices && leftForBooking.lines.length === 0;
+  const draftAvailable = !finalInvoice && !!folio && hasLines && !allOnRoomInvoices && (live || !!sealedAt || shareSettled);
   const tax: FolioDocumentEntry = {
     kind: "tax-invoice",
     title: "Tax invoice",
@@ -239,11 +303,16 @@ export async function listFolioDocuments(prisma: PrismaClient, entryId: string):
       ? "The numbered bill for tax, issued once and never changed. Every copy is the same original."
       : "How the tax invoice will read — to check the name, the tax number and the charges before it is issued. It gets its number when the bill is settled, and is not handed to the guest before then.",
     available: !!finalInvoice || draftAvailable,
-    unavailableReason: finalInvoice ? null : noFolio ?? notLive ?? (!hasLines ? "Nothing charged on the bill yet." : null),
+    unavailableReason: finalInvoice
+      ? null
+      : noFolio ??
+        notLive ??
+        (!hasLines ? "Nothing charged on the bill yet." : allOnRoomInvoices ? "Every charge on the bill is on the rooms' own tax invoices." : null),
     state: finalInvoice ? "ISSUED" : draftAvailable ? "DRAFT" : "NONE",
     reprintCount: null,
     frozenAt: null,
     sent: null,
+    roomInvoices: roomInvoicesOf(folio).map(roomInvoiceListed),
     invoice: finalInvoice
       ? {
           id: finalInvoice.id,
@@ -274,7 +343,10 @@ export async function listFolioDocuments(prisma: PrismaClient, entryId: string):
 
 type Composed = {
   entry: Context;
+  /** The whole bill — the master bill and the tentative invoice. */
   figures: FinalInvoiceFigures;
+  /** What the booking's own tax invoice carries: the bill less the rooms' own invoices (2026-12-03). */
+  taxFigures: FinalInvoiceFigures;
   rates: { gstRate: number; svcRate: number };
   hotel: Awaited<ReturnType<typeof loadHotelProfileForRender>>;
   account: string;
@@ -294,10 +366,9 @@ async function compose(prisma: PrismaClient, entryId: string, opts?: { nightsMod
   if (!entry.folio) throw new ValidationError("This booking has no bill yet.");
   const [hotel, { gstRate, serviceChargeRate: svcRate }] = await Promise.all([loadHotelProfileForRender(prisma), resolveChargeRates(prisma)]);
   const stay = stayFrame(entry);
-  const figures = buildFinalInvoiceFigures(
-    { billingModel: null, folio: entry.folio },
-    { gstRate, svcRate, nights: Math.max(1, stay.nights ?? 1), nightlyRate: 0, nightsMode: opts?.nightsMode ?? "SHORT" },
-  );
+  const figuresOpts = { gstRate, svcRate, nights: Math.max(1, stay.nights ?? 1), nightlyRate: 0, nightsMode: opts?.nightsMode ?? "SHORT" } as const;
+  const figures = buildFinalInvoiceFigures({ billingModel: null, folio: { ...entry.folio, invoices: [], advanceApplications: [] } }, figuresOpts);
+  const taxFigures = buildFinalInvoiceFigures({ billingModel: null, folio: entry.folio }, figuresOpts);
   const parties = taxInvoicePartiesFromEntry(entry);
   const assigned = await assignedRoomNights(prisma, entryId, stay).catch(() => []);
   const stayOutcome = await stayOutcomeRows(prisma, entryId).catch(() => null);
@@ -306,6 +377,7 @@ async function compose(prisma: PrismaClient, entryId: string, opts?: { nightsMod
     roomsLine: assigned.length ? roomsWithNightsLine(assigned, opts?.nightsMode ?? "SHORT") : null,
     entry,
     figures,
+    taxFigures,
     rates: { gstRate, svcRate },
     hotel,
     account: parties.billedTo,
@@ -434,9 +506,12 @@ function renderTaxInvoiceDraft(c: Composed): string {
       { invoiceId: issued.id },
     );
   }
+  if (c.taxFigures.rows.length === 0 && (c.entry.folio?.invoices ?? []).some((i) => isRoomInvoiceInForce(i))) {
+    throw new ValidationError("Every charge on the bill is on the rooms' own tax invoices — the booking's has nothing left to carry.");
+  }
   return composeTaxInvoiceHtml({
     hotel: c.hotel,
-    figures: c.figures,
+    figures: c.taxFigures,
     parties: taxInvoicePartiesFromEntry(c.entry),
     bookingRef: c.entry.id,
     folioId: c.entry.folio?.id ?? null,

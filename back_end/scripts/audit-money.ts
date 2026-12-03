@@ -33,6 +33,8 @@
  *   D. Night coverage: completed stays (S8/S9/CLOSED) missing a room charge for a stay night
  *   E. Interim requests & invoices: dueNow = max(0, ask − received); INTERIM invoice amount =
  *      request.dueNow; PAID backed by linked payments; broken supersede chains
+ *      E5 (2026-12-03): a room's own tax invoice — no line on two tax invoices in force, only its
+ *      own room's lines and payments, its total equal to its lines
  *   F. Cross-links: credit-extension records and interim-linked payments pointing at real rows
  *   G. Billing-summary reconciliation for ACTIVE entries (billed = Σ lines; base+SC+GST = total;
  *      per-room buckets + unassigned = whole)
@@ -531,6 +533,51 @@ async function main() {
   for (const inv of allInvoices) {
     if (inv.totalAmount != null && D(inv.totalAmount).lt(0)) add("WARN", "E4_NEGATIVE_INVOICE", inv.id, `${inv.invoiceType} totalAmount ${money(D(inv.totalAmount))}`);
     if (inv.supersededById && !invoiceIds.has(inv.supersededById)) add("WARN", "E4_BROKEN_SUPERSEDE", inv.id, `supersededById ${inv.supersededById} does not exist`);
+  }
+
+  // E5 — a room's own tax invoice (2026-12-03). Tested on what is stored, not on the rule that chose the
+  // lines: no ledger line is on two tax invoices in force, a room's invoice lists only its own room's
+  // lines and payments, and its total is what those lines add up to.
+  const roomInvoices = await prisma.invoice.findMany({
+    where: { invoiceType: "FINAL", state: { not: "SUPERSEDED" }, roomId: { not: null } },
+    select: { id: true, folioId: true, roomId: true, folioLineIds: true, paymentIds: true, totalAmount: true },
+  });
+  if (roomInvoices.length) {
+    const onRoomInvoice = new Map<string, string>();
+    const folioLinesOf = new Map<string, Map<string, { roomId: string | null; amount: Prisma.Decimal }>>();
+    for (const inv of roomInvoices) {
+      if (!folioLinesOf.has(inv.folioId)) {
+        const ls = await prisma.folioLine.findMany({ where: { folioId: inv.folioId }, select: { id: true, roomId: true, amount: true } });
+        folioLinesOf.set(inv.folioId, new Map(ls.map((l) => [l.id, { roomId: l.roomId, amount: l.amount }])));
+      }
+      const lines = folioLinesOf.get(inv.folioId)!;
+      let total = ZERO;
+      for (const id of inv.folioLineIds) {
+        const l = lines.get(id);
+        if (!l) {
+          add("CRITICAL", "E5_ROOM_INVOICE_LINE_MISSING", inv.id, `lists line ${id}, which is not on its bill`);
+          continue;
+        }
+        if (l.roomId !== inv.roomId) add("CRITICAL", "E5_ROOM_INVOICE_WRONG_ROOM", inv.id, `lists line ${id}, which is not on its room`);
+        const other = onRoomInvoice.get(id);
+        if (other) add("CRITICAL", "E5_LINE_ON_TWO_INVOICES", inv.id, `line ${id} is also on ${other}`);
+        onRoomInvoice.set(id, inv.id);
+        total = total.add(D(l.amount));
+      }
+      if (inv.totalAmount != null && !near(D(inv.totalAmount), total, 0.005)) {
+        add("CRITICAL", "E5_ROOM_INVOICE_TOTAL", inv.id, `total ${money(D(inv.totalAmount))} ≠ its lines ${money(total)}`);
+      }
+      if (inv.paymentIds.length) {
+        const pays = await prisma.paymentRecord.findMany({ where: { id: { in: inv.paymentIds } }, select: { id: true, roomId: true, folioId: true } });
+        for (const p of pays) if (p.roomId !== inv.roomId || p.folioId !== inv.folioId) add("CRITICAL", "E5_ROOM_INVOICE_WRONG_ROOM", inv.id, `lists payment ${p.id}, which is not for its room`);
+      }
+    }
+    // The booking's own invoices printed so far: none of their charges is on a room's own.
+    const bookingLines = await prisma.invoiceLine.findMany({
+      where: { folioLineId: { in: [...onRoomInvoice.keys()] }, invoice: { invoiceType: "FINAL", state: { not: "SUPERSEDED" }, roomId: null } },
+      select: { folioLineId: true, invoiceId: true },
+    });
+    for (const bl of bookingLines) add("CRITICAL", "E5_LINE_ON_TWO_INVOICES", bl.invoiceId, `line ${bl.folioLineId} is also on ${onRoomInvoice.get(bl.folioLineId!)}`);
   }
 
   // ── F — cross-links ─────────────────────────────────────────────────────────────────────

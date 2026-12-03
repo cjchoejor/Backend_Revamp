@@ -1,3 +1,4 @@
+import { enforceBookingInvoiceHasCharges } from "../../lib/room-tax-invoices.js";
 import { nuWords } from "./checkin-payment-service.js";
 import { paperNumber, printedProformaNumber, printedQuotationNumber, proformaNumberOf } from "../../lib/document-numbers.js";
 import { cleanPaymentBank } from "../../lib/payment-bank.js";
@@ -118,8 +119,11 @@ export async function issueInvoiceAtS9(
   // a charge corrected after settlement: "a new tax invoice replacing the old one"; the same holds
   // for a charge found after departure). The old one keeps the figures it went out with — one sent
   // on WhatsApp and never made into a PDF is made now — and is marked replaced, pointing at the new.
+  // The rooms' own tax invoices may already carry every charge (2026-12-03).
+  await enforceBookingInvoiceHasCharges(prisma, folioId, targetBucket);
+  // The booking's own invoice is replaced — never a room's own (2026-12-03).
   const earlier = await prisma.invoice.findMany({
-    where: { folioId, invoiceType: InvoiceType.FINAL, state: { not: InvoiceState.SUPERSEDED }, billingModel: targetBucket },
+    where: { folioId, invoiceType: InvoiceType.FINAL, state: { not: InvoiceState.SUPERSEDED }, billingModel: targetBucket, roomId: null },
     orderBy: { createdAt: "asc" },
   });
   if (earlier.some((i) => i.dispatchedAt && !i.pdfStorageKey)) {
@@ -253,11 +257,16 @@ async function dispatchInvoiceInner(
   const whatsAppTo = onWhatsApp ? cleanPhone(input?.dispatchedTo, "The WhatsApp number") : null;
   if (onWhatsApp && !whatsAppTo) throw new ValidationError("Put in the WhatsApp number it was sent to");
   const channel: "EMAIL" | "WHATSAPP" = via?.channel ?? (onWhatsApp ? "WHATSAPP" : "EMAIL");
+  // A room's own tax invoice (2026-12-03) goes to the guest it is made out to: to the address the
+  // desk typed, never to the agency's or the company's by default (it is not theirs).
+  const roomGuestTo = invoice.roomId ? (input?.dispatchedTo ?? invoice.dispatchedTo)?.trim() || null : null;
   const recipient = via
     ? { to: input?.dispatchedTo?.trim() || null, greetName: "", skipReason: null }
     : onWhatsApp
       ? { to: whatsAppTo, greetName: "", skipReason: null }
-      : await resolveInvoiceRecipient(prisma, invoice.entryId, input?.dispatchedTo ?? invoice.dispatchedTo);
+      : invoice.roomId
+        ? { to: roomGuestTo, greetName: invoice.billToName?.trim() || "Guest", skipReason: roomGuestTo ? null : "ROOM_GUEST_HAS_NO_EMAIL" }
+        : await resolveInvoiceRecipient(prisma, invoice.entryId, input?.dispatchedTo ?? invoice.dispatchedTo);
   const result = await prisma.$transaction(async (tx) => {
     const updated = await tx.invoice.update({
       where: { id: invoiceId },
@@ -386,7 +395,9 @@ async function dispatchInvoiceInner(
     // to the final bill (especially "I'll pay by X" on an OUTSTANDING balance) is recorded
     // evidence the desk can capture. Evidence only, never a gate: W8 payment follow-up stays
     // the enforcement mechanism for the money itself.
-    if (updated.invoiceType === "FINAL") {
+    // Not for a room's own invoice (2026-12-03): the guest pays for the room at the desk, and the
+    // booking's own invoice keeps the one answer the after-stay steps wait on.
+    if (updated.invoiceType === "FINAL" && !updated.roomId) {
       const entryRow = await tx.entry.findUnique({
         where: { id: updated.entryId },
         select: { currentStage: true },

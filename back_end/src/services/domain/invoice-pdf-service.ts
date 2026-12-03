@@ -62,6 +62,12 @@ import {
 import { resolveBillQuotation } from "../../lib/operative-quotation.js";
 import { assignedRoomNights, roomsWithNightsLine, type NightsMode } from "../../lib/room-nights-for-entry.js";
 import { billRowsOf, type BillRow } from "../../lib/bill-rows.js";
+import {
+  scopeForTaxInvoice,
+  type AdvanceApplicationLike,
+  type InvoiceScopeRow,
+  type ScopedPaymentLike,
+} from "../../lib/room-tax-invoices.js";
 import { quotationPaperPrices } from "./quotation-pdf-service.js";
 import type { TripPaperFigures } from "./trip-paper-prices.js";
 import { priceRowsNote, type LegphelPriceBlock } from "../infrastructure/pdf-templates/legphel-quotation-template.js";
@@ -94,9 +100,28 @@ function filenameFor(invoiceType: InvoiceType, invoiceRef: string): string {
   return `${invoiceRef}-${label}.pdf`;
 }
 
+/** What every tax invoice reads of the folio's other invoices (lib/room-tax-invoices.ts). */
+export const INVOICE_SCOPE_SELECT = {
+  id: true,
+  invoiceType: true,
+  state: true,
+  roomId: true,
+  folioLineIds: true,
+  paymentIds: true,
+  advanceApplicationIds: true,
+} as const;
+
 type LoadedInvoice = Prisma.InvoiceGetPayload<{
   include: {
-    folio: { include: { lines: { include: { room: { select: { roomNumber: true } } } }; payments: true } };
+    folio: {
+      include: {
+        lines: { include: { room: { select: { roomNumber: true } } } };
+        payments: true;
+        invoices: { select: typeof INVOICE_SCOPE_SELECT };
+        advanceApplications: { include: { room: { select: { roomNumber: true } } } };
+      };
+    };
+    room: { select: { roomNumber: true } };
     entry: {
       include: {
         guestProfile: true;
@@ -113,7 +138,16 @@ export async function loadInvoiceForRender(prisma: PrismaClient, invoiceId: stri
   const inv = await prisma.invoice.findUnique({
     where: { id: invoiceId },
     include: {
-      folio: { include: { lines: { include: { room: { select: { roomNumber: true } } } }, payments: true } },
+      folio: {
+        include: {
+          lines: { include: { room: { select: { roomNumber: true } } } },
+          payments: true,
+          // A room's own tax invoice (2026-12-03): every tax invoice reads which lines the rooms' own carry.
+          invoices: { select: INVOICE_SCOPE_SELECT },
+          advanceApplications: { include: { room: { select: { roomNumber: true } } } },
+        },
+      },
+      room: { select: { roomNumber: true } },
       entry: {
         include: {
           guestProfile: true,
@@ -627,7 +661,20 @@ export async function freezeUnrenderedProformasForEntry(
  */
 export type FinalInvoiceFiguresSource = {
   billingModel: string | null;
-  folio: { billingModel: string | null; lines: LedgerLineLike[]; payments: LedgerPaymentLike[] } | null;
+  /** A room's own tax invoice (2026-12-03): the room, and the lines, payments and advance it carries. */
+  id?: string;
+  roomId?: string | null;
+  folioLineIds?: string[];
+  paymentIds?: string[];
+  advanceApplicationIds?: string[];
+  folio: {
+    billingModel: string | null;
+    lines: LedgerLineLike[];
+    payments: ScopedPaymentLike[];
+    /** The folio's invoices — a tax invoice leaves out what the rooms' own invoices carry. */
+    invoices?: InvoiceScopeRow[] | null;
+    advanceApplications?: AdvanceApplicationLike[] | null;
+  } | null;
 };
 
 export type FinalInvoiceComponent = {
@@ -692,6 +739,9 @@ export type FinalInvoiceFigures = {
    * and GST; they add up to `ladder.net` exactly.
    */
   rows: BillRow[];
+  /** The booking's own invoice on a bill where rooms have their own (2026-12-03): money held for the
+   *  booking past its own charges is advance not yet put against a room, not a refund. */
+  besideRoomInvoices?: boolean;
 };
 
 /**
@@ -714,11 +764,14 @@ export function buildFinalInvoiceFigures(
   // Since 2026-08-22 that reading is the shared ledger view (lib/folio-ledger-view.ts) — the
   // Master Bill and the Interim Folio Statement read the identical view, so the three documents
   // cannot disagree about a single line.
-  const isBucketScoped = !!inv.billingModel;
+  // A room's own tax invoice carries exactly what it was issued with; every other tax invoice
+  // carries what no room's own invoice in force carries (2026-12-03, lib/room-tax-invoices.ts).
+  const scoped = inv.folio ? scopeForTaxInvoice(inv, inv.folio) : null;
+  const isBucketScoped = !!inv.billingModel && !scoped?.isRoomInvoice;
   const view = buildFolioLedgerView({
-    lines: inv.folio?.lines ?? [],
-    payments: inv.folio?.payments ?? [],
-    invoiceBucket: inv.billingModel ?? null,
+    lines: scoped?.lines ?? [],
+    payments: scoped?.payments ?? [],
+    invoiceBucket: scoped?.isRoomInvoice ? null : (inv.billingModel ?? null),
     primaryModel: inv.folio?.billingModel ?? null,
     gstRate,
     svcRate,
@@ -743,7 +796,8 @@ export function buildFinalInvoiceFigures(
   let legacyServiceCharge = view.legacyServiceCharge;
   let legacyGst = view.legacyGst;
   let synthesised = false;
-  if (view.charges.length === 0 && !isBucketScoped) {
+  // Never made up for a bill whose charges are on the rooms' own tax invoices.
+  if (view.charges.length === 0 && !isBucketScoped && !scoped?.hasRoomInvoices) {
     // Legacy synthesise-from-quote fallback (only for whole-folio invoices with no charges yet
     // — a pre-checkout preview). Nothing on the ledger, so the room tax is computed at render.
     synthesised = true;
@@ -835,6 +889,7 @@ export function buildFinalInvoiceFigures(
         reference: p.paymentVerificationRef ?? null,
         tripMove: !!p.tripTransferRef,
       })),
+    besideRoomInvoices: !!scoped?.hasRoomInvoices && !scoped.isRoomInvoice,
     rows: synthesised
       ? [
           {
@@ -923,7 +978,16 @@ export type TaxInvoiceRenderInput = {
   svcRate: number;
   copy?: boolean;
   currency?: string;
+  /** A room's own tax invoice (2026-12-03): its room, what it carries on a party's booking, and
+   *  whether the room's charges are still posting (money paid ahead reads as paid ahead, not a refund). */
+  roomInvoice?: { roomNumber: string; shareWords: string | null; stillPosting: boolean } | null;
 };
+
+/** "Only what the guest pays" — printed on a room's invoice when an agency or a company booked. */
+export function roomShareWords(share: string | null | undefined, partyBooked: boolean): string | null {
+  if (!partyBooked) return null;
+  return share === "GUEST" ? "What the guest pays for this room" : "Everything charged to this room";
+}
 
 /**
  * "10" / "5" / "12.5" — the rate a ledger actually charged, read off its own figures so an old
@@ -969,7 +1033,7 @@ export function paperPaymentRows(f: FinalInvoiceFigures, writeOffs: ReadonlyArra
     const w = paymentWords(p);
     return {
       when: formatDocDateLocal(p.receivedAt),
-      receipt: p.id,
+      receipt: p.id || "—",
       how: w.how,
       detail: w.detail,
       amount: `${p.direction === "OUT" ? "+" : "−"}${formatMoney(p.amount)}`,
@@ -1020,7 +1084,9 @@ export function composeTaxInvoiceHtml(input: TaxInvoiceRenderInput): string {
     balance > 0
       ? "Balance due · Nu."
       : balance < 0
-        ? draft
+        ? f.besideRoomInvoices
+          ? "Paid on the booking beyond this invoice · Nu."
+          : draft || input.roomInvoice?.stillPosting
           ? "Paid ahead of charges still to post · Nu."
           : "Refund due to guest · Nu."
         : "Balance due · Nu.";
@@ -1053,6 +1119,8 @@ export function composeTaxInvoiceHtml(input: TaxInvoiceRenderInput): string {
         draft ? { k: "Position as at", v: formatDocDateTimeLocal(input.asAt) } : { k: "Date of issue", v: formatDocDateLocal(input.issued!.issuedAt) },
         { k: "Booking", v: input.bookingRef, red: true },
         input.folioId ? { k: "Folio", v: input.folioId, mono: true } : null,
+        input.roomInvoice ? { k: "Room", v: `${input.roomInvoice.roomNumber} · its own invoice`, strong: true } : null,
+        input.roomInvoice?.shareWords ? { k: "Covers", v: input.roomInvoice.shareWords } : null,
         stay ? { k: "Check-in", v: stay.checkIn, strong: true } : null,
         ...(input.stayOutcome?.length ? input.stayOutcome : [stay ? { k: "Check-out", v: stay.checkOut } : null]),
         input.issued?.issuedBy ? { k: "Issued by", v: input.issued.issuedBy } : null,
@@ -1084,12 +1152,45 @@ export function composeTaxInvoiceHtml(input: TaxInvoiceRenderInput): string {
           }
         : null,
     closingNote: draft
-      ? "Draft for checking the particulars before issue — the tax invoice is issued at checkout settlement and carries its serial from then. Not a demand for payment: the tentative invoice is the in-stay handout."
+      ? input.roomInvoice
+        ? `Draft for checking the particulars before issue — Room ${input.roomInvoice.roomNumber}'s tax invoice gets its number when it is issued.`
+        : "Draft for checking the particulars before issue — the tax invoice is issued at checkout settlement and carries its serial from then. Not a demand for payment: the tentative invoice is the in-stay handout."
       : "Line amounts are before service charge and GST, which are added beneath them. Please raise any discrepancy within 7 days. No surcharge applies on any payment mode; remitter bears transfer charges — the full invoice value must be received.",
     tariffVersion: "T1.0",
     pageLabel: draft ? "draft" : input.copy ? "COPY" : "original",
     copy: input.copy,
   });
+}
+
+/**
+ * What a room's own tax invoice prints about itself (2026-12-03): the name the desk made it out to,
+ * the room, the guests in it and the room's own nights — kept on the invoice at issue
+ * (`metadata.roomFace`), so the paper says what the desk saw when it was issued.
+ */
+export type RoomInvoiceFaceMeta = {
+  roomNumber: string;
+  guests: string | null;
+  checkIn: string | null;
+  checkOut: string | null;
+  partyBooked: boolean;
+  stillPosting: boolean;
+};
+
+function roomInvoiceFace(inv: LoadedInvoice) {
+  const meta = ((inv.metadata ?? {}) as { roomFace?: RoomInvoiceFaceMeta }).roomFace ?? null;
+  const roomNumber = meta?.roomNumber ?? inv.room?.roomNumber ?? "";
+  const checkIn = meta?.checkIn ? new Date(meta.checkIn) : null;
+  const checkOut = meta?.checkOut ? new Date(meta.checkOut) : null;
+  return {
+    roomNumber,
+    guests: meta?.guests ?? null,
+    parties: { billedTo: inv.billToName?.trim() || "Guest", forGuest: null, customerTpn: null, yourRef: null } satisfies TaxInvoiceParties,
+    stay:
+      checkIn && checkOut
+        ? { checkIn, checkOut, nights: Math.max(0, Math.round((checkOut.getTime() - checkIn.getTime()) / 86_400_000)) }
+        : null,
+    face: { roomNumber, shareWords: roomShareWords(inv.roomShare, meta?.partyBooked ?? false), stillPosting: meta?.stillPosting ?? false },
+  };
 }
 
 export async function generateOrLoadInvoicePdf(
@@ -1295,22 +1396,26 @@ export async function generateOrLoadInvoicePdf(
   const contactNo = inv.entry.contactPersonPhone?.trim() || guest?.phone || "";
   const guestEmail = guest?.email ?? inv.dispatchedTo ?? "";
   const preparedByName = await getPreparedByName(prisma, actorId);
-  const parties = taxInvoicePartiesFromEntry(inv.entry);
+  // A room's own tax invoice (2026-12-03) is made out to the guest staying in it, for that room's
+  // stay — what the desk chose at issue, kept on the invoice.
+  const roomFace = inv.roomId ? roomInvoiceFace(inv) : null;
+  const parties = roomFace ? roomFace.parties : taxInvoicePartiesFromEntry(inv.entry);
 
   // Each room with its nights, written short (2026-10-30).
   const assigned = await assignedRoomNights(prisma, inv.entryId, { checkIn, checkOut }).catch(() => []);
   const apartments = assigned.map((a) => a.name).filter((n) => n.startsWith("Apartment "));
   const html = composeTaxInvoiceHtml({
-    roomNumbers: apartments.length ? apartments : undefined,
+    roomNumbers: roomFace ? [roomFace.roomNumber] : apartments.length ? apartments : undefined,
     hotel,
     figures: fig,
     parties,
     bookingRef: inv.entryId,
     folioId: inv.folioId,
-    guests: guestsWords(inv.entry),
-    stay: { checkIn, checkOut, nights },
-    stayOutcome: await stayOutcomeRows(prisma, inv.entryId).catch(() => null),
-    roomsLine: assigned.length ? roomsWithNightsLine(assigned) : null,
+    guests: roomFace ? roomFace.guests : guestsWords(inv.entry),
+    stay: roomFace?.stay ?? { checkIn, checkOut, nights },
+    stayOutcome: roomFace ? null : await stayOutcomeRows(prisma, inv.entryId).catch(() => null),
+    roomsLine: roomFace ? null : assigned.length ? roomsWithNightsLine(assigned) : null,
+    roomInvoice: roomFace?.face ?? null,
     issued: {
       invoiceRef,
       issuedAt: inv.issuedAt ?? inv.dispatchedAt ?? now,
@@ -1359,6 +1464,9 @@ export async function generateOrLoadInvoicePdf(
           invoiceRef,
           versionNumber: inv.versionNumber,
           billedTo: parties.billedTo,
+          ...(inv.roomId
+            ? { roomId: inv.roomId, roomNumber: roomFace?.roomNumber ?? null, roomShare: inv.roomShare, folioLineIds: inv.folioLineIds, paymentIds: inv.paymentIds, advanceApplicationIds: inv.advanceApplicationIds }
+            : {}),
           customerTpn: parties.customerTpn,
           yourRef: parties.yourRef,
           components: fig.components,

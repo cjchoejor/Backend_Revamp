@@ -5,6 +5,7 @@ import { ValidationError } from "../lib/errors.js";
 
 /** The fields a request names, as the desk would say them (2026-11-30). */
 const FIELD_WORD: Record<string, string> = {
+  billToName: "the name on the invoice",
   reason: "the reason",
   note: "the note",
   notes: "the notes",

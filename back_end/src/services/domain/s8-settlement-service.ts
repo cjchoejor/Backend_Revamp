@@ -1,3 +1,4 @@
+import { bookingInvoiceLinesLeft, enforceBookingInvoiceHasCharges } from "../../lib/room-tax-invoices.js";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { cleanPaymentBank } from "../../lib/payment-bank.js";
 import { nuWords } from "./checkin-payment-service.js";
@@ -127,6 +128,9 @@ export async function issueInvoiceAtS8(
       );
     }
   }
+
+  // The rooms' own tax invoices may already carry every charge (2026-12-03).
+  await enforceBookingInvoiceHasCharges(prisma, folioId, targetBucket);
 
   const now = new Date();
   return prisma.$transaction(async (tx) => {
@@ -542,7 +546,9 @@ export async function initiateSettlement(
 
     // Direct bill → issue the invoice (bucket-tagged when split) — only when something is owed
     // (2026-11-27): a bill at nil closes with no invoice to the company, as a voucher at nil does.
-    if ((billing === "DIRECT_BILL" || method === "DIRECT_BILL") && outstandingDecScoped.gt(0)) {
+    // …and not when the rooms' own tax invoices already carry every charge of that share (2026-12-03).
+    const linesLeftForInvoice = await bookingInvoiceLinesLeft(tx, folioId, bucketTag);
+    if ((billing === "DIRECT_BILL" || method === "DIRECT_BILL") && outstandingDecScoped.gt(0) && linesLeftForInvoice !== 0) {
       const { templateKey, metadata } = await resolveGroupInvoiceOverrides(tx, folio.entryId, "final-v1", {
         settlementMethod: method,
         billingModel: billing,
@@ -568,7 +574,7 @@ export async function initiateSettlement(
       issuedToParty.push(directBillInvoiceId);
     }
 
-    if (method === "VOUCHER" && bucketAfter > 0) {
+    if (method === "VOUCHER" && bucketAfter > 0 && linesLeftForInvoice !== 0) {
       const { templateKey: voucherTemplateKey, metadata: voucherMetadata } = await resolveGroupInvoiceOverrides(
         tx,
         folio.entryId,
