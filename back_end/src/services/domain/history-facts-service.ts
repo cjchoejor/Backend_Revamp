@@ -673,6 +673,33 @@ export async function buildHistoryFacts(
       case "LEAVE_OWING.REJECTED":
         put(ev.id, [p.note ? `Why: "${String(p.note)}"` : null]);
         break;
+      // Restaurant bills charged to the room from a till (2026-12-04, docs/claude-notes/pos.md).
+      case "POS.ROOM_CHARGE_WAITING":
+        put(ev.id, [
+          `${String(p.outlet ?? "Restaurant")} bill ${String(p.billId ?? "")} · room ${String(p.roomNumber ?? "?")} · ${money(p.total) ?? ""}`,
+          p.words ? `Waiting because: ${String(p.words)}` : null,
+        ]);
+        break;
+      case "POS.ROOM_CHARGE_REFUSED":
+        put(ev.id, [
+          `${String(p.outlet ?? "Restaurant")} bill ${String(p.billId ?? "")} · room ${String(p.roomNumber ?? "?")} · ${money(p.total) ?? ""}`,
+          p.reason ? `Why: "${String(p.reason)}"` : null,
+        ]);
+        break;
+      case "POS.VOIDED_AT_TILL":
+        put(ev.id, [
+          `${String(p.outlet ?? "Restaurant")} bill ${String(p.billId ?? "")} · room ${String(p.roomNumber ?? "?")} · ${money(p.total) ?? ""}`,
+          p.servedBy ? `Voided at the till by ${String(p.servedBy)}${p.reason ? `: "${String(p.reason)}"` : ""}` : null,
+          "Still on the bill until the desk takes it off",
+        ]);
+        break;
+      case "POS.ROOM_CHARGE_TAKEN_OFF":
+      case "POS.ROOM_CHARGE_TAKE_OFF_ASKED":
+        put(ev.id, [
+          `${String(p.outlet ?? "Restaurant")} bill ${String(p.billId ?? "")} · room ${String(p.roomNumber ?? "?")} · ${money(p.total) ?? ""}`,
+          p.folioLineId ? `Charge ${String(p.folioLineId)} corrected to nil, its service charge and GST with it` : null,
+        ]);
+        break;
       case "KEY_RETURN.RECORDED":
         put(ev.id, [
           Array.isArray(p.returnedRoomIds) && (p.returnedRoomIds as unknown[]).length ? `Returned: ${roomList(p.returnedRoomIds)}` : null,
@@ -715,6 +742,12 @@ export async function buildHistoryFacts(
   for (const t of transitions) staffIds.add(t.createdBy);
   const staff = staffIds.size ? await prisma.staffUser.findMany({ where: { id: { in: [...staffIds] } }, select: { id: true, fullName: true, actorLevel: true } }) : [];
   const staffById = new Map(staff.map((s) => [s.id, s]));
+  // A charge a restaurant till posted names the till (2026-12-04): its id is a TILL-… number.
+  const tillIds = [...staffIds].filter((id) => !staffById.has(id));
+  const tills = tillIds.length
+    ? await prisma.posTill.findMany({ where: { id: { in: tillIds } }, select: { id: true, name: true, outlet: { select: { name: true } } } })
+    : [];
+  for (const t of tills) staffById.set(t.id, { id: t.id, fullName: `${t.outlet.name} till (${t.name})`, actorLevel: "SYSTEM" as never });
   const dwell = entry.stageDwellRecords;
   const stageAt = (t: Date): string | null => {
     let s: string | null = null;

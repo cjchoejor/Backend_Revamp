@@ -7,6 +7,8 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  /// `pos`: the restaurant tills — outlets, tills, menus, bills (2026-12-04). Every other model is in `public`.
+  schemas  = ["public", "pos"]
 }
 
 enum Stage {
@@ -20,6 +22,7 @@ enum Stage {
   S8
   S9
   TERMINAL
+  @@schema("public")
 }
 
 enum EntryStatus {
@@ -28,6 +31,7 @@ enum EntryStatus {
   CANCELLED
   CLOSED
   EXPIRED
+  @@schema("public")
 }
 
 /// How the guest came in (Inquiry.cameInAs) — each maps to exactly one `sourceChannel`.
@@ -39,6 +43,7 @@ enum InquiryCameInAs {
   TRAVEL_AGENT
   CORPORATE
   GROUP_MICE
+  @@schema("public")
 }
 
 enum EntryUseType {
@@ -49,11 +54,13 @@ enum EntryUseType {
   APARTMENT
   CATERING
   ACCOMMODATION
+  @@schema("public")
 }
 
 enum GroupBillingMode {
   GROUP_MASTER
   INDIVIDUAL_FOLIO
+  @@schema("public")
 }
 
 enum HoldState {
@@ -62,6 +69,7 @@ enum HoldState {
   RELEASED
   UPGRADED
   EXPIRED
+  @@schema("public")
 }
 
 enum QuotationState {
@@ -70,6 +78,7 @@ enum QuotationState {
   ACCEPTED
   SUPERSEDED
   EXPIRED
+  @@schema("public")
 }
 
 enum InventoryClaimState {
@@ -80,6 +89,7 @@ enum InventoryClaimState {
   OCCUPIED
   DEPARTED_DIRTY
   DEPARTED_CLEAN
+  @@schema("public")
 }
 
 enum HandoffType {
@@ -88,6 +98,7 @@ enum HandoffType {
   H3
   H4
   H5
+  @@schema("public")
 }
 
 enum HandoffState {
@@ -98,6 +109,7 @@ enum HandoffState {
   ESCALATED
   CANCELLED
   CLOSED
+  @@schema("public")
 }
 
 enum FolioState {
@@ -107,6 +119,7 @@ enum FolioState {
   SETTLED
   OUTSTANDING
   WRITTEN_OFF
+  @@schema("public")
 }
 
 enum InvoiceType {
@@ -116,6 +129,7 @@ enum InvoiceType {
   /// payment — a long-stay part payment or the payment a stay extension is conditioned on.
   /// Carries the proforma's dispatch → answer → money order at S7.
   INTERIM
+  @@schema("public")
 }
 
 /// Why an interim payment is being asked for (2026-08-21).
@@ -124,6 +138,7 @@ enum InterimPaymentKind {
   LONG_STAY
   /// The payment a stay extension is conditioned on — taken BEFORE the extension commits.
   EXTENSION
+  @@schema("public")
 }
 
 enum InterimPaymentState {
@@ -138,11 +153,13 @@ enum InterimPaymentState {
   WITHDRAWN
   /// The extension it belonged to lapsed unpaid.
   LAPSED
+  @@schema("public")
 }
 
 enum InterimPaymentPrompt {
   MANUAL
   NIGHT_AUDIT
+  @@schema("public")
 }
 
 /// A configuration change an operator raised but may not apply themselves (2026-09-30).
@@ -157,6 +174,7 @@ enum NegotiationAmendmentState {
   WITHDRAWN
   /// The booking moved on (a re-entry, a stage change) and the proposal no longer describes it.
   SUPERSEDED
+  @@schema("public")
 }
 
 enum StayExtensionState {
@@ -171,6 +189,7 @@ enum StayExtensionState {
   /// Hold TTL ran out before payment — the extra nights were released.
   LAPSED
   WITHDRAWN
+  @@schema("public")
 }
 
 enum InvoiceState {
@@ -179,17 +198,20 @@ enum InvoiceState {
   PAYMENT_TRACKED
   RECONCILED
   SUPERSEDED
+  @@schema("public")
 }
 
 enum TimerStatus {
   SCHEDULED
   FIRED
   CANCELLED
+  @@schema("public")
 }
 
 enum OverbookingTriggerType {
   DELIBERATE
   OTA_CONFLICT
+  @@schema("public")
 }
 
 model OtaConflictOverbookingRecord {
@@ -206,6 +228,7 @@ model OtaConflictOverbookingRecord {
   createdBy               String
 
   @@map("ota_conflict_overbooking_records")
+  @@schema("public")
 }
 
 enum FolioLineType {
@@ -214,22 +237,26 @@ enum FolioLineType {
   SERVICE
   OTHER
   CREDIT_NOTE
+  @@schema("public")
 }
 
 enum FollowUpTaskStatus {
   PENDING
   COMPLETED
+  @@schema("public")
 }
 
 enum LostFoundReturnStatus {
   HELD
   RETURNED
   DISPOSED
+  @@schema("public")
 }
 
 enum CommunicationChannel {
   EMAIL
   WHATSAPP
+  @@schema("public")
 }
 
 enum CommunicationType {
@@ -248,17 +275,20 @@ enum CommunicationType {
   /// Interim statement dispatch at S7 (2026-08-21) — same answer loop as the proforma; the
   /// interim payment is recorded only after the guest's answer is on file.
   INTERIM_INVOICE
+  @@schema("public")
 }
 
 enum NightAuditRunStatus {
   COMPLETE
   PARTIAL
   FAILED
+  @@schema("public")
 }
 
 enum NightAuditAnomalyType {
   MISSING_EXPECTED_CHARGE
   AUDIT_EXCEPTION
+  @@schema("public")
 }
 
 enum DisputeStatus {
@@ -267,12 +297,14 @@ enum DisputeStatus {
   RESOLVED
   CLOSED
   REOPENED
+  @@schema("public")
 }
 
 enum AmendmentPath {
   PATH_1
   PATH_2
   PATH_3
+  @@schema("public")
 }
 
 enum WorkOrderToDoStatus {
@@ -280,12 +312,14 @@ enum WorkOrderToDoStatus {
   IN_PROGRESS
   COMPLETED
   CANCELLED
+  @@schema("public")
 }
 
 enum TaskStatus {
   PENDING
   COMPLETE
   WAIVED
+  @@schema("public")
 }
 
 enum PreArrivalTaskType {
@@ -303,12 +337,14 @@ enum PreArrivalTaskType {
   /// is satisfied — every party slot has a typed document number or a stored ID photo — or
   /// the booking is VIP-tiered (exempt, mirroring the gate). Manual Complete/Waive stays.
   GUEST_DETAILS_CAPTURED
+  @@schema("public")
 }
 
 enum TaskCategory {
   ADMINISTRATIVE
   OPERATIONAL
   COMMUNICATION
+  @@schema("public")
 }
 
 enum RoomPhysicalState {
@@ -316,6 +352,7 @@ enum RoomPhysicalState {
   AVAILABLE_INSPECTED
   DIRTY
   UNDER_MAINTENANCE
+  @@schema("public")
 }
 
 enum DeficientConditionCategory {
@@ -323,11 +360,13 @@ enum DeficientConditionCategory {
   MAINTENANCE
   SOFT_FURNISHING
   OTHER
+  @@schema("public")
 }
 
 enum PaymentDirection {
   IN
   OUT
+  @@schema("public")
 }
 
 // SIG-S1 §6.6 SessionService / Policy 69
@@ -337,6 +376,7 @@ enum ActorLevel {
   L3
   L4
   SYSTEM
+  @@schema("public")
 }
 
 enum SessionStatus {
@@ -344,6 +384,7 @@ enum SessionStatus {
   IDLE_LOCKED
   MANUALLY_LOCKED
   HARD_LOGGED_OUT
+  @@schema("public")
 }
 
 enum SessionEventType {
@@ -352,12 +393,14 @@ enum SessionEventType {
   IDLE_AUTO_LOCK
   MANUAL_LOCK
   HARD_LOGOUT
+  @@schema("public")
 }
 
 enum StageDwellMode {
   ACTIVE
   IDLE
   PARKED
+  @@schema("public")
 }
 
 // --- Admin console (ACIG v1.1 core models) ------------------------------
@@ -386,6 +429,7 @@ model EntityVersionSnapshot {
   @@index([entityType, entityId])
   @@index([changedAt])
   @@map("entity_version_snapshots")
+  @@schema("public")
 }
 
 enum ModeLifecycleState {
@@ -393,6 +437,7 @@ enum ModeLifecycleState {
   VALIDATED
   ACTIVE
   SUPERSEDED
+  @@schema("public")
 }
 
 // --- Configuration ------------------------------------------------------
@@ -411,6 +456,7 @@ model ConfigurationEntry {
 
   @@index([configKey, effectiveFrom])
   @@map("configuration_entries")
+  @@schema("public")
 }
 
 model HotelProfile {
@@ -438,6 +484,7 @@ model HotelProfile {
   createdBy             String
 
   @@map("hotel_profile")
+  @@schema("public")
 }
 
 model Department {
@@ -453,6 +500,7 @@ model Department {
   createdBy      String
 
   @@map("departments")
+  @@schema("public")
 }
 
 model Role {
@@ -472,6 +520,7 @@ model Role {
   staffUsers  StaffUser[]
 
   @@map("roles")
+  @@schema("public")
 }
 
 model RolePermissionMapping {
@@ -487,6 +536,7 @@ model RolePermissionMapping {
 
   @@unique([roleId, permissionId])
   @@map("role_permission_mappings")
+  @@schema("public")
 }
 
 model RoleSessionConfig {
@@ -503,6 +553,7 @@ model RoleSessionConfig {
   role Role @relation(fields: [roleId], references: [id])
 
   @@map("role_session_configs")
+  @@schema("public")
 }
 
 model PolicyRegistry {
@@ -518,6 +569,7 @@ model PolicyRegistry {
 
   @@unique([policyId, version])
   @@map("policy_registry")
+  @@schema("public")
 }
 
 // ACIG §2.1A.7 — operational scenario definitions (New Booking, Room Change, …).
@@ -543,6 +595,7 @@ model ModeConfiguration {
   @@unique([modeKey, version])
   @@index([modeKey])
   @@map("mode_configurations")
+  @@schema("public")
 }
 
 model CommunicationTemplate {
@@ -560,6 +613,7 @@ model CommunicationTemplate {
   createdBy       String
 
   @@map("communication_templates")
+  @@schema("public")
 }
 
 model InvoiceTemplate {
@@ -575,6 +629,7 @@ model InvoiceTemplate {
   createdBy    String
 
   @@map("invoice_templates")
+  @@schema("public")
 }
 
 model FeedbackSurveyTemplate {
@@ -589,6 +644,7 @@ model FeedbackSurveyTemplate {
   createdBy   String
 
   @@map("feedback_survey_templates")
+  @@schema("public")
 }
 
 model VipNotificationRoutingConfig {
@@ -604,6 +660,7 @@ model VipNotificationRoutingConfig {
 
   @@index([vipTier])
   @@map("vip_notification_routing_configs")
+  @@schema("public")
 }
 
 model HandoffChecklistTemplate {
@@ -617,6 +674,7 @@ model HandoffChecklistTemplate {
 
   @@unique([handoffType, version])
   @@map("handoff_checklist_templates")
+  @@schema("public")
 }
 
 model WorkOrderTemplate {
@@ -632,6 +690,7 @@ model WorkOrderTemplate {
   createdBy   String
 
   @@map("work_order_templates")
+  @@schema("public")
 }
 
 // --- Admin console (ACIG v1.1 registry models) -------------------------
@@ -657,6 +716,7 @@ model RatePlanRegistry {
   createdBy      String
 
   @@map("rate_plan_registry")
+  @@schema("public")
 }
 
 // ACIG §6.2.9 SeasonService. Active seasons may not overlap (service-validated).
@@ -674,6 +734,7 @@ model SeasonCalendar {
   createdBy      String
 
   @@map("season_calendar")
+  @@schema("public")
 }
 
 // ACIG §6.2.10 PackageService.
@@ -691,6 +752,7 @@ model PackageRegistry {
   createdBy       String
 
   @@map("package_registry")
+  @@schema("public")
 }
 
 // ACIG §6.2.12 / §2.2.2 CancellationPolicyService.
@@ -706,6 +768,7 @@ model CancellationPolicyRegistry {
   createdBy       String
 
   @@map("cancellation_policy_registry")
+  @@schema("public")
 }
 
 // ACIG §2.1A.6 — single-row AI actor identity. actorType fixed to SYSTEM.
@@ -720,6 +783,7 @@ model AiActorIdentity {
   createdBy   String
 
   @@map("ai_actor_identity")
+  @@schema("public")
 }
 
 // --- Staff & Sessions (SIG-S1 §6.6 SessionService / Policy 69) ---------
@@ -761,6 +825,7 @@ model StaffUser {
   roleRef  Role?           @relation(fields: [roleId], references: [id])
 
   @@map("staff_users")
+  @@schema("public")
 }
 
 model SessionRecord {
@@ -783,6 +848,7 @@ model SessionRecord {
 
   @@index([userId, status])
   @@map("session_records")
+  @@schema("public")
 }
 
 model SessionEventRecord {
@@ -798,6 +864,7 @@ model SessionEventRecord {
 
   @@index([sessionId, eventType])
   @@map("session_event_records")
+  @@schema("public")
 }
 
 // --- Guest Profiles -----------------------------------------------------
@@ -832,6 +899,7 @@ model GuestProfile {
   inquiries               Inquiry[]
 
   @@map("guest_profiles")
+  @@schema("public")
 }
 
 model GuestIdentityDocument {
@@ -902,6 +970,7 @@ model GuestIdentityDocument {
 
   @@index([entryId])
   @@map("guest_identity_documents")
+  @@schema("public")
 }
 
 /// OCR / QR extraction from a stored ID photo (2026-08-18) — a SUGGESTION the desk operator
@@ -942,6 +1011,7 @@ model IdentityOcrSuggestion {
 
   @@index([entryId, status])
   @@map("identity_ocr_suggestions")
+  @@schema("public")
 }
 
 model VIPArrivalNotificationEvent {
@@ -962,6 +1032,7 @@ model VIPArrivalNotificationEvent {
   guestProfile GuestProfile @relation(fields: [guestProfileId], references: [id])
 
   @@map("vip_arrival_notification_events")
+  @@schema("public")
 }
 
 // --- Inquiry & Entry ----------------------------------------------------
@@ -1066,17 +1137,20 @@ model Inquiry {
   @@index([ratePackageId])
   @@index([emailThreadMessageId])
   @@map("inquiries")
+  @@schema("public")
 }
 
 enum DuplicateFlagStatus {
   OPEN
   RESOLVED
+  @@schema("public")
 }
 
 enum DuplicateResolutionType {
   MERGE
   ACKNOWLEDGE
   DISMISS
+  @@schema("public")
 }
 
 model DuplicateDetectionFlag {
@@ -1095,6 +1169,7 @@ model DuplicateDetectionFlag {
 
   @@index([inquiryId, status])
   @@map("duplicate_detection_flags")
+  @@schema("public")
 }
 
 model Entry {
@@ -1324,6 +1399,7 @@ model Entry {
   @@index([followsEntryId])
   @@index([sameSetupAs])
   @@map("entries")
+  @@schema("public")
 }
 
 // --- S9: Agent commissions ------------------------------------------------
@@ -1341,18 +1417,21 @@ model AgentProfile {
   commissionDues CommissionDueRecord[]
 
   @@map("agent_profiles")
+  @@schema("public")
 }
 
 enum CommissionBasis {
   NET_ROOM_RATE
   GROSS_ROOM_RATE
   TOTAL_FOLIO
+  @@schema("public")
 }
 
 enum CommissionDueStatus {
   PENDING
   RATE_MISSING
   SETTLED
+  @@schema("public")
 }
 
 model CommissionDueRecord {
@@ -1373,6 +1452,7 @@ model CommissionDueRecord {
   @@index([entryId])
   @@index([agentProfileId])
   @@map("commission_due_records")
+  @@schema("public")
 }
 
 // --- S9: Catering equipment return ---------------------------------------
@@ -1392,6 +1472,7 @@ model EquipmentAllocation {
 
   @@index([entryId])
   @@map("equipment_allocations")
+  @@schema("public")
 }
 
 model Segment {
@@ -1414,6 +1495,7 @@ model Segment {
 
   @@unique([entryId, segmentNumber])
   @@map("segments")
+  @@schema("public")
 }
 
 // --- S1 primary artefacts ----------------------------------------------
@@ -1436,12 +1518,14 @@ model AvailabilityConfiguration {
 
   @@index([entryId, segmentId])
   @@map("availability_configurations")
+  @@schema("public")
 }
 
 enum ProcessingLockStatus {
   ACTIVE
   EXPIRED
   RELEASED
+  @@schema("public")
 }
 
 model ProcessingLockRecord {
@@ -1467,6 +1551,7 @@ model ProcessingLockRecord {
   @@index([inventoryReference, status])
   @@index([status, expiresAt])
   @@map("processing_lock_records")
+  @@schema("public")
 }
 
 model RevalidationDeltaRecord {
@@ -1484,6 +1569,7 @@ model RevalidationDeltaRecord {
   processingLock ProcessingLockRecord @relation(fields: [processingLockId], references: [id])
 
   @@map("revalidation_delta_records")
+  @@schema("public")
 }
 
 // --- Trace events (append-only, free-form event type per SIG §2.11) -----
@@ -1515,6 +1601,7 @@ model TraceEvent {
   @@index([inquiryId])
   @@index([entryId, eventType])
   @@map("trace_events")
+  @@schema("public")
 }
 
 // --- Spaces & Allocations ---------------------------------------------
@@ -1550,6 +1637,7 @@ model Space {
   advanceApplications AdvanceApplication[]
 
   @@map("spaces")
+  @@schema("public")
 }
 
 enum SpaceAllocationState {
@@ -1557,6 +1645,7 @@ enum SpaceAllocationState {
   HELD
   CONFIRMED
   RELEASED
+  @@schema("public")
 }
 
 model SpaceAllocation {
@@ -1574,6 +1663,7 @@ model SpaceAllocation {
 
   @@index([spaceId, state])
   @@map("space_allocations")
+  @@schema("public")
 }
 
 // --- Room inventory (Model 1 + Model 2) --------------------------------
@@ -1618,6 +1708,7 @@ model RoomType {
   packageOverrides RoomTypePackageOverride[]
 
   @@map("room_types")
+  @@schema("public")
 }
 
 model Room {
@@ -1683,6 +1774,7 @@ model Room {
   apartmentUnitRoom         ApartmentUnitRoom?
 
   @@map("rooms")
+  @@schema("public")
 }
 
 model RoomClaimStateEvent {
@@ -1700,6 +1792,7 @@ model RoomClaimStateEvent {
   room Room @relation(fields: [roomId], references: [id])
 
   @@map("room_claim_state_events")
+  @@schema("public")
 }
 
 /**
@@ -1749,12 +1842,14 @@ model DeficientConditionRecord {
   @@index([spaceId, status])
   @@index([verificationStatus])
   @@map("deficient_condition_records")
+  @@schema("public")
 }
 
 enum DeficientVerificationStatus {
   PENDING_VERIFICATION
   VERIFIED
   REJECTED
+  @@schema("public")
 }
 
 // --- Holds, Quotations -------------------------------------------------
@@ -1811,6 +1906,7 @@ model Quotation {
 
   @@index([entryId, segmentId, state])
   @@map("quotations")
+  @@schema("public")
 }
 
 model SpeculativeHold {
@@ -1843,6 +1939,7 @@ model SpeculativeHold {
 
   @@index([entryId, segmentId, state])
   @@map("speculative_holds")
+  @@schema("public")
 }
 
 model CommittedHold {
@@ -1874,6 +1971,7 @@ model CommittedHold {
   roomType RoomType @relation(fields: [roomTypeId], references: [id])
 
   @@map("committed_holds")
+  @@schema("public")
 }
 
 // --- Reservation, Folios ------------------------------------------------
@@ -1923,6 +2021,7 @@ model Reservation {
   currentForEntry Entry? @relation("EntryCurrentReservation")
 
   @@map("reservations")
+  @@schema("public")
 }
 
 model CancellationDisclosureRecord {
@@ -1937,6 +2036,7 @@ model CancellationDisclosureRecord {
   entry Entry @relation(fields: [entryId], references: [id])
 
   @@map("cancellation_disclosure_records")
+  @@schema("public")
 }
 
 model BillingModelTransitionRecord {
@@ -1966,6 +2066,7 @@ model BillingModelTransitionRecord {
   @@index([folioId, segmentId])
   @@index([folioLineId])
   @@map("billing_model_transition_records")
+  @@schema("public")
 }
 
 model Folio {
@@ -2039,6 +2140,7 @@ model Folio {
   advanceApplications      AdvanceApplication[]
 
   @@map("folios")
+  @@schema("public")
 }
 
 model Invoice {
@@ -2113,6 +2215,7 @@ model Invoice {
   @@index([documentNumber])
   @@index([folioId, roomId])
   @@map("invoices")
+  @@schema("public")
 }
 
 /**
@@ -2150,6 +2253,7 @@ model InvoiceLine {
 
   @@unique([invoiceId, lineNumber])
   @@map("invoice_lines")
+  @@schema("public")
 }
 
 /**
@@ -2178,6 +2282,7 @@ model QuotationLine {
 
   @@unique([quotationId, lineNumber])
   @@map("quotation_lines")
+  @@schema("public")
 }
 
 /**
@@ -2198,6 +2303,7 @@ model InvoiceIntegrityCheck {
   @@index([invoiceId, checkedAt])
   @@index([matched, checkedAt])
   @@map("invoice_integrity_checks")
+  @@schema("public")
 }
 
 model FolioLine {
@@ -2242,16 +2348,23 @@ model FolioLine {
   /// gains a GST correction (a charge with no companions is otherwise read as a legacy import).
   withServiceCharge  Boolean?
   withGst            Boolean?
+  /// The restaurant till bill this charge came from (2026-12-04, POS integration). Set only on the
+  /// charge line itself; its service charge and GST lines and any correction point to the charge as
+  /// they always have. UNIQUE: one till bill can never put two charges on any folio, whatever the
+  /// code above it does — a retried upload fails here and changes nothing.
+  posBillId          String?                        @unique
 
   folio                   Folio                          @relation(fields: [folioId], references: [id])
   nightAuditRecord        NightAuditRecord?              @relation(fields: [nightAuditRecordId], references: [id], onUpdate: Cascade)
   room                    Room?                          @relation(fields: [roomId], references: [id], onUpdate: Cascade)
   space                   Space?                         @relation(fields: [spaceId], references: [id], onUpdate: Cascade)
+  posBill                 PosBill?                       @relation(fields: [posBillId], references: [id], onUpdate: Cascade)
   billingModelTransitions BillingModelTransitionRecord[]
 
   @@index([roomId])
   @@index([spaceId])
   @@map("folio_lines")
+  @@schema("public")
 }
 
 model WriteOffRecord {
@@ -2268,6 +2381,7 @@ model WriteOffRecord {
   entry Entry @relation(fields: [entryId], references: [id])
 
   @@map("write_off_records")
+  @@schema("public")
 }
 
 model PaymentRecord {
@@ -2333,6 +2447,7 @@ model PaymentRecord {
   @@index([tripTransferRef])
   @@index([voucherReducedId])
   @@map("payment_records")
+  @@schema("public")
 }
 
 /// The agency's money for a voucher taken at check-out (2026-11-24, operator: "a flag which shows that
@@ -2368,6 +2483,7 @@ model VoucherCollection {
   @@index([batchId])
   @@index([folioId])
   @@map("voucher_collections")
+  @@schema("public")
 }
 
 model CreditExtensionCeilingRecord {
@@ -2386,6 +2502,7 @@ model CreditExtensionCeilingRecord {
   createdAt     DateTime  @default(now())
 
   @@map("credit_extension_ceiling_records")
+  @@schema("public")
 }
 
 // --- Operational artefacts (S5–S9) --------------------------------------
@@ -2430,6 +2547,7 @@ model HandoffRecord {
   roomAssignment RoomAssignment? @relation(fields: [roomAssignmentId], references: [id])
 
   @@map("handoff_records")
+  @@schema("public")
 }
 
 model PreArrivalTask {
@@ -2456,6 +2574,7 @@ model PreArrivalTask {
   // creating duplicate PreArrivalTask sets (findFirst-then-createMany race).
   @@unique([entryId, taskType])
   @@map("pre_arrival_tasks")
+  @@schema("public")
 }
 
 model RoomAssignment {
@@ -2565,6 +2684,7 @@ model RoomAssignment {
   nightMealPlans RoomNightMealPlan[]
 
   @@map("room_assignments")
+  @@schema("public")
 }
 
 /// Per-night meal-plan override for one room (2026-07-28).
@@ -2601,6 +2721,7 @@ model RoomNightMealPlan {
   @@unique([roomAssignmentId, date])
   @@index([date])
   @@map("room_night_meal_plans")
+  @@schema("public")
 }
 
 model NoShowDeterminationRecord {
@@ -2619,6 +2740,7 @@ model NoShowDeterminationRecord {
   entry Entry @relation(fields: [entryId], references: [id])
 
   @@map("no_show_determination_records")
+  @@schema("public")
 }
 
 model RoomInspectionRecord {
@@ -2651,6 +2773,7 @@ model RoomInspectionRecord {
   room  Room  @relation(fields: [roomId], references: [id])
 
   @@map("room_inspection_records")
+  @@schema("public")
 }
 
 model KeyReturnRecord {
@@ -2673,6 +2796,7 @@ model KeyReturnRecord {
   room  Room  @relation(fields: [roomId], references: [id])
 
   @@map("key_return_records")
+  @@schema("public")
 }
 
 // --- Timers, Dwell ------------------------------------------------------
@@ -2705,6 +2829,7 @@ model TimerRecord {
   @@index([timerCode, status, dueAt])
   @@index([entityType, entityId])
   @@map("timer_records")
+  @@schema("public")
 }
 
 model StageDwellRecord {
@@ -2725,6 +2850,7 @@ model StageDwellRecord {
 
   @@index([entryId, stage])
   @@map("stage_dwell_records")
+  @@schema("public")
 }
 
 // --- S7+ records (kept for stage-by-stage roll-forward) ----------------
@@ -2740,6 +2866,7 @@ model CreditCeilingThresholdEvent {
   createdBy          String
 
   @@map("credit_ceiling_threshold_events")
+  @@schema("public")
 }
 
 model NightAuditRecord {
@@ -2755,6 +2882,7 @@ model NightAuditRecord {
   anomalies  NightAuditAnomaly[]
 
   @@map("night_audit_records")
+  @@schema("public")
 }
 
 model NightAuditAnomaly {
@@ -2774,6 +2902,7 @@ model NightAuditAnomaly {
   nightAuditRecord NightAuditRecord @relation(fields: [nightAuditRecordId], references: [id], onUpdate: Cascade)
 
   @@map("night_audit_anomalies")
+  @@schema("public")
 }
 
 model WorkOrder {
@@ -2788,6 +2917,7 @@ model WorkOrder {
   consumptions WorkOrderConsumptionRecord[]
 
   @@map("work_orders")
+  @@schema("public")
 }
 
 model WorkOrderToDoItem {
@@ -2805,6 +2935,7 @@ model WorkOrderToDoItem {
   workOrder WorkOrder @relation(fields: [workOrderId], references: [id], onUpdate: Cascade)
 
   @@map("work_order_todo_items")
+  @@schema("public")
 }
 
 model WorkOrderConsumptionRecord {
@@ -2822,6 +2953,7 @@ model WorkOrderConsumptionRecord {
   workOrder WorkOrder @relation(fields: [workOrderId], references: [id], onUpdate: Cascade)
 
   @@map("work_order_consumption_records")
+  @@schema("public")
 }
 
 model WorkOrderAmendmentEvent {
@@ -2836,6 +2968,7 @@ model WorkOrderAmendmentEvent {
   workOrder WorkOrder @relation(fields: [workOrderId], references: [id], onUpdate: Cascade)
 
   @@map("work_order_amendment_events")
+  @@schema("public")
 }
 
 model DisputeRecord {
@@ -2858,6 +2991,7 @@ model DisputeRecord {
   gateOverrides DisputeGateOverrideRecord[]
 
   @@map("dispute_records")
+  @@schema("public")
 }
 
 model DisputeGateOverrideRecord {
@@ -2871,6 +3005,7 @@ model DisputeGateOverrideRecord {
   dispute DisputeRecord @relation(fields: [disputeId], references: [id], onUpdate: Cascade)
 
   @@map("dispute_gate_override_records")
+  @@schema("public")
 }
 
 model AmendmentEventRecord {
@@ -2898,6 +3033,7 @@ model AmendmentEventRecord {
   segment Segment @relation(fields: [segmentId], references: [id])
 
   @@map("amendment_event_records")
+  @@schema("public")
 }
 
 model FollowUpTaskRecord {
@@ -2915,6 +3051,7 @@ model FollowUpTaskRecord {
   entry Entry @relation(fields: [entryId], references: [id])
 
   @@map("follow_up_task_records")
+  @@schema("public")
 }
 
 model LostAndFoundRecord {
@@ -2930,6 +3067,7 @@ model LostAndFoundRecord {
   createdBy          String
 
   @@map("lost_and_found_records")
+  @@schema("public")
 }
 
 model CommunicationRecord {
@@ -2958,6 +3096,7 @@ model CommunicationRecord {
 
   @@index([entryId, commType, channel])
   @@map("communication_records")
+  @@schema("public")
 }
 
 enum AiDraftStatus {
@@ -2965,6 +3104,7 @@ enum AiDraftStatus {
   APPROVED
   REJECTED
   EXPIRED
+  @@schema("public")
 }
 
 model AiDraftRecord {
@@ -2984,12 +3124,14 @@ model AiDraftRecord {
   @@index([communicationId])
   @@index([status, reviewTtlExpiresAt])
   @@map("ai_draft_records")
+  @@schema("public")
 }
 
 enum HumanDecisionType {
   APPROVE
   REJECT
   ESCALATE
+  @@schema("public")
 }
 
 model HumanDecisionRecord {
@@ -3009,6 +3151,7 @@ model HumanDecisionRecord {
   @@index([aiDraftId])
   @@index([communicationId])
   @@map("human_decision_records")
+  @@schema("public")
 }
 
 // --- Travel agents, corporate accounts, rate cards (Phase B) -------------
@@ -3022,6 +3165,7 @@ enum ContactMode {
   WHATSAPP
   IN_PERSON
   OTHER
+  @@schema("public")
 }
 
 /**
@@ -3030,6 +3174,7 @@ enum ContactMode {
 enum PartyType {
   TRAVEL_AGENT
   CORPORATE
+  @@schema("public")
 }
 
 /**
@@ -3046,6 +3191,7 @@ enum MealPlanType {
   MAP_LUNCH
   MAP_DINNER
   AP
+  @@schema("public")
 }
 
 /**
@@ -3085,6 +3231,7 @@ model TravelAgent {
   @@index([displayName])
   @@index([isActive])
   @@map("travel_agents")
+  @@schema("public")
 }
 
 /**
@@ -3126,6 +3273,7 @@ model CorporateAccount {
   @@index([displayName])
   @@index([isActive])
   @@map("corporate_accounts")
+  @@schema("public")
 }
 
 /**
@@ -3171,6 +3319,7 @@ model RateCard {
   @@index([partyType, partyId, effectiveFrom])
   @@index([effectiveTo])
   @@map("rate_cards")
+  @@schema("public")
 }
 
 /**
@@ -3193,6 +3342,7 @@ model RoomTypeRateOverride {
   @@unique([rateCardId, roomTypeId])
   @@index([roomTypeId])
   @@map("room_type_rate_overrides")
+  @@schema("public")
 }
 
 // --- Readable business IDs (PREFIX-YYYYMMDD-####, daily sequence) --------
@@ -3204,6 +3354,7 @@ model ReadableIdSequence {
 
   @@id([prefix, sequenceDate])
   @@map("readable_id_sequences")
+  @@schema("public")
 }
 
 /// An interim payment asked for mid-stay (2026-08-21, operator ruling): a long-stay part
@@ -3267,6 +3418,7 @@ model InterimPaymentRequest {
 
   @@index([entryId, state])
   @@map("interim_payment_requests")
+  @@schema("public")
 }
 
 /// The rest of the bill, promised at check-in, and the FOM's word on paying it later
@@ -3313,6 +3465,7 @@ model CheckInPaymentDeferral {
 
   @@index([entryId, status])
   @@map("checkin_payment_deferrals")
+  @@schema("public")
 }
 
 /// The desk asks to check guests in without their ID documents, or to let them check out with the
@@ -3347,6 +3500,7 @@ model IdWaiverRequest {
 
   @@index([entryId, kind, status])
   @@map("id_waiver_requests")
+  @@schema("public")
 }
 
 /// The desk asks the FOM to let a guest leave owing at Check-out (2026-11-26, operator: "when such
@@ -3382,6 +3536,7 @@ model LeaveOwingRequest {
 
   @@index([entryId, status])
   @@map("leave_owing_requests")
+  @@schema("public")
 }
 
 /// The front desk asks the FOM to correct a charge on a settled bill (2026-11-26, operator: "if front
@@ -3421,6 +3576,7 @@ model ChargeCorrectionRequest {
 
   @@index([entryId, status])
   @@map("charge_correction_requests")
+  @@schema("public")
 }
 
 /// A stay extension in flight (2026-08-21, operator ruling): the guest wants N more nights.
@@ -3465,6 +3621,7 @@ model NegotiationAmendmentRequest {
 
   @@index([entryId, state])
   @@map("negotiation_amendment_requests")
+  @@schema("public")
 }
 
 /// A note on a booking, or a to-do (2026-10-12, operator, after the boss's journey mockup — the
@@ -3500,11 +3657,13 @@ model BookingNote {
   @@index([entryId, createdAt])
   @@index([entryId, paperId])
   @@map("booking_notes")
+  @@schema("public")
 }
 
 enum BookingNoteKind {
   NOTE
   TODO
+  @@schema("public")
 }
 
 /// Something the guest asked the hotel to arrange (BE-64, built 2026-10-12): a kind from the
@@ -3534,12 +3693,14 @@ model GuestRequest {
 
   @@index([entryId, state])
   @@map("guest_requests")
+  @@schema("public")
 }
 
 enum GuestRequestState {
   ASKED
   ARRANGED
   WITHDRAWN
+  @@schema("public")
 }
 
 /// A room move from the house chart (2026-10-12, operator: "the ability to switch rooms ... say there
@@ -3568,6 +3729,7 @@ model RoomMove {
 
   @@index([status])
   @@map("room_moves")
+  @@schema("public")
 }
 
 /// One booking's part of a room move: which of its rooms moves where, over which nights, how it was
@@ -3610,6 +3772,7 @@ model RoomMoveLeg {
   @@index([entryId])
   @@index([toRoomId])
   @@map("room_move_legs")
+  @@schema("public")
 }
 
 /// A guest paper a walk produced and did NOT send (2026-10-12, operator ruling: "no paper goes to a
@@ -3641,11 +3804,13 @@ model HeldDocument {
 
   @@index([entryId, decision])
   @@map("held_documents")
+  @@schema("public")
 }
 
 enum RoomMoveKind {
   MOVE
   SWAP
+  @@schema("public")
 }
 
 enum RoomMoveStatus {
@@ -3654,6 +3819,7 @@ enum RoomMoveStatus {
   PARTIAL
   REVERTED
   FAILED
+  @@schema("public")
 }
 
 /// PLANNED → DONE (the walk returned to its step) · STOPPED (the walk stopped part-way — finish it
@@ -3666,6 +3832,7 @@ enum RoomMoveLegStatus {
   REFUSED
   REVERTED
   CANCELLED
+  @@schema("public")
 }
 
 /// KEEP = the guest keeps the price they agreed (ruling 2026-10-12); NEW_TYPE = re-priced at the new
@@ -3673,11 +3840,13 @@ enum RoomMoveLegStatus {
 enum RoomMovePriceMode {
   KEEP
   NEW_TYPE
+  @@schema("public")
 }
 
 enum HeldDocumentKind {
   CONFIRMATION_VOUCHER
   PROFORMA
+  @@schema("public")
 }
 
 enum HeldDocumentDecision {
@@ -3685,6 +3854,7 @@ enum HeldDocumentDecision {
   SENT_WHATSAPP
   NOT_SENT
   SUPERSEDED
+  @@schema("public")
 }
 
 model StayExtensionRequest {
@@ -3724,6 +3894,7 @@ model StayExtensionRequest {
   @@index([entryId, state])
   @@index([state, holdExpiresAt])
   @@map("stay_extension_requests")
+  @@schema("public")
 }
 
 /// Early departure (2026-08-22, SIG-S8 §1.2 / Policy 36): the one record of a stay shortened at the
@@ -3776,6 +3947,7 @@ model RoomDepartureRecord {
 
   @@index([entryId, state])
   @@map("room_departure_records")
+  @@schema("public")
 }
 
 /// The front desk asks the FOM, the GM or an admin to remove a room booked by mistake (2026-11-26).
@@ -3805,6 +3977,7 @@ model RoomRemovalRequest {
 
   @@index([entryId, status])
   @@map("room_removal_requests")
+  @@schema("public")
 }
 
 model EarlyDepartureRecord {
@@ -3837,6 +4010,7 @@ model EarlyDepartureRecord {
   entry Entry @relation(fields: [entryId], references: [id])
 
   @@map("early_departure_records")
+  @@schema("public")
 }
 
 enum RatePackageScope {
@@ -3844,6 +4018,7 @@ enum RatePackageScope {
   CORPORATE
   /// The house fallback, used when a party has no package of its own.
   COMMON
+  @@schema("public")
 }
 
 model RatePackage {
@@ -3895,6 +4070,7 @@ model RatePackage {
   @@index([corporateAccountId, effectiveTo])
   @@index([supersededById])
   @@map("rate_packages")
+  @@schema("public")
 }
 
 model RoomTypePackageOverride {
@@ -3912,6 +4088,7 @@ model RoomTypePackageOverride {
   @@unique([ratePackageId, roomTypeId])
   @@index([roomTypeId])
   @@map("room_type_package_overrides")
+  @@schema("public")
 }
 
 model HouseTariff {
@@ -3946,6 +4123,7 @@ model HouseTariff {
   @@index([effectiveFrom])
   @@index([effectiveTo])
   @@map("house_tariffs")
+  @@schema("public")
 }
 
 /// The hotel's service apartments, let by the week or the month (2026-11-25, operator, from
@@ -3983,6 +4161,7 @@ model ApartmentPackage {
   units ApartmentUnit[]
 
   @@map("apartment_packages")
+  @@schema("public")
 }
 
 /// One apartment the hotel lets: one room, or several rooms always let together.
@@ -4000,6 +4179,7 @@ model ApartmentUnit {
 
   @@index([packageId])
   @@map("apartment_units")
+  @@schema("public")
 }
 
 /// A room of an apartment. A room belongs to one apartment at most.
@@ -4013,6 +4193,7 @@ model ApartmentUnitRoom {
 
   @@index([unitId])
   @@map("apartment_unit_rooms")
+  @@schema("public")
 }
 
 /// An extra bed asked for during an apartment stay (2026-11-27, operator: "they can ask extra bed during
@@ -4041,6 +4222,7 @@ model ApartmentExtraBed {
 
   @@index([entryId])
   @@map("apartment_extra_beds")
+  @@schema("public")
 }
 
 /// Part of the advance, put against ONE room or space (2026-09-11, operator request).
@@ -4093,6 +4275,7 @@ model AdvanceApplication {
   @@index([roomId])
   @@index([spaceId])
   @@map("advance_applications")
+  @@schema("public")
 }
 
 /// Money that has to go back to a guest (2026-11-05). Asked for at Set up, when a new pass finds an
@@ -4133,6 +4316,7 @@ model RefundRequest {
   @@index([entryId])
   @@index([folioId])
   @@map("refund_requests")
+  @@schema("public")
 }
 
 /// A TRIP'S PAPER (2026-11-07, operator: "keep their numbers and add version numbers" — each stay
@@ -4163,6 +4347,7 @@ model TripPaper {
 
   @@index([inquiryId, kind])
   @@map("trip_papers")
+  @@schema("public")
 }
 
 /// One email of an enquiry's conversation (2026-11-12, operator: "showing the guest's replies on the
@@ -4202,6 +4387,7 @@ model InquiryEmail {
   @@index([inquiryId, at])
   @@index([kind, seenAt])
   @@map("inquiry_emails")
+  @@schema("public")
 }
 
 /// A phone (or browser) that asked to be told when an ask waits for its person (2026-12-01, the
@@ -4220,6 +4406,7 @@ model PushSubscription {
 
   @@index([staffUserId])
   @@map("push_subscriptions")
+  @@schema("public")
 }
 
 /// The hotel's own key pair that signs its phone notifications (VAPID), made on first use.
@@ -4230,4 +4417,355 @@ model WebPushKey {
   createdAt  DateTime @default(now())
 
   @@map("web_push_keys")
+  @@schema("public")
+}
+
+
+// =============================================================================
+// RESTAURANT TILLS (POS) — schema `pos` (2026-12-04)
+// =============================================================================
+//
+// The hotel's outlets (the main restaurant, the Kharpandi canteen, any opened later) are ROWS: a new
+// outlet is a new PosOutlet with its own tills, menu and bills, never a change to these tables.
+// Bills are made on the tablets (a Flutter app, offline-first) and uploaded here; the ids the tablet
+// made (`FNB-20261204-0007`, `…-L03`, `…-E02`) are kept as they are. A bill charged to an in-house
+// guest's room becomes one charge on the guest's folio through the ordinary `postCharge`.
+// Story: docs/claude-notes/pos.md.
+
+/// A place that sells: the main restaurant, the Kharpandi canteen.
+model PosOutlet {
+  /// OUT-20261204-0001
+  id                String        @id
+  /// Short and permanent: MAIN, KHARPANDI.
+  code              String        @unique
+  /// How the desk and the folio name it: "Restaurant" — the first words of its folio lines.
+  name              String
+  /// The outlet's name on the old server and the old POS (the `outlet` field of their bills and
+  /// menu), so their data can be matched to this outlet.
+  legacyName        String?       @unique
+  /// What its room charges post as on a folio.
+  lineType          FolioLineType @default(F_AND_B)
+  /// May its bills be charged to an in-house guest's room?
+  allowsRoomCharges Boolean       @default(true)
+  /// The outlet's own bill header (its bills differ): the printed name, address and contacts.
+  billTitle         String?
+  address           String?
+  phone             String?
+  email             String?
+  gstTpn            String?
+  isActive          Boolean       @default(true)
+  sortOrder         Int           @default(0)
+  createdAt         DateTime      @default(now())
+  createdBy         String
+  updatedAt         DateTime      @updatedAt
+  updatedBy         String?
+
+  tills          PosTill[]
+  menuCategories PosMenuCategory[]
+  menuItems      PosMenuItem[]
+  bills          PosBill[]
+
+  @@map("outlets")
+  @@schema("pos")
+}
+
+/// One tablet. Its key is its only credential: it reaches /api/pos/till/* and nothing else.
+model PosTill {
+  /// TILL-20261204-0001
+  id               String    @id
+  outletId         String
+  /// "Restaurant tablet 1"
+  name             String
+  /// The first part of every bill number this till makes (FNB-20261204-0007). 2–4 capital letters,
+  /// never another till's and never one of the PMS's own prefixes.
+  billPrefix       String    @unique
+  /// SHA-256 of the till's key. Null until paired, and again once revoked.
+  keyHash          String?   @unique
+  /// SHA-256 of the one-time pairing code the admin screen showed, and when it lapses.
+  pairingCodeHash  String?
+  pairingExpiresAt DateTime?
+  pairedAt         DateTime?
+  revokedAt        DateTime?
+  revokedBy        String?
+  lastSeenAt       DateTime?
+  appVersion       String?
+  /// The device's own name, sent when it paired.
+  deviceName       String?
+  /// How far the tablet's clock was from the server's at its last upload, in seconds (+ = ahead).
+  clockSkewSeconds Int?
+  isActive         Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  createdBy        String
+  updatedAt        DateTime  @updatedAt
+
+  outlet PosOutlet @relation(fields: [outletId], references: [id], onUpdate: Cascade)
+  bills  PosBill[]
+
+  @@index([outletId])
+  @@map("tills")
+  @@schema("pos")
+}
+
+/// A heading of an outlet's menu ("Starters", "Bar"). Each outlet has its own.
+model PosMenuCategory {
+  id        String   @id @default(uuid())
+  outletId  String
+  name      String
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  outlet        PosOutlet            @relation(fields: [outletId], references: [id], onUpdate: Cascade)
+  subcategories PosMenuSubcategory[]
+  items         PosMenuItem[]
+
+  @@unique([outletId, name])
+  @@map("menu_categories")
+  @@schema("pos")
+}
+
+model PosMenuSubcategory {
+  id         String   @id @default(uuid())
+  categoryId String
+  name       String
+  sortOrder  Int      @default(0)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  category PosMenuCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  items    PosMenuItem[]
+
+  @@unique([categoryId, name])
+  @@map("menu_subcategories")
+  @@schema("pos")
+}
+
+/// A dish or drink on an outlet's menu. Its identity is the outlet's own item code; a row is never
+/// deleted (old bills name it), only switched off.
+model PosMenuItem {
+  id            String   @id @default(uuid())
+  outletId      String
+  categoryId    String
+  subcategoryId String?
+  /// The outlet's own code for the item (the old menu's `menu_id`), unique within the outlet.
+  code          String
+  name          String
+  description   String?
+  price         Decimal  @db.Decimal(15, 2)
+  /// Where its ticket prints: "Kitchen", "Bar" (anything naming the bar prints on the bar ticket).
+  destination   String?
+  /// Sold out for now.
+  isAvailable   Boolean  @default(true)
+  /// Off the menu: kept for the bills that name it, never offered.
+  isActive      Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  imageId       String?  @unique
+  createdAt     DateTime @default(now())
+  createdBy     String
+  updatedAt     DateTime @updatedAt
+  updatedBy     String?
+
+  outlet      PosOutlet           @relation(fields: [outletId], references: [id], onUpdate: Cascade)
+  category    PosMenuCategory     @relation(fields: [categoryId], references: [id])
+  subcategory PosMenuSubcategory? @relation(fields: [subcategoryId], references: [id], onDelete: SetNull)
+  image       PosMenuImage?       @relation(fields: [imageId], references: [id], onDelete: SetNull)
+
+  @@unique([outletId, code])
+  @@index([categoryId])
+  @@map("menu_items")
+  @@schema("pos")
+}
+
+/// A menu item's photo, kept in the database itself so a backup of the database carries it.
+/// Re-encoded on arrival (at most 1024 px, JPEG), so a phone photo of several MB is a few hundred KB.
+model PosMenuImage {
+  id           String   @id @default(uuid())
+  contentType  String
+  bytes        Bytes
+  byteSize     Int
+  width        Int?
+  height       Int?
+  /// SHA-256 of the photo AS SENT (before re-encoding): a till sending the same photo again is told
+  /// it is already here.
+  sha256       String
+  originalName String?
+  createdAt    DateTime @default(now())
+  createdBy    String
+
+  item PosMenuItem?
+
+  @@index([sha256])
+  @@map("menu_images")
+  @@schema("pos")
+}
+
+/// A closed bill as its till last told it. Open (held) bills never leave the till.
+model PosBill {
+  /// FNB-20261204-0007, the till's own number.
+  id                String    @id
+  tillId            String
+  outletId          String
+  /// SETTLED · VOIDED (forward only).
+  status            String
+  /// Dine In · Takeaway · Delivery · Room Service
+  serviceType       String
+  tableNo           String?
+  roomNo            String?
+  /// What the till's room check returned: the booking (ENT-…) the guest was staying on.
+  reservationRef    String?
+  customerName      String?
+  customerPhone     String?
+  /// The till's own branch name as it printed on the bill.
+  branchName        String?
+  /// The till's user who made the bill — the till's own login, not a PMS staff member.
+  servedBy          String
+  gross             Decimal   @db.Decimal(15, 2)
+  discount          Decimal   @db.Decimal(15, 2)
+  net               Decimal   @db.Decimal(15, 2)
+  serviceCharge     Decimal   @db.Decimal(15, 2)
+  gst               Decimal   @db.Decimal(15, 2)
+  total             Decimal   @db.Decimal(15, 2)
+  discountPercentBp Int       @default(0)
+  discountFixed     Decimal   @default(0) @db.Decimal(15, 2)
+  /// The rates actually charged, in basis points (1000 = 10%); 0 = switched off on this bill.
+  serviceChargeBp   Int
+  gstBp             Int
+  /// CASH · SCAN · CARD · COMPLIMENTARY · CREDIT · ROOM — how it stands now.
+  paymentMode       String
+  /// PAID · CREDIT · COMPLIMENTARY
+  paymentStatus     String
+  amountSettled     Decimal   @db.Decimal(15, 2)
+  amountDue         Decimal   @db.Decimal(15, 2)
+  openedAt          DateTime
+  settledAt         DateTime
+  paidAt            DateTime?
+  voidedAt          DateTime?
+  voidReason        String?
+  /// The hotel day it was closed, for reports (stored at UTC midnight like every stay date).
+  billDay           DateTime  @db.Date
+  lastEventId       String
+  receivedAt        DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  till       PosTill        @relation(fields: [tillId], references: [id], onUpdate: Cascade)
+  outlet     PosOutlet      @relation(fields: [outletId], references: [id], onUpdate: Cascade)
+  lines      PosBillLine[]
+  payments   PosPayment[]
+  events     PosBillEvent[]
+  roomCharge PosRoomCharge?
+  folioLine  FolioLine?
+
+  @@index([outletId, billDay])
+  @@index([tillId, billDay])
+  @@index([roomNo])
+  @@index([reservationRef])
+  @@map("bills")
+  @@schema("pos")
+}
+
+model PosBillLine {
+  /// FNB-20261204-0007-L03
+  id          String  @id
+  billId      String
+  position    Int
+  /// The till's own id for the menu item.
+  menuItemId  String
+  name        String
+  category    String?
+  destination String?
+  unitPrice   Decimal @db.Decimal(15, 2)
+  quantity    Int
+  amount      Decimal @db.Decimal(15, 2)
+
+  bill PosBill @relation(fields: [billId], references: [id], onDelete: Cascade)
+
+  @@index([billId])
+  @@map("bill_lines")
+  @@schema("pos")
+}
+
+/// What closed a bill, one row per event that took it: money (CASH, SCAN, CARD), or its stand-in
+/// (COMPLIMENTARY; ROOM — the bill moved to the guest's folio). A CREDIT bill makes no row until it
+/// is paid.
+model PosPayment {
+  /// The event that took it: FNB-…-E01
+  id     String   @id
+  billId String
+  mode   String
+  amount Decimal  @db.Decimal(15, 2)
+  at     DateTime
+
+  bill PosBill @relation(fields: [billId], references: [id], onDelete: Cascade)
+
+  @@index([billId])
+  @@map("payments")
+  @@schema("pos")
+}
+
+/// Every upload exactly as it arrived, and what the PMS answered. The id is the idempotency key: the
+/// same event again gets the same answer back and changes nothing.
+model PosBillEvent {
+  /// FNB-20261204-0007-E02
+  id         String   @id
+  billId     String
+  tillId     String
+  /// bill.settled · bill.paid · bill.voided
+  type       String
+  occurredAt DateTime
+  payload    Json
+  outcome    Json
+  receivedAt DateTime @default(now())
+
+  bill PosBill @relation(fields: [billId], references: [id], onDelete: Cascade)
+
+  @@index([billId])
+  @@map("bill_events")
+  @@schema("pos")
+}
+
+/// The chit: a bill charged to a guest's room, and where it stands on the guest's folio.
+/// `entryId`, `folioId` and `roomId` are plain references (no foreign key): a booking erased by
+/// scripts/delete-booking.ts must not take the restaurant's bill with it.
+model PosRoomCharge {
+  billId           String    @id
+  roomNumber       String
+  roomId           String?
+  /// The booking it posted, or will post, to.
+  entryId          String?
+  folioId          String?
+  /// The guest the till picked.
+  guestName        String?
+  /// WAITING · POSTED · REFUSED · WITHDRAWN (voided at the till before it posted) · NO_CHARGE
+  state            String
+  /// Why it waits: NO_STAY · BILL_NOT_LIVE · OUTLET_NOT_ALLOWED · FIGURES_DIFFER · CREDIT_LIMIT ·
+  /// NOT_TRIED · REFUSED_BY_PMS
+  waitingReason    String?
+  /// The same, in the desk's words.
+  waitingWords     String?
+  /// A note beside a posted charge (the room was not the booking's, the day was closed).
+  postNote         String?
+  postedAt         DateTime?
+  /// TILL-… when it posted straight away, else the staff member's id.
+  postedBy         String?
+  decidedAt        DateTime?
+  decidedBy        String?
+  decisionNote     String?
+  /// The till deleted the bill after it had posted: it waits for the desk to take it off.
+  voidedAtTill     DateTime?
+  /// The correction that took it off the folio, or the FOM ask when the bill was settled.
+  correctionLineId String?
+  correctionAskId  String?
+  voidDecidedAt    DateTime?
+  voidDecidedBy    String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  bill PosBill @relation(fields: [billId], references: [id], onDelete: Cascade)
+
+  @@index([state])
+  @@index([entryId])
+  @@map("room_charges")
+  @@schema("pos")
 }

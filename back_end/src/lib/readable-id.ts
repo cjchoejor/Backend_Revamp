@@ -39,6 +39,10 @@ export const READABLE_ID_DEFAULT_PREFIXES = {
   VOUCHER: "VOU",
   // Money that has to go back to a guest (2026-11-05).
   REFUND: "RFD",
+  // The restaurant tills (2026-12-04): an outlet and a till. A till's BILL numbers are its own
+  // prefix (FNB, …), minted on the tablet — never one of these.
+  POS_OUTLET: "OUT",
+  POS_TILL: "TILL",
   // Phase B — travel agents, corporate accounts, rate cards
   TRAVEL_AGENT: "TA",
   CORPORATE_ACCOUNT: "CORP",
@@ -78,6 +82,8 @@ export const READABLE_ID_ENTITIES: ReadableIdEntity[] = [
   "ROOM_MOVE",
   "VOUCHER",
   "REFUND",
+  "POS_OUTLET",
+  "POS_TILL",
   // Phase B
   "TRAVEL_AGENT",
   "CORPORATE_ACCOUNT",

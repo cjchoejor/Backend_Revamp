@@ -45,6 +45,9 @@ export const TRACKED_ENTITY_TYPES = [
   "GuestProfile",
   // The hotel's service apartments (2026-11-25) — the package row before an edit.
   "ApartmentPackage",
+  // A restaurant outlet (2026-12-04), before an edit. Not a till: restoring an old till row would
+  // bring back a revoked key's hash — a till's edits are audited with before and after instead.
+  "PosOutlet",
 ] as const;
 
 export type TrackedEntityType = (typeof TRACKED_ENTITY_TYPES)[number];
@@ -70,6 +73,7 @@ const ENTITY_DELEGATE: Record<TrackedEntityType, string> = {
   CorporateAccount: "corporateAccount",
   GuestProfile: "guestProfile",
   ApartmentPackage: "apartmentPackage",
+  PosOutlet: "posOutlet",
 };
 
 export function isTrackedEntityType(s: string): s is TrackedEntityType {

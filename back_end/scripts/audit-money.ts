@@ -46,6 +46,8 @@ import { PrismaClient, Prisma } from "@prisma/client";
 import { round2, sumMoney, toDecimal, ZERO } from "../src/lib/money.js";
 import {
   CORRECTION_LINE_PREFIX,
+  GST_DESCRIPTION_PREFIX,
+  SERVICE_CHARGE_DESCRIPTION_PREFIX,
   classifyFolioLine,
   companionBaseDescription,
   companionRateFromDescription,
@@ -868,6 +870,53 @@ async function main() {
           );
           break;
         }
+      }
+    }
+  }
+
+  // A23 (2026-12-04, the restaurant tills): a till bill charged to a room reaches a folio once, as
+  // one charge of the bill's NET, with service charge and GST lines equal to the bill's own — the
+  // figures the guest signed at the till. Tested on the stored facts: the bill, the line that carries
+  // its number (folio_lines.posBillId), and that line's own companions. A bill voided at the till and
+  // taken off comes to nothing with its corrections.
+  {
+    const posted = await prisma.posRoomCharge.findMany({
+      where: { state: "POSTED" },
+      select: { billId: true, folioId: true, correctionLineId: true, bill: { select: { net: true, serviceCharge: true, gst: true, total: true, gross: true, discount: true } } },
+    });
+    const carrying = await prisma.folioLine.findMany({
+      where: { posBillId: { not: null } },
+      select: { id: true, folioId: true, roomId: true, amount: true, description: true, posBillId: true },
+    });
+    const lineOf = new Map(carrying.map((l) => [l.posBillId!, l]));
+    const postedIds = new Set(posted.map((p) => p.billId));
+    for (const l of carrying) {
+      if (!postedIds.has(l.posBillId!)) add("CRITICAL", "A23_TILL_BILL", l.posBillId!, `on folio ${l.folioId} as ${l.id}, but its chit does not say it was posted`);
+    }
+    for (const p of posted) {
+      const b = p.bill;
+      const l = lineOf.get(p.billId);
+      if (!b.gross.sub(b.discount).eq(b.net) || !b.net.add(b.serviceCharge).add(b.gst).eq(b.total)) {
+        add("CRITICAL", "A23_TILL_BILL", p.billId, `the bill does not add up: gross ${money(D(b.gross))} − ${money(D(b.discount))} → net ${money(D(b.net))}, + SC ${money(D(b.serviceCharge))} + GST ${money(D(b.gst))} ≠ ${money(D(b.total))}`);
+      }
+      if (!l) {
+        add("CRITICAL", "A23_TILL_BILL", p.billId, `said to be posted, but no folio line carries it`);
+        continue;
+      }
+      if (p.folioId && l.folioId !== p.folioId) add("CRITICAL", "A23_TILL_BILL", p.billId, `posted to ${l.folioId}, but its chit names ${p.folioId}`);
+      if (!D(l.amount).eq(D(b.net))) add("CRITICAL", "A23_TILL_BILL", p.billId, `charged ${money(D(l.amount))} on ${l.id}; the bill's net is ${money(D(b.net))}`);
+      const comps = await prisma.folioLine.findMany({
+        where: { folioId: l.folioId, roomId: l.roomId, description: { endsWith: `) on: ${l.description}` } },
+        select: { amount: true, description: true },
+      });
+      const sc = sumMoney(comps.filter((c) => c.description.startsWith(SERVICE_CHARGE_DESCRIPTION_PREFIX)).map((c) => c.amount));
+      const gst = sumMoney(comps.filter((c) => c.description.startsWith(GST_DESCRIPTION_PREFIX)).map((c) => c.amount));
+      if (!sc.eq(D(b.serviceCharge))) add("CRITICAL", "A23_TILL_BILL", p.billId, `service charge on the folio ${money(sc)}; on the bill ${money(D(b.serviceCharge))}`);
+      if (!gst.eq(D(b.gst))) add("CRITICAL", "A23_TILL_BILL", p.billId, `GST on the folio ${money(gst)}; on the bill ${money(D(b.gst))}`);
+      if (p.correctionLineId) {
+        const corr = await prisma.folioLine.aggregate({ where: { folioId: l.folioId, description: { startsWith: `${CORRECTION_LINE_PREFIX}${l.id}:` } }, _sum: { amount: true } });
+        const left = D(l.amount).add(D(corr._sum.amount));
+        if (!left.eq(0)) add("CRITICAL", "A23_TILL_BILL", p.billId, `voided at the till and taken off, yet ${money(left)} of it is still charged`);
       }
     }
   }

@@ -109,6 +109,12 @@ export async function setIdPrefix(
   const current = await loadIdPrefixAssignments(prisma);
   const next: IdPrefixAssignmentMap = { ...current, [entity]: normalized };
   validateAssignments(next);
+  // A restaurant till numbers its bills with its own prefix (2026-12-04); the two families must
+  // never read alike, or a bill number and a PMS number could be the same string.
+  const till = await prisma.posTill.findUnique({ where: { billPrefix: normalized }, select: { name: true } });
+  if (till) {
+    throw new ValidationError(`"${normalized}" is the bill prefix of the till "${till.name}" — pick another prefix`);
+  }
 
   await prisma.$transaction((tx) =>
     supersedeConfigurationEntry(tx, {

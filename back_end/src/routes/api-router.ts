@@ -34,6 +34,8 @@ import { backflowsRouter } from "./backflows/router.js";
 import { documentsRouter } from "./documents/router.js";
 import { communicationsRouter } from "./communications/router.js";
 import { identityCaptureRouter } from "./identity-capture/router.js";
+import { posTillRouter } from "./pos/till-router.js";
+import { posDeskRouter } from "./pos/desk-router.js";
 import { deskRouter } from "./desk/router.js";
 import { pushRouter } from "./push/router.js";
 import { meRouter } from "./me/router.js";
@@ -68,6 +70,10 @@ apiRouter.use("/auth", sessionAndAuthenticationRouter);
 // Phone identity-capture (2026-08-12): the QR-handoff phone has no staff session — its
 // short-lived scoped token is the credential, so these routes sit before actor attribution.
 apiRouter.use(identityCaptureRouter);
+
+// Restaurant tills (2026-12-04): a till proves itself with its own key (lib/pos-till-auth.ts), never
+// a staff sign-in, so its routes sit before actor attribution — and its key reaches nothing else.
+apiRouter.use("/pos/till", posTillRouter);
 
 // Actor attribution begins for operational routes
 apiRouter.use(parseActorHeaders());
@@ -112,5 +118,7 @@ apiRouter.use("/desk", deskRouter);
 apiRouter.use(pushRouter);
 // The person signed in: their own PIN (2026-12-01).
 apiRouter.use(meRouter);
+// The desk's side of the restaurant tills: Chits waiting, bills, menus (2026-12-04).
+apiRouter.use(posDeskRouter);
 apiRouter.use("/admin", adminRouter);
 

@@ -98,10 +98,20 @@ function roomStay(entry: Context, roomId: string): { checkIn: Date | null; check
   return { checkIn: starts.length ? new Date(Math.min(...starts)) : stayIn, checkOut };
 }
 
-type RoomGuest = { key: string; name: string; named: boolean; lead: boolean };
+export type RoomGuest = { key: string; name: string; named: boolean; lead: boolean };
 
-/** Who sleeps in the room, from the guest table (the same seating the desk and the phone use). */
-async function roomGuests(prisma: PrismaClient, entry: Context): Promise<Map<string, RoomGuest[]>> {
+/** What `roomGuests` reads off a booking. */
+export type RoomGuestsSource = Pick<
+  Context,
+  "id" | "guestProfile" | "contactPersonName" | "leadGuestSubjectKey" | "adultCount" | "childAges" | "guestCount"
+>;
+
+/**
+ * Who sleeps in the room, from the guest table (the same seating the desk and the phone use), keyed
+ * by room number. Also the restaurant till's in-house list (2026-12-04), so the till names the same
+ * guests the desk does.
+ */
+export async function roomGuests(prisma: PrismaClient, entry: RoomGuestsSource): Promise<Map<string, RoomGuest[]>> {
   const roster = await phoneCaptureRoster(prisma, entry.id).catch(() => []);
   const leadKey = resolveLeadSubjectKey(entry);
   const bookingGuest = guestDisplayName(entry.guestProfile) || entry.contactPersonName?.trim() || null;

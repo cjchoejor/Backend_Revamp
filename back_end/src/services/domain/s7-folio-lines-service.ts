@@ -273,6 +273,12 @@ export async function postCharge(
   internal?: {
     taxes?: { serviceCharge: boolean; gst: boolean };
     onPostedTx?: (tx: Prisma.TransactionClient, line: { id: string }) => Promise<void>;
+    /**
+     * The restaurant till bill this charge is (2026-12-04, pos-room-charge-service). Written on the
+     * charge line as it is created; the column is UNIQUE, so a second posting of the same bill fails
+     * at insert and the whole posting rolls back.
+     */
+    posBillId?: string;
   },
 ) {
   if (!input.entryId?.trim()) throw new ValidationError("entryId is required");
@@ -421,6 +427,7 @@ export async function postCharge(
 
         spaceId: chargeSpaceId,
         ...(internal?.taxes ? { withServiceCharge: internal.taxes.serviceCharge, withGst: internal.taxes.gst } : {}),
+        ...(internal?.posBillId ? { posBillId: internal.posBillId } : {}),
       },
     });
 

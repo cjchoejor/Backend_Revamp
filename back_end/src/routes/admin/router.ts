@@ -34,6 +34,7 @@ import { adminRatePackageRouter } from "./rate-package-router.js";
 import { adminHouseTariffRouter } from "./house-tariff-router.js";
 import { adminApartmentRouter } from "./apartment-router.js";
 import { adminTimerHealthRouter } from "./timer-health-router.js";
+import { adminPosRouter } from "./pos-router.js";
 
 export const adminRouter = Router();
 
@@ -68,6 +69,8 @@ adminRouter.use(adminRatePackageRouter);
 adminRouter.use(adminHouseTariffRouter);
 adminRouter.use(adminApartmentRouter);
 adminRouter.use(adminTimerHealthRouter);
+// Outlets & tills: the restaurant tills (2026-12-04).
+adminRouter.use(adminPosRouter);
 
 /** Dev helper — enqueue a timer job (L4). */
 adminRouter.post("/enqueue", requireActorLevel("L4"), validateBody(adminEnqueueRequestSchema), async (req, res, next) => {
