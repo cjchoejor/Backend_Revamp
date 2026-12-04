@@ -231,7 +231,7 @@ export async function buildHistoryFacts(
           id: true,
           invoices: { select: { id: true, invoiceType: true, invoiceNumber: true, documentNumber: true, versionNumber: true, totalAmount: true } },
           payments: { select: { id: true, amount: true, paymentMethod: true, paymentDirection: true, bankName: true, journalNumber: true, createdAt: true, stage: true, notes: true, recordedBy: true } },
-          lines: { select: { id: true, lineType: true, description: true, amount: true, chargeDate: true, stage: true, postedBy: true, postedAt: true, nightAuditRecordId: true, roomId: true, billingModel: true } },
+          lines: { select: { id: true, lineType: true, description: true, amount: true, chargeDate: true, stage: true, postedBy: true, postedAt: true, nightAuditRecordId: true, roomId: true, billingModel: true, posBillId: true } },
         },
       },
     },
@@ -674,6 +674,15 @@ export async function buildHistoryFacts(
         put(ev.id, [p.note ? `Why: "${String(p.note)}"` : null]);
         break;
       // Restaurant bills charged to the room from a till (2026-12-04, docs/claude-notes/pos.md).
+      case "POS.ROOM_CHARGE_POSTED":
+        put(ev.id, [
+          `${String(p.outlet ?? "Restaurant")} bill ${String(p.billId ?? "")} · room ${String(p.roomNumber ?? "?")}`,
+          p.items ? String(p.items) : null,
+          p.net != null ? `${money(p.net)} + service charge ${money(p.serviceCharge) ?? "Nu 0.00"} + GST ${money(p.gst) ?? "Nu 0.00"} = ${money(p.total)}` : null,
+          p.servedBy ? `Served by ${String(p.servedBy)} at the till` : null,
+          p.postNote ? String(p.postNote) : null,
+        ]);
+        break;
       case "POS.ROOM_CHARGE_WAITING":
         put(ev.id, [
           `${String(p.outlet ?? "Restaurant")} bill ${String(p.billId ?? "")} · room ${String(p.roomNumber ?? "?")} · ${money(p.total) ?? ""}`,
@@ -726,6 +735,8 @@ export async function buildHistoryFacts(
   const lines = (entry.folio?.lines ?? []).filter(
     (l) =>
       !l.nightAuditRecordId &&
+      // A restaurant till's bill has its own record (POS.ROOM_CHARGE_POSTED), worded above.
+      !l.posBillId &&
       classifyFolioLine(l) === "CHARGE" &&
       !l.description.startsWith(NIGHT_AUDIT_ROOM_CHARGE_DESCRIPTION_PREFIX) &&
       !l.description.startsWith(NIGHT_AUDIT_MEAL_PLAN_DESCRIPTION_PREFIX) &&

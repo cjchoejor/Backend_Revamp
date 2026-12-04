@@ -37,8 +37,8 @@ import { chargeTaxFigures, correctCharge, postCharge } from "./s7-folio-lines-se
 
 type Db = PrismaClient;
 type Level = "L1" | "L2" | "L3" | "L4";
-/** Who posts: a till straight away, or a person at the desk. */
-export type PosPoster = { actorId: string; actorLevel: Level | "SYSTEM" };
+/** Who posts: a till straight away (named, for History), or a person at the desk. */
+export type PosPoster = { actorId: string; actorLevel: Level | "SYSTEM"; tillName?: string };
 
 const IN_HOUSE_STAGES = ["S7", "S8"] as const;
 
@@ -267,7 +267,7 @@ async function wait(
           entityId: c.billId,
           operation: "UPDATE",
           entryId,
-          payload: { billId: c.billId, outlet: c.bill.outlet.name, roomNumber: c.roomNumber, total: c.bill.total.toFixed(2), reason, words },
+          payload: { billId: c.billId, outlet: c.bill.outlet.name, roomNumber: c.roomNumber, total: c.bill.total.toFixed(2), reason, words, tillName: by.tillName ?? null },
           createdBy: by.actorId,
         },
       });
@@ -422,10 +422,16 @@ export async function tryPostRoomCharge(
               entityType: "PosBill",
               entityId: bill.id,
               operation: "CREATE",
-              // Not on the booking's History: the folio line itself is (history-facts-service).
-              entryId: null,
+              // On the booking: its History words it (and skips the folio line's own), and the open
+              // booking's stamp moves, so the desk sees the charge without a refresh.
+              entryId: entry.id,
+              stageContext: entry.currentStage,
               payload: {
                 billId: bill.id,
+                outlet: bill.outlet.name,
+                items: bill.lines.filter((l) => l.quantity > 0).map((l) => `${l.name} ×${l.quantity}`).join(", "),
+                servedBy: bill.servedBy,
+                tillName: by.tillName ?? null,
                 entryId: entry.id,
                 folioId,
                 folioLineId: line.id,

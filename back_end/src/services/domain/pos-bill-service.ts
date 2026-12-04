@@ -420,7 +420,7 @@ export async function receiveBillEvent(prisma: Db, till: RequestTill, body: Bill
                 entityId: bill.id,
                 operation: "UPDATE",
                 entryId: chit.entryId,
-                payload: { billId: bill.id, outlet: till.outletName, roomNumber: chit.roomNumber, total: money(t.total).toFixed(2), servedBy: bill.servedBy, reason: bill.voidReason },
+                payload: { billId: bill.id, outlet: till.outletName, roomNumber: chit.roomNumber, total: money(t.total).toFixed(2), servedBy: bill.servedBy, reason: bill.voidReason, tillName: `${till.outletName} till (${till.tillName})` },
                 createdBy: till.tillId,
               },
             });
@@ -456,7 +456,7 @@ export async function receiveBillEvent(prisma: Db, till: RequestTill, body: Bill
   }
 
   const chit = chitToTry
-    ? await tryPostRoomCharge(prisma, bill.id, { actorId: till.tillId, actorLevel: "SYSTEM" })
+    ? await tryPostRoomCharge(prisma, bill.id, { actorId: till.tillId, actorLevel: "SYSTEM", tillName: `${till.outletName} till (${till.tillName})` })
     : await prisma.posRoomCharge.findUnique({ where: { billId: bill.id } }).then((c) => (c ? readChit(prisma, bill.id) : null));
   const outcome: BillEventOutcome = { eventId: ev.eventId, billId: bill.id, stored: true, duplicate: false, roomCharge: chitWire(chit) };
   await prisma.posBillEvent.update({ where: { id: ev.eventId }, data: { outcome: outcome as unknown as Prisma.InputJsonValue } });
@@ -479,7 +479,7 @@ async function replay(
   const waiting = await prisma.posRoomCharge.findUnique({ where: { billId: seen.billId }, select: { state: true, waitingReason: true } });
   const chit =
     waiting?.state === "WAITING" && waiting.waitingReason === "NOT_TRIED"
-      ? await tryPostRoomCharge(prisma, seen.billId, { actorId: till.tillId, actorLevel: "SYSTEM" })
+      ? await tryPostRoomCharge(prisma, seen.billId, { actorId: till.tillId, actorLevel: "SYSTEM", tillName: `${till.outletName} till (${till.tillName})` })
       : waiting
         ? await readChit(prisma, seen.billId)
         : null;
