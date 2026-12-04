@@ -59,8 +59,10 @@ export type InHouseRoom = {
   checkOut: string | null;
   /** The booking's own guest (the contact person when none is named). */
   bookingName: string | null;
-  /** The guests who sleep in this room, by name where the desk has typed one. */
+  /** The guests who sleep in this room, by name where the desk has typed one; the rest counted. */
   guests: string[];
+  /** The name the till puts on the bill: the first guest named in this room, else the booking's guest. */
+  guestName: string | null;
   /** A word for the till: "Checking out today — the bill may be settled soon". */
   note: string | null;
 };
@@ -112,8 +114,15 @@ export async function listInHouseRooms(prisma: Db, opts: { roomNumber?: string |
       const inRoom = names.get(roomNumber) ?? [];
       const named = inRoom.filter((g) => g.named).map((g) => g.name);
       const unnamed = inRoom.length - named.length;
-      const guests = [...named, ...(unnamed > 0 ? [`${unnamed} more guest${unnamed === 1 ? "" : "s"}`] : [])];
-      const leaving = checkout && ymdUtc(checkout) <= ymdUtc(today);
+      // Nobody in the room named yet: the room is the booking's guest's party.
+      const guests = named.length
+        ? [...named, ...(unnamed > 0 ? [`${unnamed} more guest${unnamed === 1 ? "" : "s"}`] : [])]
+        : [
+            ...(bookingName ? [`${bookingName}'s booking`] : []),
+            ...(unnamed > 0 ? [`${unnamed} guest${unnamed === 1 ? "" : "s"}`] : []),
+          ];
+      const out_ = checkout ? ymdUtc(checkout) : null;
+      const todayYmd = ymdUtc(today);
       out.push({
         roomNumber,
         roomId,
@@ -124,12 +133,15 @@ export async function listInHouseRooms(prisma: Db, opts: { roomNumber?: string |
         checkOut: checkout ? ymdUtc(checkout) : null,
         bookingName,
         guests: guests.length ? guests : bookingName ? [bookingName] : [],
+        guestName: named[0] ?? bookingName,
         note:
           e.currentStage === "S8"
             ? "Checking out — charge it now, before the bill is settled"
-            : leaving
-              ? "Leaves today"
-              : null,
+            : out_ && out_ < todayYmd
+              ? `Was due to leave ${dayWord(checkout)} and is still in`
+              : out_ === todayYmd
+                ? "Leaves today"
+                : null,
       });
     }
   }
