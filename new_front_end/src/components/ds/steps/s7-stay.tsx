@@ -48,6 +48,7 @@ import {
 } from "./kit";
 import { WhoPaysCard, DisputesCard, FaultsCard, HandoffsCard, RaiseDisputeDialog, usePayerWords } from "./s7-desk";
 import { FolioCard } from "./s7-folio";
+import { ChitsWaitingCard } from "./pos-chits";
 import { NightsCard, nightsWord, useStayNights } from "./s7-nights";
 import { fmtDay } from "@/lib/ds/format";
 
@@ -150,6 +151,8 @@ export function S7Stay({
         <KeysDueNotice entry={entry} onOpen={() => go("keys")} />
         <PayLaterNote entry={entry} at="stay" />
         {past ? null : <StayAttention entry={entry} nightOk={nightOk} onOpen={setPopup} onExtend={() => go("extend")} />}
+        {/* Restaurant bills charged to the room that could not post by themselves (2026-12-04). */}
+        {past ? null : <ChitsWaitingCard entry={entry} tz={tz} />}
         <FolioCard
           entry={entry}
           onTab={setChargeTarget}

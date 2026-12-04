@@ -52,6 +52,7 @@ import { OverpaidCard } from "./refund-card";
 import { TaxInvoiceSendDialog, type TaxInvoiceTarget } from "./tax-invoice-send";
 import { AskFomToLeaveOwing, LeaveOwingStatus, useLeaveOwing } from "./s8-leave-owing";
 import { ChargeCorrectionAsks } from "./charge-correction-asks";
+import { ChitsWaitingCard } from "./pos-chits";
 import {
   AnswerLine,
   ChangeBookingMenu,
@@ -211,6 +212,8 @@ export function S8CheckOut({
         {/* Checked in without ID (2026-12-01): check-out waits for the IDs, or the GM's word. */}
         <IdsOwed entry={entry} tz={clock.tz} past={past} />
         {past ? null : <CheckoutAttention entry={entry} onDisputes={() => setDisputesOpen(true)} />}
+        {/* A restaurant bill still waiting is put right before the bill is settled (2026-12-04). */}
+        {past ? null : <ChitsWaitingCard entry={entry} tz={clock.tz} />}
         <Departure entry={entry} live={live} />
         {/* A damage found is answered before the bill is settled (2026-10-26). */}
         <DamageCard entry={entry} live={live} />

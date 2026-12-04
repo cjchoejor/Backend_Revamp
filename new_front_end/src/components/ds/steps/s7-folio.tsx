@@ -1100,23 +1100,4 @@ export function CreditNoteDialog({ entry, open, onClose }: { entry: EntryDetail;
   );
 }
 
-/* ------------------------------------------------------------------ chits waiting */
-
-export function ChitsWaitingCard() {
-  const { past } = useStepMode();
-  if (past) return null;
-  return (
-    <StepCard title="Chits waiting">
-      <span className="sm">
-        Nothing waiting.
-        <Help label="About chits">When the restaurant or bar till is connected, its bills arrive here and the desk only accepts them.</Help>
-      </span>
-      <div className="row-acts" style={{ marginTop: 8 }}>
-        <Button kind="quiet" compact state="inert">
-          Key it in
-        </Button>
-        <Help label="Not available yet">Not possible yet — no till is connected. Type a paper chit in through Post a charge.</Help>
-      </div>
-    </StepCard>
-  );
-}
+/* Chits waiting — the restaurant tills' bills: ./pos-chits.tsx (2026-12-04). */

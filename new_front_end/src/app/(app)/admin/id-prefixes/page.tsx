@@ -34,6 +34,8 @@ const ENTITY_LABEL: Record<string, string> = {
   ROOM_MOVE: "Room move",
   VOUCHER: "Confirmation voucher",
   REFUND: "Refund",
+  POS_OUTLET: "Outlet (restaurant, canteen)",
+  POS_TILL: "Till (restaurant tablet)",
   TRAVEL_AGENT: "Travel agent",
   CORPORATE_ACCOUNT: "Corporate account",
   RATE_CARD: "Rate card",

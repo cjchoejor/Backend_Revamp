@@ -118,6 +118,7 @@ export const adminNavGroups: AdminNavGroup[] = [
     items: [
       { title: "Payments and bills", href: "/admin/financial", icon: Banknote, description: "Tax rates, advances, reminders and bills" },
       { title: "Daily schedule", href: "/admin/operational", icon: Cog, description: "Night audit, check-in and check-out times, cleaning" },
+      { title: "Outlets and tills", href: "/admin/pos", icon: Receipt, description: "Restaurants and canteens, their tablets and menus" },
       { title: "Time limits", href: "/admin/timers-workers", icon: Activity, description: "How long a booking, a hold or a quote can wait" },
     ],
   },

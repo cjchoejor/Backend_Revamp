@@ -120,6 +120,13 @@ const WORDS: Record<string, string> = {
   "FOLIO.DOCUMENT_SENT": "Bill sent",
   "FOLIO.MASTER_BILL_PRINTED": "Master bill printed",
   "FOLIO.CHARGE_POSTED": "Charge posted",
+  // The restaurant tills (2026-12-04).
+  "POS.ROOM_CHARGE_POSTED": "Restaurant bill charged to the room",
+  "POS.ROOM_CHARGE_WAITING": "A restaurant bill is waiting for the desk",
+  "POS.ROOM_CHARGE_REFUSED": "A restaurant bill was refused",
+  "POS.VOIDED_AT_TILL": "A restaurant bill was voided at the till",
+  "POS.ROOM_CHARGE_TAKEN_OFF": "A voided restaurant bill was taken off",
+  "POS.ROOM_CHARGE_TAKE_OFF_ASKED": "The FOM was asked to take a voided restaurant bill off",
   "FOLIO.CREDIT_NOTE_POSTED": "Credit note posted",
   "FOLIO.WHO_PAYS_SET": "Who pays set",
   "BOOKING_ROOMS.PICKED_BY_TYPE": "Rooms picked by type",

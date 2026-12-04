@@ -52,7 +52,10 @@ const isLens = (v: string | null | undefined): v is Lens => !!v && LENSES.some((
 const inLens = (ev: TraceEvent, lens: Lens) => lens === "all" || (lens !== "passes" && LENS_TEST[lens].test(ev.eventType));
 
 const whoDid = (ev: TraceEvent) =>
-  ev.actorId === "SYSTEM" || ev.actorLevel === "SYSTEM" || ev.actorName === "SYSTEM"
+  // A restaurant till names itself on its records (2026-12-04).
+  typeof (ev.payload as { tillName?: unknown } | null)?.tillName === "string"
+    ? String((ev.payload as { tillName: string }).tillName)
+    : ev.actorId === "SYSTEM" || ev.actorLevel === "SYSTEM" || ev.actorName === "SYSTEM"
     ? /NIGHT_AUDIT/.test(ev.eventType)
       ? "night audit"
       : "system"

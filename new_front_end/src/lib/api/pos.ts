@@ -1,0 +1,186 @@
+/**
+ * The restaurant tills (2026-12-04): the bills charged to rooms, the outlets, their tills and menus.
+ * Every figure is the server's — back_end/src/services/domain/pos-room-charge-service.ts and
+ * pos-bill-service.ts; docs/claude-notes/pos.md.
+ */
+import type { Session } from "@/types/session";
+import { apiRequest, ApiError } from "./client";
+
+/** A bill charged to a room, and where it stands on the guest's folio. */
+export type PosChit = {
+  billId: string;
+  outletName: string;
+  roomNumber: string;
+  guestName: string | null;
+  entryId: string | null;
+  /** WAITING · POSTED · REFUSED · WITHDRAWN · NO_CHARGE */
+  state: string;
+  waitingReason: string | null;
+  waitingWords: string | null;
+  postNote: string | null;
+  net: string;
+  serviceCharge: string;
+  gst: string;
+  total: string;
+  settledAt: string;
+  servedBy: string;
+  items: Array<{ name: string; quantity: number; amount: string }>;
+  folioLineId: string | null;
+  postedAt: string | null;
+  postedBy: string | null;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  decisionNote: string | null;
+  voidedAtTill: string | null;
+  voidReason: string | null;
+  correctionLineId: string | null;
+  correctionAskId: string | null;
+  /** Posted, then voided at the till, and not taken off yet. */
+  voidWaiting: boolean;
+};
+
+export type InHouseRoom = {
+  roomNumber: string;
+  roomId: string;
+  entryId: string;
+  folioId: string;
+  step: string;
+  checkIn: string | null;
+  checkOut: string | null;
+  bookingName: string | null;
+  guests: string[];
+  note: string | null;
+};
+
+export function getEntryPosCharges(session: Session, entryId: string) {
+  return apiRequest<{ chits: PosChit[] }>(`/api/entries/${entryId}/pos-charges`, { session });
+}
+
+export function getWaitingPosCharges(session: Session) {
+  return apiRequest<{ chits: PosChit[] }>(`/api/pos/room-charges/waiting`, { session });
+}
+
+export function getInHouseRooms(session: Session) {
+  return apiRequest<{ rooms: InHouseRoom[] }>(`/api/pos/in-house`, { session });
+}
+
+export function postPosCharge(session: Session, billId: string, body: { entryId?: string | null; roomNumber?: string | null } = {}) {
+  return apiRequest<PosChit>(`/api/pos/room-charges/${encodeURIComponent(billId)}/post`, { method: "POST", session, body });
+}
+
+export function refusePosCharge(session: Session, billId: string, reason: string) {
+  return apiRequest<PosChit>(`/api/pos/room-charges/${encodeURIComponent(billId)}/refuse`, { method: "POST", session, body: { reason } });
+}
+
+export function takeOffPosCharge(session: Session, billId: string) {
+  return apiRequest<PosChit>(`/api/pos/room-charges/${encodeURIComponent(billId)}/take-off`, { method: "POST", session, body: {} });
+}
+
+// ── Admin › Outlets and tills ────────────────────────────────────────────────────────────────────
+
+export type PosOutlet = {
+  id: string;
+  code: string;
+  name: string;
+  legacyName: string | null;
+  lineType: "F_AND_B" | "SERVICE" | "OTHER";
+  allowsRoomCharges: boolean;
+  billTitle: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  gstTpn: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  tills: number;
+  menuItems: number;
+  bills: number;
+  lastBillAt: string | null;
+};
+
+export type PosOutletInput = Partial<Omit<PosOutlet, "id" | "tills" | "menuItems" | "bills" | "lastBillAt">>;
+
+export type PosTill = {
+  id: string;
+  name: string;
+  outletId: string;
+  outletName: string;
+  outletCode: string;
+  billPrefix: string;
+  paired: boolean;
+  pairedAt: string | null;
+  revokedAt: string | null;
+  pairingWaitingUntil: string | null;
+  lastSeenAt: string | null;
+  appVersion: string | null;
+  deviceName: string | null;
+  clockSkewSeconds: number | null;
+  isActive: boolean;
+  createdAt: string;
+  bills: number;
+  lastBillReceivedAt: string | null;
+};
+
+export type PairingCode = { pairingCode: string; pairingExpiresAt: string };
+
+export type OutletMenu = {
+  outlet: { id: string; code: string; name: string };
+  categories: Array<{
+    id: string;
+    name: string;
+    isActive: boolean;
+    subcategories: Array<{ id: string; name: string; isActive: boolean }>;
+    items: Array<{
+      id: string;
+      code: string;
+      name: string;
+      description: string | null;
+      subcategory: string | null;
+      price: string;
+      destination: string | null;
+      isAvailable: boolean;
+      isActive: boolean;
+      imageId: string | null;
+    }>;
+  }>;
+};
+
+export function listPosOutlets(session: Session) {
+  return apiRequest<{ outlets: PosOutlet[] }>(`/api/admin/pos/outlets`, { session });
+}
+export function createPosOutlet(session: Session, body: PosOutletInput) {
+  return apiRequest<PosOutlet>(`/api/admin/pos/outlets`, { method: "POST", session, body });
+}
+export function updatePosOutlet(session: Session, id: string, body: PosOutletInput) {
+  return apiRequest<PosOutlet>(`/api/admin/pos/outlets/${id}`, { method: "PATCH", session, body });
+}
+export function listPosTills(session: Session) {
+  return apiRequest<{ tills: PosTill[] }>(`/api/admin/pos/tills`, { session });
+}
+export function createPosTill(session: Session, body: { outletId: string; name: string; billPrefix: string }) {
+  return apiRequest<{ till: PosTill } & PairingCode>(`/api/admin/pos/tills`, { method: "POST", session, body });
+}
+export function updatePosTill(session: Session, id: string, body: { name?: string; billPrefix?: string; isActive?: boolean }) {
+  return apiRequest<PosTill>(`/api/admin/pos/tills/${id}`, { method: "PATCH", session, body });
+}
+export function newPosPairingCode(session: Session, id: string) {
+  return apiRequest<PairingCode>(`/api/admin/pos/tills/${id}/pairing-code`, { method: "POST", session, body: {} });
+}
+export function revokePosTill(session: Session, id: string) {
+  return apiRequest<PosTill>(`/api/admin/pos/tills/${id}/revoke`, { method: "POST", session, body: {} });
+}
+export function getOutletMenu(session: Session, outletId: string) {
+  return apiRequest<OutletMenu>(`/api/pos/outlets/${outletId}/menu`, { session });
+}
+
+/**
+ * A menu photo as an object URL. An <img> cannot send the sign-in, so the photo is fetched with it
+ * and shown from memory; the caller revokes the URL when it is done.
+ */
+export async function fetchMenuImageUrl(session: Session, imageId: string): Promise<string> {
+  const headers: Record<string, string> = {};
+  if (session.jwtToken) headers.Authorization = `Bearer ${session.jwtToken}`;
+  const r = await fetch(`/api/pos/menu-images/${imageId}`, { headers });
+  if (!r.ok) throw new ApiError(r.status, "MENU_PHOTO", "The photo could not be read");
+  return URL.createObjectURL(await r.blob());
+}
