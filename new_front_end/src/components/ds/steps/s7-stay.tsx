@@ -266,6 +266,7 @@ export function S7Stay({
           <LeavingEarly
             entry={entry}
             goToStep={goToStep}
+            onExtend={() => go("extend")}
             onNightAudit={() => {
               stepPane.close();
               setPopup("nights");
@@ -279,6 +280,7 @@ export function S7Stay({
         <RoomsEditPane
           entry={entry}
           goToStep={goToStep}
+          onExtend={() => go("extend")}
           onNightAudit={() => {
             stepPane.close();
             setPopup("nights");

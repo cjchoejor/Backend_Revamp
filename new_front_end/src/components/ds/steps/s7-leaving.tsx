@@ -278,12 +278,15 @@ export function LeavingEarly({
   mode = "LEAVING",
   onNightAudit,
   goToStep,
+  onExtend,
 }: {
   entry: EntryDetail;
   /** REMOVE — the hotel booked a room by mistake: no fee, asked of the approvers by anyone else. */
   mode?: "LEAVING" | "REMOVE";
   onNightAudit?: () => void;
   goToStep?: (n: number) => void;
+  /** Opens Extend the stay — offered when no room has a night left (2026-12-04). */
+  onExtend?: () => void;
 }) {
   const removing = mode === "REMOVE";
   const { session } = useSession();
@@ -337,6 +340,19 @@ export function LeavingEarly({
   const nightsMissing = f?.missingNightYmds ?? [];
   const pickedNos = inUse.filter((r) => picked.includes(r.roomId)).map((r) => r.roomNumber);
   const someRooms = who === "ROOMS" && !allPicked;
+  // No room has a night after the day picked (2026-12-04, operator on ENT-20261201-0001: the list was
+  // empty on the check-out day and said nothing) — said in words, with the way to keep a room longer.
+  const nothingLeft = !!f && !stale && inUse.length === 0;
+  const endsToday = !!f && f.departureDate === f.hotelToday;
+  const nothingLeftWords = !f
+    ? ""
+    : removing
+      ? endsToday
+        ? `Every room ends today (${fmtDay(f.departureDate)}) — there is no night left to take off.`
+        : `No room has a night after ${fmtDay(f.departureDate)} — there is nothing to take off.`
+      : endsToday
+        ? `The stay ends today (${fmtDay(f.departureDate)}) — there is no night left to leave early from. Check the guests out at Check-out.`
+        : `No room has a night after ${fmtDay(f.departureDate)} — there is nothing to leave early from.`;
 
   // The parts this form has, in order.
   const parts: Array<"who" | "when" | "bill" | "what"> = removing ? ["who", "when", "what"] : someRooms ? ["who", "when", "bill", "what"] : ["who", "when", "what"];
@@ -471,7 +487,21 @@ export function LeavingEarly({
         {/* 1 · who leaves / which room */}
         <div className={`ext-part ${stateOf("who") === "open" ? "open" : "folded"}`} id={idOf(1)}>
           <PartHead n={1} title={removing ? "Which room" : "Who leaves"} state={stateOf("who")} summary={whoSummary} onEdit={() => goTo(1)} />
-          {stateOf("who") === "open" ? (
+          {stateOf("who") === "open" && nothingLeft ? (
+            <div className="leaving-none" role="status" data-nothing-left>
+              <p className="warn-ink">{nothingLeftWords}</p>
+              {onExtend ? (
+                <p className="leaving-none-act">
+                  <span>To keep a room longer, use Extend the stay.</span>
+                  <Button kind="secondary" compact icon="clock" onClick={onExtend}>
+                    Extend the stay
+                  </Button>
+                </p>
+              ) : (
+                <p className="sm">To keep a room longer, use Extend the stay.</p>
+              )}
+            </div>
+          ) : stateOf("who") === "open" ? (
             <>
               {!removing ? (
                 <Choice
@@ -2120,14 +2150,24 @@ export function AddRoom({ entry }: { entry: EntryDetail }) {
 /* ------------------------------------------------------------------ add or remove a room */
 
 /** Change booking › Add or remove a room — two sub-tabs (2026-11-26). */
-export function RoomsEditPane({ entry, onNightAudit, goToStep }: { entry: EntryDetail; onNightAudit?: () => void; goToStep?: (n: number) => void }) {
+export function RoomsEditPane({
+  entry,
+  onNightAudit,
+  goToStep,
+  onExtend,
+}: {
+  entry: EntryDetail;
+  onNightAudit?: () => void;
+  goToStep?: (n: number) => void;
+  onExtend?: () => void;
+}) {
   return (
     <SubTabs
       label="Add or remove a room"
       param="rooms"
       tabs={[
         { key: "add", label: "Add a room", content: <AddRoom entry={entry} /> },
-        { key: "remove", label: "Remove a room", content: <LeavingEarly entry={entry} mode="REMOVE" onNightAudit={onNightAudit} goToStep={goToStep} /> },
+        { key: "remove", label: "Remove a room", content: <LeavingEarly entry={entry} mode="REMOVE" onNightAudit={onNightAudit} goToStep={goToStep} onExtend={onExtend} /> },
       ]}
     />
   );

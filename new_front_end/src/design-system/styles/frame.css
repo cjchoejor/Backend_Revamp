@@ -3542,3 +3542,9 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .room-inv-line .room-inv-send { font-size: 11px; padding: 1px 7px; color: var(--danger); font-weight: 700; }
 .ds .room-inv-refusal { margin: var(--s2) 0 0; }
 .room-inv-line .room-inv-act { font-size: 11px; padding: 1px 7px; }
+
+/* Leaving early / Remove a room with no night left (2026-12-04): the fact, then the way to keep a room longer. */
+.ds .leaving-none { display: grid; gap: var(--s2); padding: var(--s3) var(--s4); border: 1px solid var(--warning-line, var(--line-2)); border-left: 4px solid var(--warning); border-radius: var(--r-card, 6px); background: var(--surface); margin: var(--s2) 0; }
+.ds .leaving-none p { margin: 0; }
+.ds .leaving-none .warn-ink { font-weight: 600; font-size: var(--t-base); }
+.ds .leaving-none-act { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
