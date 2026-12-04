@@ -36,11 +36,12 @@ import {
   recordKeyReturn,
   recordRoomInspection,
 } from "@/lib/api/checkout";
-import { getNightAuditRecord, openDispute } from "@/lib/api/in-stay";
+import { openDispute } from "@/lib/api/in-stay";
+import { nightsWord, useStayNights } from "./s7-nights";
 import { recordCreditExtension } from "@/lib/api/reservation-setup";
 import { openFolioDocumentPdf, openInvoicePdf } from "@/lib/api/documents";
 import { FolioSendDialog } from "@/components/ds/workspace/folio-papers";
-import { deriveFinancials, effectiveCheckOutIso } from "@/lib/desk/workspace";
+import { deriveFinancials } from "@/lib/desk/workspace";
 import { fmtDate, fmtDateTime, fmtStamp, money, plural } from "@/lib/ds/format";
 import { PLAN_LABEL, dueLabel } from "@/components/desk/workspace/advance-settlement";
 import { FolioLinesTable, spaceNamesFromAllocations } from "@/components/desk/workspace/folio-lines";
@@ -91,7 +92,6 @@ import {
   HANDOFF_STATE_WORD,
   INVOICE_STATE_WORD,
   ON_ACCOUNT_MODELS,
-  lastStayNight,
   useBilling,
   useBookedBy,
   useFolioIndex,
@@ -397,23 +397,22 @@ function UnauditedLastNight({
 }) {
   const { session } = useSession();
   const fom = atLeast(session?.actorLevel, "L2");
-  const lastNight = useMemo(() => lastStayNight(effectiveCheckOutIso(entry)), [entry]);
-  const audit = useQuery({
-    queryKey: ["night-audit", lastNight],
-    queryFn: () => getNightAuditRecord(session!, lastNight!),
-    enabled: !!session && !!lastNight && live,
-  });
-  if (!live || !lastNight || !audit.isFetched || audit.data?.runStatus === "COMPLETE") return null;
-  if (isSettled(entry.folio?.state)) return null;
-  // A night posted for this booking alone counts, as settlement counts it (2026-09-25) — the Stay
-  // step's nights card reads it the same way: the booking's room charge for that night is on the bill.
-  if ((entry.folio?.lines ?? []).some((l) => l.lineType === "ROOM_CHARGE" && l.chargeDate?.slice(0, 10) === lastNight)) return null;
+  // Every night of the stay, asked of the server (2026-12-04) — the booking read carries only the newest
+  // 100 lines, and a night the hotel audited while this booking held no room for it is not on this bill.
+  const read = useStayNights(entry, live && !isSettled(entry.folio?.state));
+  const missing = read.data?.entryId === entry.id ? read.data.missing : [];
+  if (!live || isSettled(entry.folio?.state) || missing.length === 0) return null;
+  const one = missing.length === 1;
   return (
     <div style={{ marginBottom: 10 }}>
       <Refusal
         kind="state"
-        message={`The last night (${fmtDate(lastNight)}) is not audited — the bill cannot be settled until it is.`}
-        guidance={fom ? "Take the booking back to Stay and post the night there." : "The FOM takes the booking back to Stay to post the night."}
+        message={`${capFirst(nightsWord(missing))} ${one ? "is" : "are"} not on this booking's bill — the bill cannot be settled until ${one ? "it is" : "they are"}.`}
+        guidance={
+          fom
+            ? `Take the booking back to Stay and post ${one ? "the night" : "the nights"} in The nights.`
+            : `The FOM takes the booking back to Stay to post ${one ? "the night" : "the nights"}.`
+        }
         actions={
           fom ? (
             <Button kind="secondary" compact onClick={onBackToStay}>
@@ -548,10 +547,12 @@ export function BillLines({ entry, onTab }: { entry: EntryDetail; onTab: (target
     () => new Map((entry.roomAssignments ?? []).map((a) => [a.roomId, a.room?.roomNumber ?? a.roomId.slice(0, 6)])),
     [entry.roomAssignments],
   );
+  if (!entry.folio) return null;
   return (
     <Tool inert={false}>
       <FolioLinesTable
-        lines={entry.folio?.lines ?? []}
+        entryId={entry.id}
+        folioId={entry.folio.id}
         roomNumberById={roomNumberById}
         perRoomCharges={fo?.perRoomCharges ?? null}
         perSpaceCharges={fo?.perSpaceCharges ?? null}

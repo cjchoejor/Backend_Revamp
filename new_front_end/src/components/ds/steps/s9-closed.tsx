@@ -47,6 +47,7 @@ import type { EntryDetail, InvoiceSummary } from "@/types/api";
 import { sentWords, useInvoiceRecipient } from "@/hooks/use-invoice-recipient";
 import { OverpaidCard } from "./refund-card";
 import { CorrectionDialog } from "./s7-folio";
+import { useStayNights } from "./s7-nights";
 import { ChargeCorrectionAsks } from "./charge-correction-asks";
 import {
   ActTiles,
@@ -282,7 +283,8 @@ function WhatTheStayWas({ entry }: { entry: EntryDetail }) {
       {showLines && entry.folio ? (
         <Tool inert={false}>
           <FolioLinesTable
-            lines={entry.folio.lines ?? []}
+            entryId={entry.id}
+            folioId={entry.folio.id}
             roomNumberById={roomNumberById}
             perRoomCharges={fo?.perRoomCharges ?? null}
             perSpaceCharges={fo?.perSpaceCharges ?? null}
@@ -1276,10 +1278,12 @@ function SealedPapers({ entry, tz }: { entry: EntryDetail; tz: string }) {
   const [sendingTax, setSendingTax] = useState(false);
   const issuedRow = issued ? (invoices.find((i) => i.id === issued.id) ?? null) : null;
   const keyReturn = (entry.keyReturnRecords ?? [])[0] ?? null;
+  // The nights with their room charge on the bill, from the server (2026-12-04) — the booking read
+  // carries only the newest 100 lines, so a long stay listed only its last few nights here.
+  const stayNights = useStayNights(entry);
   const audited = useMemo(
-    () =>
-      Array.from(new Set((entry.folio?.lines ?? []).filter((l) => l.nightAuditRecordId).map((l) => l.chargeDate.slice(0, 10)))).sort(),
-    [entry.folio?.lines],
+    () => (stayNights.data?.entryId === entry.id ? stayNights.data.nights.filter((n) => n.onBill && n.roomCharges.length > 0).map((n) => n.date) : []),
+    [stayNights.data, entry.id],
   );
   const printMaster = () => {
     if (!session) return;
@@ -1352,7 +1356,7 @@ function SealedPapers({ entry, tz }: { entry: EntryDetail; tz: string }) {
         </Fact>
         <Fact k="Registration">{entry.registrationCompletedAt ? `completed ${fmtStamp(entry.registrationCompletedAt, tz)}` : null}</Fact>
         <Fact k="Keys">{keyReturn ? `${keyReturn.keyCountReturned} of ${keyReturn.keyCountIssued} back${keyReturn.reconciliationNote ? ` · “${keyReturn.reconciliationNote}”` : ""}` : null}</Fact>
-        <Fact k="Nights audited">{audited.length ? audited.map((d) => fmtDay(d)).join(", ") : null}</Fact>
+        <Fact k="Nights on the bill">{audited.length ? audited.map((d) => fmtDay(d)).join(", ") : null}</Fact>
       </Facts>
       <PaperDrawer paper={paper} onClose={() => setPaper(null)} />
       {sendingMaster && master ? (

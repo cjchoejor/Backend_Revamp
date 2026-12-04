@@ -3548,3 +3548,18 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .ds .leaving-none p { margin: 0; }
 .ds .leaving-none .warn-ink { font-weight: 600; font-size: var(--t-base); }
 .ds .leaving-none-act { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
+
+/* The bill by day (2026-12-04): one bar a day, opened to read that day's lines. Inside the old folio
+   tool (.desk-root), so the colours are its tokens; clickable at rest, darker on hover, ring on focus. */
+.folio-day-bar { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border: none; background: transparent; color: var(--ink, inherit); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.folio-day-bar:hover { background: rgba(0, 0, 0, 0.045); }
+.folio-day-bar:active { background: rgba(0, 0, 0, 0.08); }
+.folio-day-bar:focus-visible { outline: 2px solid var(--accent, #0c66e4); outline-offset: -2px; }
+.folio-day-bar .folio-day-n { color: var(--ink-3, #626f86); font-weight: 500; }
+.folio-day-bar .folio-day-total { font-variant-numeric: tabular-nums; }
+.folio-day-bar[aria-expanded="true"] { box-shadow: inset 3px 0 0 var(--green, #1f845a); }
+
+/* Nights not on this booking's bill (2026-12-04): the fact in red, the act beside it. */
+.nights-missing { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; margin-bottom: 10px; border: 1px solid var(--danger, #c9372c); border-left-width: 4px; border-radius: 4px; background: var(--surface, #fff); font-size: var(--t-base, 14px); }
+@media (prefers-reduced-motion: no-preference) { .nights-missing { animation: nights-missing-in 0.5s ease-out 1; } }
+@keyframes nights-missing-in { from { background: rgba(201, 55, 44, 0.12); } to { background: var(--surface, #fff); } }

@@ -20,6 +20,7 @@ import { getFolioDocuments } from "@/lib/api/documents";
 import { getBillingSummary } from "@/lib/api/entries";
 import { correctFolioCharge, postCreditNote, postFolioCharge, type SettledCorrectionOutcome } from "@/lib/api/in-stay";
 import { askChargeCorrection } from "@/lib/api/charge-corrections";
+import { getFolioDayLines, getFolioDays, sliceKey, type FolioSlice } from "@/lib/api/folio-days";
 import { fmtDay, money, plural } from "@/lib/ds/format";
 import {
   FolioLinesTable,
@@ -278,7 +279,8 @@ export function FolioCard({
         <>
           <Tool inert={false}>
             <FolioLinesTable
-              lines={lines}
+              entryId={entry.id}
+              folioId={folio.id}
               roomNumberById={targets.roomNumberById}
               perRoomCharges={f?.perRoomCharges ?? null}
               perSpaceCharges={f?.perSpaceCharges ?? null}
@@ -663,23 +665,14 @@ export function CorrectionDialog({
   const [refundLead, setRefundLead] = useState<string | null>(null);
   const targets = useChargeTargets(entry);
   const billing = useBillingSummary(entry);
-  const lines = entry.folio?.lines ?? [];
+  const fo = billing.data?.folio ?? null;
 
-  // Only charges are correctable: a tax line moves with its charge, and an earlier correction is
-  // never itself the thing corrected.
-  const correctable = useMemo(
-    () =>
-      lines.filter(
-        (l) => !isTaxCompanion(l) && !l.description.toLowerCase().startsWith("sales tax") && !l.description.toLowerCase().startsWith("correction for"),
-      ),
-    [lines],
-  );
-  const roomTabs = useMemo(() => roomTabsFor(correctable, targets.roomNumberById), [correctable, targets.roomNumberById]);
-  const spaceTabs = useMemo(
-    () => spaceTabsFor(correctable, billing.data?.folio?.perSpaceCharges ?? null, targets.spaceNameById),
-    [correctable, billing.data, targets.spaceNameById],
-  );
-  const hasRoomless = correctable.some((l) => !l.roomId && !l.spaceId);
+  // The tabs come from the server's buckets, which count every line (2026-12-04) — the booking read
+  // carries only the newest 100 lines, so a charge from the first nights of a long stay was never
+  // offered here. A tab's charges are read day by day, as the bill's own table reads them.
+  const roomTabs = useMemo(() => roomTabsFor([], targets.roomNumberById, fo?.perRoomCharges ?? null), [targets.roomNumberById, fo]);
+  const spaceTabs = useMemo(() => spaceTabsFor([], fo?.perSpaceCharges ?? null, targets.spaceNameById), [fo, targets.spaceNameById]);
+  const hasRoomless = !!fo?.unassignedCharges;
   const tabs = useMemo(
     () =>
       [
@@ -692,21 +685,21 @@ export function CorrectionDialog({
   );
 
   const [tab, setTab] = useState("ALL");
-  const [lineId, setLineId] = useState("");
+  const [picked, setPicked] = useState<FolioLineSummary | null>(null);
+  const lineId = picked?.id ?? "";
   const [mode, setMode] = useState<"adjust" | "setNet">("adjust");
   const [value, setValue] = useState("");
   const [reason, setReason] = useState("");
   useEffect(() => {
     if (!open) return;
-    setLineId("");
+    setPicked(null);
     setValue("");
     setReason("");
   }, [open]);
 
-  const visible = useMemo(() => filterLinesByTab(correctable, tabOf(tab)), [correctable, tab]);
   const pickTab = (k: string) => {
     setTab(k);
-    if (lineId && !filterLinesByTab(correctable, tabOf(k)).some((l) => l.id === lineId)) setLineId("");
+    if (picked && filterLinesByTab([picked], tabOf(k)).length === 0) setPicked(null);
   };
   const num = Number.parseFloat(value);
   const missing = !lineId
@@ -765,7 +758,6 @@ export function CorrectionDialog({
     onError: (e) => toastRefusal(e, "The correction could not be posted"),
   });
 
-  const picked = correctable.find((l) => l.id === lineId) ?? null;
   return (
     <>
     <WideDialog
@@ -816,45 +808,16 @@ export function CorrectionDialog({
         </div>
       ) : null}
       {tabs.length > 1 ? <Choice options={tabs} value={tab} onChange={pickTab} /> : null}
-      <div style={{ maxHeight: 280, overflow: "auto", marginTop: 8 }}>
-        <table className="table compact">
-          <thead>
-            <tr>
-              <th />
-              <th>Date</th>
-              {tab === "ALL" ? <th>Room / space</th> : null}
-              <th>Charge</th>
-              <th>Kind</th>
-              <th className="num">Net</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visible.length === 0 ? (
-              <tr className="static">
-                <td colSpan={6} className="meta">
-                  Nothing posted here yet
-                </td>
-              </tr>
-            ) : (
-              visible.map((l) => (
-                <tr key={l.id} className={`pickable${lineId === l.id ? " selected" : ""}`} onClick={() => setLineId(l.id)}>
-                  <td style={{ width: 28 }}>
-                    <input type="radio" name="s7-correct-line" checked={lineId === l.id} onChange={() => setLineId(l.id)} />
-                  </td>
-                  <td>{fmtDay(l.chargeDate)}</td>
-                  {tab === "ALL" ? <td className={l.roomId || l.spaceId ? undefined : "meta"}>{targetWord(l, targets)}</td> : null}
-                  <td>
-                    {l.description}
-                    <span className="meta"> · {l.nightAuditRecordId ? "the night audit" : "the desk"}</span>
-                  </td>
-                  <td className="meta">{KIND_WORD[l.lineType] ?? "Other"}</td>
-                  <td className="num money">{money(l.amount, l.currency)}</td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+      {entry.folio ? (
+        <CorrectableDays
+          entry={entry}
+          folioId={entry.folio.id}
+          tab={tab}
+          pickedId={lineId}
+          onPick={setPicked}
+          targets={targets}
+        />
+      ) : null}
       <div className="form2" style={{ marginTop: 12 }}>
         <div className="wide field">
           <label>How</label>
@@ -888,6 +851,180 @@ export function CorrectionDialog({
       lead={refundLead ? <div className="notice next" role="status"><span>{refundLead}</span></div> : undefined}
     />
     </>
+  );
+}
+
+/** A charge that can be corrected: not a tax line (it moves with its charge), not an earlier correction. */
+function isCorrectable(l: FolioLineSummary) {
+  const d = l.description.toLowerCase();
+  return !isTaxCompanion(l) && !d.startsWith("sales tax") && !d.startsWith("correction for");
+}
+
+function sliceOfTab(k: string): FolioSlice {
+  const t = tabOf(k);
+  return t === "ALL" ? {} : t === "WHOLE" ? { whole: true } : "spaceId" in t ? { spaceId: t.spaceId } : { roomId: t.roomId };
+}
+
+/**
+ * The charges to pick from, day by day (2026-12-04): one bar a day, newest first and open; a day's
+ * charges are read when its bar is opened. The booking read carried only the newest 100 lines, so on a
+ * long stay the first nights' charges could not be corrected at all.
+ */
+function CorrectableDays({
+  entry,
+  folioId,
+  tab,
+  pickedId,
+  onPick,
+  targets,
+}: {
+  entry: EntryDetail;
+  folioId: string;
+  tab: string;
+  pickedId: string;
+  onPick: (l: FolioLineSummary) => void;
+  targets: ReturnType<typeof useChargeTargets>;
+}) {
+  const { session } = useSession();
+  const slice = sliceOfTab(tab);
+  const sk = sliceKey(slice);
+  const days = useQuery({
+    queryKey: ["folio-days", entry.id, folioId, sk],
+    queryFn: () => getFolioDays(session!, folioId, slice),
+    enabled: !!session,
+    placeholderData: (prev) => prev,
+  });
+  const list = days.data?.days ?? [];
+  const [openState, setOpenState] = useState<Record<string, boolean>>({});
+  const isOpen = (d: string) => openState[`${sk}|${d}`] ?? d === list[0]?.date;
+  const showRoom = tab === "ALL";
+  const cols = showRoom ? 5 : 4;
+  return (
+    <div style={{ maxHeight: 300, overflow: "auto", marginTop: 8 }} data-correct-days>
+      <table className="table compact">
+        <thead>
+          <tr>
+            <th />
+            {showRoom ? <th>Room / space</th> : null}
+            <th>Charge</th>
+            <th>Kind</th>
+            <th className="num">Net</th>
+          </tr>
+        </thead>
+        {days.isLoading && !days.data ? (
+          <tbody>
+            <tr className="static">
+              <td colSpan={cols} className="meta">
+                Reading the bill…
+              </td>
+            </tr>
+          </tbody>
+        ) : list.length === 0 ? (
+          <tbody>
+            <tr className="static">
+              <td colSpan={cols} className="meta">
+                Nothing posted here yet
+              </td>
+            </tr>
+          </tbody>
+        ) : (
+          list.map((d) => (
+            <CorrectableDay
+              key={`${sk}|${d.date}`}
+              entryId={entry.id}
+              folioId={folioId}
+              date={d.date}
+              slice={slice}
+              sk={sk}
+              open={isOpen(d.date)}
+              onToggle={() => setOpenState((s) => ({ ...s, [`${sk}|${d.date}`]: !isOpen(d.date) }))}
+              cols={cols}
+              showRoom={showRoom}
+              pickedId={pickedId}
+              onPick={onPick}
+              targets={targets}
+            />
+          ))
+        )}
+      </table>
+    </div>
+  );
+}
+
+function CorrectableDay({
+  entryId,
+  folioId,
+  date,
+  slice,
+  sk,
+  open,
+  onToggle,
+  cols,
+  showRoom,
+  pickedId,
+  onPick,
+  targets,
+}: {
+  entryId: string;
+  folioId: string;
+  date: string;
+  slice: FolioSlice;
+  sk: string;
+  open: boolean;
+  onToggle: () => void;
+  cols: number;
+  showRoom: boolean;
+  pickedId: string;
+  onPick: (l: FolioLineSummary) => void;
+  targets: ReturnType<typeof useChargeTargets>;
+}) {
+  const { session } = useSession();
+  const read = useQuery({
+    queryKey: ["folio-day-lines", entryId, folioId, date, sk],
+    queryFn: () => getFolioDayLines(session!, folioId, date, slice),
+    enabled: !!session && open,
+    placeholderData: (prev) => prev,
+  });
+  const charges = (read.data ?? []).filter(isCorrectable);
+  return (
+    <tbody data-correct-day={date}>
+      <tr className="static">
+        <td colSpan={cols} style={{ padding: 0 }}>
+          <button type="button" className="folio-day-bar" aria-expanded={open} onClick={onToggle}>
+            <span aria-hidden>{open ? "▾" : "▸"}</span>
+            <b>{fmtDay(date)}</b>
+          </button>
+        </td>
+      </tr>
+      {!open ? null : !read.data ? (
+        <tr className="static">
+          <td colSpan={cols} className="meta">
+            {read.isError ? "This day could not be read — fold it and open it again" : "Reading the day's charges…"}
+          </td>
+        </tr>
+      ) : charges.length === 0 ? (
+        <tr className="static">
+          <td colSpan={cols} className="meta">
+            Nothing to correct on this day
+          </td>
+        </tr>
+      ) : (
+        charges.map((l) => (
+          <tr key={l.id} className={`pickable${pickedId === l.id ? " selected" : ""}`} onClick={() => onPick(l)}>
+            <td style={{ width: 28 }}>
+              <input type="radio" name="s7-correct-line" checked={pickedId === l.id} onChange={() => onPick(l)} />
+            </td>
+            {showRoom ? <td className={l.roomId || l.spaceId ? undefined : "meta"}>{targetWord(l, targets)}</td> : null}
+            <td>
+              {l.description}
+              <span className="meta"> · {l.nightAuditRecordId ? "the night audit" : "the desk"}</span>
+            </td>
+            <td className="meta">{KIND_WORD[l.lineType] ?? "Other"}</td>
+            <td className="num money">{money(l.amount, l.currency)}</td>
+          </tr>
+        ))
+      )}
+    </tbody>
   );
 }
 

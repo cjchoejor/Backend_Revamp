@@ -207,7 +207,8 @@ export function attentionItems(rows: DeskListRow[], now: number, hotelToday: str
     } else if (step === 4) {
       if (r.reservation && !r.reservation.confirmationVoucherSent) push(r, { need: "Reserved · voucher not sent", band: "soon", work: "holds" });
     } else if (step === 7) {
-      if (co && co < hotelToday) push(r, { need: "Check-out date passed", band: "overdue", work: "departures", deadline: { label: "Check-out was", at: ymdStart(co) } });
+      // The nights after it are not charged until the stay is extended (2026-12-04, ENT-20261122-0003).
+      if (co && co < hotelToday) push(r, { need: "Check-out date passed · the nights after it are not charged — extend the stay or check out", band: "overdue", work: "departures", deadline: { label: "Check-out was", at: ymdStart(co) } });
     } else if (step === 8) {
       push(r, { need: "Settle the bill and close the stay", band: "soon", work: "departures", since: new Date(r.updatedAt).getTime() });
     } else if (step === 9) {

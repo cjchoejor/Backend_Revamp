@@ -21,6 +21,7 @@
  * Every figure is read from the API; nothing here adds money.
  */
 import { BankFields, useBankEntry } from "@/components/ds/bank-fields";
+import { nightsWord as nightDaysWord } from "./s7-nights";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -71,6 +72,8 @@ import {
   useReplyAsked,
   type PaperRef,
 } from "./kit";
+
+const capFirstDay = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 
 const ymd = (iso: string | null | undefined) => (iso ?? "").slice(0, 10);
 const addDays = (iso: string, n: number) => {
@@ -359,12 +362,18 @@ function NewExtension({ entry, checkOut, onChanged }: { entry: EntryDetail; chec
         toast.warning(`The extension is recorded, but the booking stopped at ${out.outcome.walk.reachedStage}: ${out.outcome.walk.blocked.message}`, { duration: 14000 });
       } else {
         const ends = fmtDate(out.outcome?.extension?.newCheckOutDate ?? newOut);
+        // Nights already over when the stay was extended are posted with it (2026-12-04).
+        const gone = out.nightsGone?.posted ?? [];
+        const goneWords = gone.length ? ` ${capFirstDay(nightDaysWord(gone))} had already passed and ${gone.length === 1 ? "is" : "are"} on the bill now.` : "";
         toast.success(
           out.paid
-            ? `${money(out.paid, p?.currency)} received. The stay now ends on ${ends}.`
-            : `The stay now ends on ${ends}. The extra nights are paid at check-out.`,
-          { duration: 10000 },
+            ? `${money(out.paid, p?.currency)} received. The stay now ends on ${ends}.${goneWords}`
+            : `The stay now ends on ${ends}. The extra nights are paid at check-out.${goneWords}`,
+          { duration: 12000 },
         );
+      }
+      if (out.nightsGone?.notPosted.length) {
+        toast.warning(`${capFirstDay(nightDaysWord(out.nightsGone.notPosted))} could not be put on the bill — post ${out.nightsGone.notPosted.length === 1 ? "it" : "them"} in Night audit`, { duration: 14000 });
       }
       // The check-out may have moved: the form starts afresh rather than ask the house again about a
       // date that is now the check-out itself.
@@ -616,6 +625,14 @@ function NewExtension({ entry, checkOut, onChanged }: { entry: EntryDetail; chec
           />
           {at === 2 && p ? (
             <>
+              {p.nightsAlreadyEnded?.length ? (
+                <p className="warn-ink" role="status" data-nights-gone>
+                  <b>
+                    {capFirstDay(nightDaysWord(p.nightsAlreadyEnded))} {p.nightsAlreadyEnded.length === 1 ? "has" : "have"} already passed — the guests stayed
+                    past check-out. {p.nightsAlreadyEnded.length === 1 ? "It goes" : "They go"} on the bill as soon as the stay is extended.
+                  </b>
+                </p>
+              ) : null}
               <div className="bigfig">
                 <span className="meta">{nightsWord(p.extraNights.length)}</span>
                 <b>{money(p.pricing.delta ?? 0, p.currency)}</b>
@@ -2063,7 +2080,19 @@ function OpenExtension({ entry, req, fom, onChanged }: { entry: EntryDetail; req
       setExtendOpen(false);
       const o = out.outcome;
       if (o.walk.blocked) toast.warning(`The extension is recorded, but the booking stopped at ${o.walk.reachedStage}: ${o.walk.blocked.message}`, { duration: 14000 });
-      else toast.success(`The stay now ends on ${fmtDate(o.extension?.newCheckOutDate ?? req.newCheckOutDate)}. The papers were made again and kept for you to send.`, { duration: 10000 });
+      else {
+        // Nights already over when the stay was extended are posted with it (2026-12-04).
+        const gone = out.nightsGone?.posted ?? [];
+        toast.success(
+          `The stay now ends on ${fmtDate(o.extension?.newCheckOutDate ?? req.newCheckOutDate)}. The papers were made again and kept for you to send.${
+            gone.length ? ` ${capFirstDay(nightDaysWord(gone))} had already passed and ${gone.length === 1 ? "is" : "are"} on the bill now.` : ""
+          }`,
+          { duration: 12000 },
+        );
+      }
+      if (out.nightsGone?.notPosted.length) {
+        toast.warning(`${capFirstDay(nightDaysWord(out.nightsGone.notPosted))} could not be put on the bill — post ${out.nightsGone.notPosted.length === 1 ? "it" : "them"} in Night audit`, { duration: 14000 });
+      }
       invalidate();
     },
     onError: (e) => toast.error(e instanceof ApiError ? e.message : "The stay could not be extended"),

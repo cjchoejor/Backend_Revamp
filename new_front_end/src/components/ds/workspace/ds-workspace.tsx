@@ -1321,7 +1321,7 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
                     const r = s7Readiness(entry, hotelToday, { removalWaiting });
                     return [
                       ...r.filter((x) => !x.card || x.card === "folio"),
-                      { label: "Night audit complete", met: nightAuditOk, card: "folio" },
+                      { label: "Every night on the bill", met: nightAuditOk, card: "folio" },
                       ...r.filter((x) => x.card && x.card !== "folio"),
                     ];
                   })()

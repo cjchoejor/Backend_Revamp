@@ -151,6 +151,8 @@ export type StayExtensionPreview = {
   currentCheckOut: string;
   newCheckOut: string;
   extraNights: string[];
+  /** Extra nights already over (2026-12-04) — the guests stayed past check-out; they go on the bill when the extension is made. */
+  nightsAlreadyEnded?: string[];
   currentRooms: Array<RoomStanding & { extendableInPlace: boolean }>;
   candidates: RoomStanding[];
   plan: Array<{ date: string; roomId: string; roomNumber: string | null }>;
@@ -283,6 +285,8 @@ export async function extendStayNow(
     paid: number | null;
     stoppedAt: "PAYMENT" | "EXTEND" | null;
     message: string | null;
+    /** Extra nights already over when the stay was extended — posted with it (2026-12-04). */
+    nightsGone?: { posted: string[]; notPosted: string[] };
   }>(`/api/entries/${entryId}/stay-extension/now`, { method: "POST", session, body });
 }
 
@@ -291,7 +295,7 @@ export async function listStayExtensions(session: Session, entryId: string) {
 }
 
 export async function commitStayExtension(session: Session, entryId: string, requestId: string, reason?: string) {
-  return apiRequest<{ request: StayExtensionRow; outcome: RoomChangeOutcome }>(`/api/entries/${entryId}/stay-extensions/${requestId}/commit`, {
+  return apiRequest<{ request: StayExtensionRow; outcome: RoomChangeOutcome; nightsGone?: { posted: string[]; notPosted: string[] } }>(`/api/entries/${entryId}/stay-extensions/${requestId}/commit`, {
     method: "POST",
     session,
     body: reason ? { reason } : {},

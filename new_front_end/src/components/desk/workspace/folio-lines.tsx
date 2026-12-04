@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Lock, Maximize2, Minimize2 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { ChevronDown, ChevronRight, Lock, Maximize2, Minimize2 } from "lucide-react";
 import type { FolioLineSummary } from "@/types/api";
 import { money, moneyOrDash } from "@/lib/desk/workspace";
+import { useSession } from "@/hooks/use-session";
+import { fmtDate } from "@/lib/ds/format";
+import { getFolioDayLines, getFolioDays, sliceKey, type FolioDay, type FolioSlice } from "@/lib/api/folio-days";
 
 /** The line's kind in desk words — the backend's enum code never reaches the screen (2026-09-19). */
 const LINE_TYPE_WORD: Record<string, string> = {
@@ -387,8 +391,27 @@ export function ChargeTargetSelect({
   );
 }
 
+/** "Thu 3 Dec 2026" — a day bar's date. */
+function dayBarWord(ymd: string): string {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return ymd;
+  const wd = d.toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });
+  return `${wd} ${fmtDate(ymd)}`;
+}
+
+/**
+ * The bill by day (2026-12-04, operator: "in the folio line page, implement a date wise collapsable bar,
+ * when that date is opened it can fetch the data fast for that dates folio lines").
+ *
+ * The booking read carries only the newest 100 lines, and a four-room stay passes that in four nights —
+ * the table used to show those 100 as the whole bill. Now it asks the server for the days (each day's
+ * charges and total), draws one bar a day, newest first, and reads a day's lines when its bar is opened.
+ * The newest day is open to begin with, so a charge just posted is in view. Every figure is the
+ * server's: the day's total, the footer's split, the balance; the rows print their stored amounts.
+ */
 export function FolioLinesTable({
-  lines,
+  entryId,
+  folioId,
   roomNumberById,
   perRoomCharges,
   perSpaceCharges,
@@ -401,7 +424,9 @@ export function FolioLinesTable({
   maxHeight = 320,
   onTabChange,
 }: {
-  lines: FolioLineSummary[];
+  /** The booking — in every read's key, so its stamp brings the days up to date by themselves. */
+  entryId: string;
+  folioId: string;
   roomNumberById?: Map<string, string>;
   /** Server-summed per-room buckets from the billing summary — shown, never added up here. */
   perRoomCharges?: Bucket[] | null;
@@ -420,23 +445,34 @@ export function FolioLinesTable({
   /** Fires when the operator opens a tab — the Stay step defaults its "For room" select to it. */
   onTabChange?: (tab: FolioTab) => void;
 }) {
-  const cur = currency ?? lines[0]?.currency;
+  const { session } = useSession();
+  const cur = currency ?? undefined;
 
-  // ── Tabs (2026-08-21, operator request: "show it separately — keep the whole booking and
-  // room-wise separately, and apply GST and service charge per tab"). "All charges" is the full
-  // ledger; one tab per room (and, since 2026-09-09, per space) shows only that target's
-  // lines; "No room / space" is the rest. Filtering is display-only; every figure in a tab's
-  // footer is the server's own bucket split, so nothing is summed on the desk.
-  const roomTabs = useMemo(() => roomTabsFor(lines, roomNumberById, perRoomCharges), [lines, perRoomCharges, roomNumberById]);
-  const spaceTabs = useMemo(() => spaceTabsFor(lines, perSpaceCharges, spaceNames), [lines, perSpaceCharges, spaceNames]);
+  // ── Tabs (2026-08-21): "All charges", one per room and space, and "No room / space". The tabs come
+  // from the server's buckets, which count every line; the days in a tab are that slice's days.
+  const roomTabs = useMemo(() => roomTabsFor([], roomNumberById, perRoomCharges), [perRoomCharges, roomNumberById]);
+  const spaceTabs = useMemo(() => spaceTabsFor([], perSpaceCharges, spaceNames), [perSpaceCharges, spaceNames]);
   const spaceNameById = useMemo(() => new Map(spaceTabs.map((sp) => [sp.spaceId, sp.spaceName])), [spaceTabs]);
-  const hasRoomless = lines.some((l) => !l.roomId && !l.spaceId);
+  const hasRoomless = !!unassignedCharges;
   const [tab, setTabState] = useState<FolioTab>("ALL");
   const setTab = (t: FolioTab) => {
     setTabState(t);
     onTabChange?.(t);
   };
-  const visibleLines = useMemo(() => filterLinesByTab(lines, tab), [lines, tab]);
+  const slice: FolioSlice = tab === "ALL" ? {} : tab === "WHOLE" ? { whole: true } : "spaceId" in tab ? { spaceId: tab.spaceId } : { roomId: tab.roomId };
+  const sk = sliceKey(slice);
+  const daysRead = useQuery({
+    queryKey: ["folio-days", entryId, folioId, sk],
+    queryFn: () => getFolioDays(session!, folioId, slice),
+    enabled: !!session && !!folioId,
+    placeholderData: (prev) => prev,
+  });
+  const days = daysRead.data?.folioId === folioId ? daysRead.data.days : [];
+  // Which bars are open, per tab: the newest day until the operator says otherwise.
+  const [openState, setOpenState] = useState<Record<string, boolean>>({});
+  const isOpen = (date: string) => openState[`${sk}|${date}`] ?? date === days[0]?.date;
+  const toggle = (date: string) => setOpenState((s) => ({ ...s, [`${sk}|${date}`]: !isOpen(date) }));
+
   /** The open tab's server-summed split, or null when the backend hasn't sent one. */
   let split: TaxSplit | null = null;
   if (tab === "ALL") split = chargeBreakdown ?? null;
@@ -452,21 +488,19 @@ export function FolioLinesTable({
     split = b ? { base: b.base, serviceCharge: b.serviceCharge, gst: b.gst, total: b.charges } : null;
   }
 
-  const rows = useMemo(() => foldTaxCompanions(visibleLines), [visibleLines]);
-  const foldedCount = visibleLines.length - rows.length;
-  // The attribution column shows on the All tab, where a row's room or space is the fact that
-  // tells it apart; inside a tab every row shares the same one.
-  const anySpace = rows.some((r) => r.line.spaceId);
-  const anyRoom = tab === "ALL" && rows.some((r) => r.line.roomId || r.line.spaceId);
-  /** What a line is billed against, for the column and the tooltips. */
+  // Counting, not money: how many charges and tax lines the days hold.
+  const chargeCount = days.reduce((n, d) => n + d.charges, 0);
+  const anyTaxLines = days.some((d) => d.lines > d.charges);
+  const anySpace = spaceTabs.length > 0;
+  // The room column shows on the All tab, where a row's room or space tells it apart.
+  const anyRoom = tab === "ALL" && (roomTabs.length > 0 || spaceTabs.length > 0);
   const targetOf = (l: FolioLineSummary) =>
-    l.roomId ? roomNumberById?.get(l.roomId) ?? "?" : l.spaceId ? spaceNameById.get(l.spaceId) ?? "Space" : null;
+    l.roomId ? roomNumberById?.get(l.roomId) ?? roomTabs.find((r) => r.roomId === l.roomId)?.roomNumber ?? "?" : l.spaceId ? spaceNameById.get(l.spaceId) ?? "Space" : null;
+  const cols = 5 + (anyRoom ? 1 : 0);
 
   const [showTax, setShowTax] = useState(false);
 
-  // Expandable (2026-08-21, operator request): the same table lifted to the full-screen layer
-  // the S1 room table and the S2 grid use (`.rst-expandwrap.on`), so a long ledger is read
-  // whole instead of through a 320px window. Escape closes; the page behind stops scrolling.
+  // Expandable (2026-08-21): the same table lifted to the full-screen layer. Escape closes.
   const [expanded, setExpanded] = useState(false);
   useEffect(() => {
     if (!expanded) return;
@@ -489,14 +523,30 @@ export function FolioLinesTable({
         : "spaceId" in tab
           ? spaceNameById.get(tab.spaceId) ?? "Space"
           : `Room ${roomTabs.find((r) => r.roomId === tab.roomId)?.roomNumber ?? "?"}`;
-
+  const pill: React.CSSProperties = {
+    border: "none",
+    background: "rgba(255,255,255,0.16)",
+    color: "inherit",
+    borderRadius: 4,
+    padding: "1px 8px",
+    fontSize: 9.5,
+    fontWeight: 600,
+    letterSpacing: "0.02em",
+    textTransform: "none",
+    cursor: "pointer",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 4,
+  };
+  const empty = daysRead.isSuccess && days.length === 0;
+  const hasAnything = days.length > 0 || roomTabs.length > 0 || spaceTabs.length > 0 || hasRoomless;
 
   return (
     <div className={expanded ? "rst-expandwrap on" : "rst-expandwrap"}>
       {expanded && (
         <div className="rst-expandbar">
           <b>
-            Live folio · {tabLabel} · {rows.length} charge{rows.length === 1 ? "" : "s"}
+            Live folio · {tabLabel} · {chargeCount} charge{chargeCount === 1 ? "" : "s"} over {days.length} day{days.length === 1 ? "" : "s"}
           </b>
           <span className="ln" />
           <button type="button" className="btn btn-ghost" onClick={() => setExpanded(false)} title="Close the expanded folio (Esc)">
@@ -504,305 +554,328 @@ export function FolioLinesTable({
           </button>
         </div>
       )}
-    <div
-      className="folio"
-      // In the layer the shell is a flex column that fills the screen; only the rows scroll.
-      style={expanded ? { display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0 } : undefined}
-    >
-      <div className="folio-h">
-        Charges{visibleLines.length > 0 ? ` · ${rows.length}` : ""}
-        {foldedCount > 0 && (
-          <button
-            type="button"
-            onClick={() => setShowTax((v) => !v)}
-            title="Each charge's service charge and GST are shown on its own row — press to list every line of the bill separately"
-            style={{
-              border: "none",
-              background: "rgba(255,255,255,0.16)",
-              color: "inherit",
-              borderRadius: 999,
-              padding: "1px 8px",
-              fontSize: 9.5,
-              fontWeight: 600,
-              letterSpacing: "0.02em",
-              textTransform: "none",
-              cursor: "pointer",
-            }}
-          >
-            {showTax ? "fold tax lines" : `+ ${foldedCount} tax lines folded`}
-          </button>
-        )}
-        {!expanded && lines.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setExpanded(true)}
-            title="Show the bill on the whole screen (Esc closes it)"
-            style={{
-              border: "none",
-              background: "rgba(255,255,255,0.16)",
-              color: "inherit",
-              borderRadius: 999,
-              padding: "1px 8px",
-              fontSize: 9.5,
-              fontWeight: 600,
-              letterSpacing: "0.02em",
-              textTransform: "none",
-              cursor: "pointer",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 4,
-            }}
-          >
-            <Maximize2 style={{ width: 10, height: 10 }} /> Expand
-          </button>
-        )}
-        <span className="lk">
-          <Lock />
-          live · append-only
-        </span>
-      </div>
-
-      {(roomTabs.length > 0 || spaceTabs.length > 0 || hasRoomless) && lines.length > 0 && (
-        <FolioTabStrip
-          roomTabs={roomTabs}
-          spaceTabs={spaceTabs}
-          hasRoomless={hasRoomless}
-          tab={tab}
-          onChange={setTab}
-          roomTitle={(n) => `Only the charges posted against Room ${n}, with their own service charge and GST`}
-        />
-      )}
-
-      {lines.length === 0 ? (
-        <div className="fline">
-          <span className="fl-d" style={{ color: "var(--ink-3)" }}>
-            {emptyText}
-          </span>
-        </div>
-      ) : visibleLines.length === 0 ? (
-        <div className="fline">
-          <span className="fl-d" style={{ color: "var(--ink-3)" }}>
-            Nothing posted here yet
-          </span>
-        </div>
-      ) : (
-        // Lines arrive newest-first from the entry payload, so today's postings sit at the
-        // top of the scroll area with no anchoring needed.
-        <div
-          style={
-            expanded
-              ? { flex: "1 1 auto", minHeight: 160, overflowY: "auto", overflowX: "auto", background: "var(--paper)" }
-              : { maxHeight, overflowY: "auto", overflowX: "auto", background: "var(--paper)" }
-          }
-        >
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
-            <thead>
-              <tr>
-                {/* The line's own id (2026-09-09, operator request) — it is what a correction
-                    row names, so it has to be readable off the table it points into. */}
-                <th style={th}>Line</th>
-                <th style={th}>Date</th>
-                {anyRoom && <th style={th}>{anySpace ? "Room / space" : "Room"}</th>}
-                <th style={{ ...th, width: "99%" }}>Charge</th>
-                {/* Amount · Service charge · GST as three columns (2026-09-08, operator request
-                    — the folded "+ SC / + GST" sub-lines left the middle of a wide row empty).
-                    Same three words as the pinned footer, so a row reads across to its Σ. */}
-                <th style={{ ...th, textAlign: "right" }}>Amount</th>
-                <th style={{ ...th, textAlign: "right" }}>Service charge</th>
-                <th style={{ ...th, textAlign: "right" }}>GST</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.flatMap((r) => {
-                const l = r.line;
-                const sys = !!l.nightAuditRecordId;
-                // An ORPHAN companion (its charge fell outside the window, or a legacy
-                // description names no base) renders as a main row — its amount belongs in its
-                // own tax column, not under Amount, or the columns would stop meaning anything.
-                const ownKind = companionKind(l);
-                /**
-                 * One tax column's cell. Stacks when a charge carries more than one companion
-                 * of that kind (a correction posts its own SC / GST delta beside the original's)
-                 * — each printed at its stored amount. Nothing is added up here; the column
-                 * totals come from the server, in the footer below.
-                 */
-                const taxCell = (kind: "SC" | "GST") => {
-                  if (ownKind === kind) {
-                    return (
-                      <span title={l.description} style={{ color: "var(--ink-3)" }}>
-                        {money(l.amount, l.currency)}
-                      </span>
-                    );
-                  }
-                  // Expanded: every companion has its own row below, so the parent leaves these
-                  // blank rather than printing the same figure twice.
-                  const mine = showTax ? [] : r.companions.filter((c) => c.kind === kind);
-                  if (mine.length === 0) return <span style={{ color: "var(--ink-4)" }}>—</span>;
-                  return (
-                    <span style={{ color: "var(--ink-3)" }}>
-                      {mine.map((c) => (
-                        <div key={c.line.id} title={c.line.description} style={{ whiteSpace: "nowrap" }}>
-                          {money(c.line.amount, c.line.currency)}
-                        </div>
-                      ))}
-                    </span>
-                  );
-                };
-                const main = (
-                  <tr key={l.id}>
-                    <td style={td}>
-                      <LineId id={l.id} />
-                    </td>
-                    <td style={{ ...td, color: "var(--ink-2)" }}>{l.chargeDate?.slice(0, 10) ?? "—"}</td>
-                    {anyRoom && (
-                      <td style={{ ...td, color: targetOf(l) ? undefined : "var(--ink-4)" }}>{targetOf(l) ?? "—"}</td>
-                    )}
-                    <td style={{ ...td, whiteSpace: "normal", minWidth: 160 }}>
-                      <span
-                        style={{ marginRight: 5, color: "var(--ink-3)" }}
-                        title={sys ? "Posted by the night audit" : "Posted at the desk"}
-                      >
-                        {sys ? "⚙" : "✎"}
-                      </span>
-                      {describeLine(l.description)}
-                      <span style={{ marginLeft: 6, fontSize: 10, color: "var(--ink-4)" }}>{lineTypeWord(l.lineType)}</span>
-                    </td>
-                    <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                      {ownKind ? <span style={{ color: "var(--ink-4)" }}>—</span> : money(l.amount, l.currency)}
-                    </td>
-                    <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{taxCell("SC")}</td>
-                    <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{taxCell("GST")}</td>
-                  </tr>
-                );
-                if (!showTax) return [main];
-                // Expanded: each companion becomes its own (muted) row, ledger-faithful.
-                return [
-                  main,
-                  ...r.companions.map((c) => (
-                    <tr key={c.line.id}>
-                      <td style={td}>
-                        <LineId id={c.line.id} />
-                      </td>
-                      <td style={{ ...td, color: "var(--ink-4)" }}>{c.line.chargeDate?.slice(0, 10) ?? "—"}</td>
-                      {anyRoom && <td style={{ ...td, color: "var(--ink-4)" }}>{targetOf(c.line) ?? "—"}</td>}
-                      <td style={{ ...td, whiteSpace: "normal", color: "var(--ink-3)", paddingLeft: 26 }}>
-                        {/* A companion's own description already says what it is ("GST (5%) on: …"),
-                            and its ledger kind (SERVICE / OTHER) would only muddle that. */}
-                        {describeLine(c.line.description)}
-                      </td>
-                      {/* Expanded: the companion's own row, its amount under the column it IS —
-                          so the three money columns line up whether the taxes are folded or not. */}
-                      <td style={{ ...td, textAlign: "right", color: "var(--ink-4)" }}>—</td>
-                      <td style={{ ...td, textAlign: "right", color: "var(--ink-3)", fontVariantNumeric: "tabular-nums" }}>
-                        {c.kind === "SC" ? money(c.line.amount, c.line.currency) : <span style={{ color: "var(--ink-4)" }}>—</span>}
-                      </td>
-                      <td style={{ ...td, textAlign: "right", color: "var(--ink-3)", fontVariantNumeric: "tabular-nums" }}>
-                        {c.kind === "GST" ? money(c.line.amount, c.line.currency) : <span style={{ color: "var(--ink-4)" }}>—</span>}
-                      </td>
-                    </tr>
-                  )),
-                ];
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* Pinned footer — the summary must stay visible while the ledger scrolls. Every figure is
-          SERVER-summed (billing summary); the balance is the folio's own outstandingBalance. */}
-      {split && (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-            gap: 8,
-            padding: "7px 13px",
-            background: "var(--paper)",
-            borderTop: "1px solid var(--line-2)",
-            fontSize: 11.5,
-          }}
-          title={
-            tab === "ALL"
-              ? "The whole bill, split into charges, service charge and GST"
-              : tab === "WHOLE"
-                ? "Charges with no room and no space named, with their own service charge and GST — summed on the server"
-                : "spaceId" in tab
-                  ? "This space's charges, service charge and GST — summed on the server"
-                  : "This room's charges, service charge and GST — summed on the server"
-          }
-        >
-          {(
-            [
-              ["Charges", split.base],
-              ["Service charge", split.serviceCharge],
-              ["GST", split.gst],
-              [tab === "ALL" ? "Billed so far" : "Total", split.total],
-            ] as Array<[string, number]>
-          ).map(([label, v]) => (
-            <div key={label} style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", color: "var(--ink-3)" }}>{label}</div>
-              <div style={{ fontWeight: label === "Total" || label === "Billed so far" ? 700 : 600, fontVariantNumeric: "tabular-nums" }}>{money(v, cur)}</div>
-            </div>
-          ))}
-        </div>
-      )}
-      {tab === "ALL" && ((perRoomCharges && perRoomCharges.length > 0) || (perSpaceCharges && perSpaceCharges.length > 0)) && (
-        <div
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: "3px 14px",
-            padding: "6px 13px",
-            background: "var(--cream)",
-            borderTop: "1px solid var(--line-2)",
-            fontSize: 11.5,
-          }}
-        >
-          {(perRoomCharges ?? []).map((r) => (
-            <button
-              key={r.roomId}
-              type="button"
-              onClick={() => setTab({ roomId: r.roomId })}
-              style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer", font: "inherit" }}
-              title={`${r.lineCount} line${r.lineCount === 1 ? "" : "s"} — summed on the server · open this room's tab`}
-            >
-              <span style={{ color: "var(--ink-3)" }}>Σ Room {r.roomNumber ?? "?"}</span>{" "}
-              <b style={{ fontVariantNumeric: "tabular-nums" }}>{money(r.charges, cur)}</b>
-            </button>
-          ))}
-          {(perSpaceCharges ?? []).map((sp) => (
-            <button
-              key={sp.spaceId}
-              type="button"
-              onClick={() => setTab({ spaceId: sp.spaceId })}
-              style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer", font: "inherit" }}
-              title={`${sp.lineCount} line${sp.lineCount === 1 ? "" : "s"} — summed on the server · open this space's tab`}
-            >
-              <span style={{ color: "var(--ink-3)" }}>Σ {sp.spaceName ?? "Space"}</span>{" "}
-              <b style={{ fontVariantNumeric: "tabular-nums" }}>{money(sp.charges, cur)}</b>
-            </button>
-          ))}
-          {unassignedCharges && (
+      <div className="folio" style={expanded ? { display: "flex", flexDirection: "column", flex: "1 1 auto", minHeight: 0 } : undefined}>
+        <div className="folio-h">
+          Charges{days.length > 0 ? ` · ${chargeCount} over ${days.length} day${days.length === 1 ? "" : "s"}` : ""}
+          {anyTaxLines && (
             <button
               type="button"
-              onClick={() => setTab("WHOLE")}
-              style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer", font: "inherit" }}
-              title={`${unassignedCharges.lineCount} line${unassignedCharges.lineCount === 1 ? "" : "s"} with no room or space named · open that tab`}
+              onClick={() => setShowTax((v) => !v)}
+              title="Each charge's service charge and GST are shown on its own row — press to list every line of the bill separately"
+              style={pill}
             >
-              <span style={{ color: "var(--ink-3)" }}>Σ No room / space</span>{" "}
-              <b style={{ fontVariantNumeric: "tabular-nums" }}>{money(unassignedCharges.charges, cur)}</b>
+              {showTax ? "fold tax lines" : "list tax lines"}
             </button>
           )}
+          {!expanded && days.length > 0 && (
+            <button type="button" onClick={() => setExpanded(true)} title="Show the bill on the whole screen (Esc closes it)" style={pill}>
+              <Maximize2 style={{ width: 10, height: 10 }} /> Expand
+            </button>
+          )}
+          <span className="lk">
+            <Lock />
+            live · append-only
+          </span>
         </div>
-      )}
-      {balance !== undefined && tab === "ALL" && (
-        <div className="fline total">
-          <span className="fl-mk mk sys">⚙</span>
-          <span className="fl-d">Balance due (from folio)</span>
-          <span className="fl-a">{moneyOrDash(balance, cur)}</span>
-        </div>
-      )}
+
+        {(roomTabs.length > 0 || spaceTabs.length > 0 || hasRoomless) && hasAnything && (
+          <FolioTabStrip
+            roomTabs={roomTabs}
+            spaceTabs={spaceTabs}
+            hasRoomless={hasRoomless}
+            tab={tab}
+            onChange={setTab}
+            roomTitle={(n) => `Only the charges posted against Room ${n}, with their own service charge and GST`}
+          />
+        )}
+
+        {daysRead.isError ? (
+          <div className="fline" role="alert">
+            <span className="fl-d" style={{ color: "var(--danger, #b42318)" }}>
+              The bill could not be read — it reads again by itself
+            </span>
+          </div>
+        ) : !daysRead.data && daysRead.isLoading ? (
+          <div className="fline">
+            <span className="fl-d" style={{ color: "var(--ink-3)" }}>
+              Reading the bill…
+            </span>
+          </div>
+        ) : empty ? (
+          <div className="fline">
+            <span className="fl-d" style={{ color: "var(--ink-3)" }}>
+              {tab === "ALL" ? emptyText : "Nothing posted here yet"}
+            </span>
+          </div>
+        ) : (
+          <div
+            data-folio-days
+            style={
+              expanded
+                ? { flex: "1 1 auto", minHeight: 160, overflowY: "auto", overflowX: "auto", background: "var(--paper)" }
+                : { maxHeight, overflowY: "auto", overflowX: "auto", background: "var(--paper)" }
+            }
+          >
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+              <thead>
+                <tr>
+                  {/* The line's own id (2026-09-09) — it is what a correction row names. */}
+                  <th style={th}>Line</th>
+                  {anyRoom && <th style={th}>{anySpace ? "Room / space" : "Room"}</th>}
+                  <th style={{ ...th, width: "99%" }}>Charge</th>
+                  <th style={{ ...th, textAlign: "right" }}>Amount</th>
+                  <th style={{ ...th, textAlign: "right" }}>Service charge</th>
+                  <th style={{ ...th, textAlign: "right" }}>GST</th>
+                </tr>
+              </thead>
+              {days.map((d) => (
+                <FolioDayGroup
+                  key={`${sk}|${d.date}`}
+                  entryId={entryId}
+                  folioId={folioId}
+                  slice={slice}
+                  sliceKey={sk}
+                  day={d}
+                  open={isOpen(d.date)}
+                  onToggle={() => toggle(d.date)}
+                  cols={cols}
+                  anyRoom={anyRoom}
+                  showTax={showTax}
+                  targetOf={targetOf}
+                  currency={cur}
+                />
+              ))}
+            </table>
+          </div>
+        )}
+
+        {/* Pinned footer — every figure is SERVER-summed (billing summary); the balance is the folio's own. */}
+        {split && (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+              gap: 8,
+              padding: "7px 13px",
+              background: "var(--paper)",
+              borderTop: "1px solid var(--line-2)",
+              fontSize: 11.5,
+            }}
+          >
+            {(
+              [
+                ["Charges", split.base],
+                ["Service charge", split.serviceCharge],
+                ["GST", split.gst],
+                [tab === "ALL" ? "Billed so far" : "Total", split.total],
+              ] as Array<[string, number]>
+            ).map(([label, v]) => (
+              <div key={label} style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", color: "var(--ink-3)" }}>{label}</div>
+                <div style={{ fontWeight: label === "Total" || label === "Billed so far" ? 700 : 600, fontVariantNumeric: "tabular-nums" }}>{money(v, cur)}</div>
+              </div>
+            ))}
+          </div>
+        )}
+        {tab === "ALL" && ((perRoomCharges && perRoomCharges.length > 0) || (perSpaceCharges && perSpaceCharges.length > 0)) && (
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "3px 14px",
+              padding: "6px 13px",
+              background: "var(--cream)",
+              borderTop: "1px solid var(--line-2)",
+              fontSize: 11.5,
+            }}
+          >
+            {(perRoomCharges ?? []).map((r) => (
+              <button
+                key={r.roomId}
+                type="button"
+                onClick={() => setTab({ roomId: r.roomId })}
+                style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer", font: "inherit" }}
+                title={`${r.lineCount} charge${r.lineCount === 1 ? "" : "s"} · open this room's tab`}
+              >
+                <span style={{ color: "var(--ink-3)" }}>Σ Room {r.roomNumber ?? "?"}</span> <b style={{ fontVariantNumeric: "tabular-nums" }}>{money(r.charges, cur)}</b>
+              </button>
+            ))}
+            {(perSpaceCharges ?? []).map((sp) => (
+              <button
+                key={sp.spaceId}
+                type="button"
+                onClick={() => setTab({ spaceId: sp.spaceId })}
+                style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer", font: "inherit" }}
+                title={`${sp.lineCount} charge${sp.lineCount === 1 ? "" : "s"} · open this space's tab`}
+              >
+                <span style={{ color: "var(--ink-3)" }}>Σ {sp.spaceName ?? "Space"}</span> <b style={{ fontVariantNumeric: "tabular-nums" }}>{money(sp.charges, cur)}</b>
+              </button>
+            ))}
+            {unassignedCharges && (
+              <button
+                type="button"
+                onClick={() => setTab("WHOLE")}
+                style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer", font: "inherit" }}
+                title={`${unassignedCharges.lineCount} charge${unassignedCharges.lineCount === 1 ? "" : "s"} with no room or space named · open that tab`}
+              >
+                <span style={{ color: "var(--ink-3)" }}>Σ No room / space</span> <b style={{ fontVariantNumeric: "tabular-nums" }}>{money(unassignedCharges.charges, cur)}</b>
+              </button>
+            )}
+          </div>
+        )}
+        {balance !== undefined && tab === "ALL" && (
+          <div className="fline total">
+            <span className="fl-mk mk sys">⚙</span>
+            <span className="fl-d">Balance due (from folio)</span>
+            <span className="fl-a">{moneyOrDash(balance, cur)}</span>
+          </div>
+        )}
+      </div>
     </div>
-    </div>
+  );
+}
+
+/** One day of the bill: its bar, and — once opened — its lines, read from the server then. */
+function FolioDayGroup({
+  entryId,
+  folioId,
+  slice,
+  sliceKey: sk,
+  day,
+  open,
+  onToggle,
+  cols,
+  anyRoom,
+  showTax,
+  targetOf,
+  currency,
+}: {
+  entryId: string;
+  folioId: string;
+  slice: FolioSlice;
+  sliceKey: string;
+  day: FolioDay;
+  open: boolean;
+  onToggle: () => void;
+  cols: number;
+  anyRoom: boolean;
+  showTax: boolean;
+  targetOf: (l: FolioLineSummary) => string | null;
+  currency?: string;
+}) {
+  const { session } = useSession();
+  const read = useQuery({
+    queryKey: ["folio-day-lines", entryId, folioId, day.date, sk],
+    queryFn: () => getFolioDayLines(session!, folioId, day.date, slice),
+    enabled: !!session && open,
+    placeholderData: (prev) => prev,
+  });
+  const lines = read.data ?? [];
+  const rows = useMemo(() => foldTaxCompanions(lines), [lines]);
+  const Chevron = open ? ChevronDown : ChevronRight;
+  return (
+    <tbody data-folio-day={day.date}>
+      <tr>
+        <td colSpan={cols} style={{ padding: 0, borderBottom: "1px solid var(--line-2)", background: open ? "var(--cream)" : "var(--cream-2)" }}>
+          <button
+            type="button"
+            className="folio-day-bar"
+            aria-expanded={open}
+            onClick={onToggle}
+            title={open ? "Fold this day" : "Show this day's charges"}
+          >
+            <Chevron style={{ width: 13, height: 13, flex: "0 0 auto" }} />
+            <b>{dayBarWord(day.date)}</b>
+            <span className="folio-day-n">
+              {day.charges} charge{day.charges === 1 ? "" : "s"}
+            </span>
+            <span style={{ flex: "1 1 auto" }} />
+            <b className="folio-day-total" title="The day's charges with their service charge and GST">
+              {money(day.total, currency)}
+            </b>
+          </button>
+        </td>
+      </tr>
+      {!open ? null : read.isError ? (
+        <tr>
+          <td colSpan={cols} style={{ ...td, color: "var(--danger, #b42318)" }} role="alert">
+            This day&rsquo;s lines could not be read — fold it and open it again
+          </td>
+        </tr>
+      ) : !read.data ? (
+        <tr>
+          <td colSpan={cols} style={{ ...td, color: "var(--ink-3)" }}>
+            Reading the day&rsquo;s lines…
+          </td>
+        </tr>
+      ) : (
+        rows.flatMap((r) => {
+          const l = r.line;
+          const sys = !!l.nightAuditRecordId;
+          // An ORPHAN companion renders as a main row, its amount in its own tax column.
+          const ownKind = companionKind(l);
+          const taxCell = (kind: "SC" | "GST") => {
+            if (ownKind === kind) {
+              return (
+                <span title={l.description} style={{ color: "var(--ink-3)" }}>
+                  {money(l.amount, l.currency)}
+                </span>
+              );
+            }
+            const mine = showTax ? [] : r.companions.filter((c) => c.kind === kind);
+            if (mine.length === 0) return <span style={{ color: "var(--ink-4)" }}>—</span>;
+            return (
+              <span style={{ color: "var(--ink-3)" }}>
+                {mine.map((c) => (
+                  <div key={c.line.id} title={c.line.description} style={{ whiteSpace: "nowrap" }}>
+                    {money(c.line.amount, c.line.currency)}
+                  </div>
+                ))}
+              </span>
+            );
+          };
+          const main = (
+            <tr key={l.id}>
+              <td style={td}>
+                <LineId id={l.id} />
+              </td>
+              {anyRoom && <td style={{ ...td, color: targetOf(l) ? undefined : "var(--ink-4)" }}>{targetOf(l) ?? "—"}</td>}
+              <td style={{ ...td, whiteSpace: "normal", minWidth: 160 }}>
+                <span style={{ marginRight: 5, color: "var(--ink-3)" }} title={sys ? "Posted by the night audit" : "Posted at the desk"}>
+                  {sys ? "⚙" : "✎"}
+                </span>
+                {describeLine(l.description)}
+                <span style={{ marginLeft: 6, fontSize: 10, color: "var(--ink-4)" }}>{lineTypeWord(l.lineType)}</span>
+              </td>
+              <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+                {ownKind ? <span style={{ color: "var(--ink-4)" }}>—</span> : money(l.amount, l.currency)}
+              </td>
+              <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{taxCell("SC")}</td>
+              <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{taxCell("GST")}</td>
+            </tr>
+          );
+          if (!showTax) return [main];
+          return [
+            main,
+            ...r.companions.map((c) => (
+              <tr key={c.line.id}>
+                <td style={td}>
+                  <LineId id={c.line.id} />
+                </td>
+                {anyRoom && <td style={{ ...td, color: "var(--ink-4)" }}>{targetOf(c.line) ?? "—"}</td>}
+                <td style={{ ...td, whiteSpace: "normal", color: "var(--ink-3)", paddingLeft: 26 }}>{describeLine(c.line.description)}</td>
+                <td style={{ ...td, textAlign: "right", color: "var(--ink-4)" }}>—</td>
+                <td style={{ ...td, textAlign: "right", color: "var(--ink-3)", fontVariantNumeric: "tabular-nums" }}>
+                  {c.kind === "SC" ? money(c.line.amount, c.line.currency) : <span style={{ color: "var(--ink-4)" }}>—</span>}
+                </td>
+                <td style={{ ...td, textAlign: "right", color: "var(--ink-3)", fontVariantNumeric: "tabular-nums" }}>
+                  {c.kind === "GST" ? money(c.line.amount, c.line.currency) : <span style={{ color: "var(--ink-4)" }}>—</span>}
+                </td>
+              </tr>
+            )),
+          ];
+        })
+      )}
+    </tbody>
   );
 }

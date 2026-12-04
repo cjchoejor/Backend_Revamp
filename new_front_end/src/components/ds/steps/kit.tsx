@@ -3566,6 +3566,10 @@ export function useRefreshEntry(entryId: string) {
       ["entry-trace", entryId],
       ["entry-communications", entryId],
       ["billing-summary", entryId],
+      // The bill by day and the stay's nights (2026-12-04): a charge, a correction or a night posted moves them.
+      ["folio-days", entryId],
+      ["folio-day-lines", entryId],
+      ["stay-nights", entryId],
       // Who owes what at Check-out (2026-11-24): a charge posted there moves the shares too.
       ["settlement-buckets"],
       ["payment-status", entryId],

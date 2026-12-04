@@ -48,7 +48,10 @@ import {
 } from "./kit";
 import { WhoPaysCard, DisputesCard, FaultsCard, HandoffsCard, RaiseDisputeDialog, usePayerWords } from "./s7-desk";
 import { FolioCard } from "./s7-folio";
-import { NightsCard } from "./s7-nights";
+import { NightsCard, nightsWord, useStayNights } from "./s7-nights";
+import { fmtDay } from "@/lib/ds/format";
+
+const capFirstWord = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 import { FlagDeficientDialog, KeysCard, KeysDueNotice, RoomsInUseCard, keysDue, keysDueWords } from "./s7-rooms";
 import { RoomsTableCard } from "./rooms-table";
 import { PayLaterNote } from "./s6-balance";
@@ -146,7 +149,7 @@ export function S7Stay({
         {past ? null : <RoomsLeavingCard entry={entry} />}
         <KeysDueNotice entry={entry} onOpen={() => go("keys")} />
         <PayLaterNote entry={entry} at="stay" />
-        {past ? null : <StayAttention entry={entry} nightOk={nightOk} onOpen={setPopup} />}
+        {past ? null : <StayAttention entry={entry} nightOk={nightOk} onOpen={setPopup} onExtend={() => go("extend")} />}
         <FolioCard
           entry={entry}
           onTab={setChargeTarget}
@@ -324,8 +327,21 @@ export function S7Stay({
  * it (2026-10-29). Nothing when nothing does: an open dispute, a fault still open in a room, and the
  * last night not posted once the guest's check-out day has come.
  */
-function StayAttention({ entry, nightOk, onOpen }: { entry: EntryDetail; nightOk: boolean; onOpen: (p: StayPopup) => void }) {
+function StayAttention({
+  entry,
+  nightOk,
+  onOpen,
+  onExtend,
+}: {
+  entry: EntryDetail;
+  nightOk: boolean;
+  onOpen: (p: StayPopup) => void;
+  onExtend: () => void;
+}) {
   const hotelToday = useHotelDay()?.today ?? null;
+  // The nights not on this bill, named (2026-12-04) — the server's answer, as the move to Check-out reads it.
+  const stayNights = useStayNights(entry);
+  const missing = stayNights.data?.entryId === entry.id ? stayNights.data.missing : [];
   const openDisputes = (entry.disputes ?? []).filter((d) => d.status === "OPEN" || d.status === "IN_PROGRESS").length;
   const openFaults = useMemo(() => {
     const ids = new Set<string>();
@@ -335,8 +351,25 @@ function StayAttention({ entry, nightOk, onOpen }: { entry: EntryDetail; nightOk
   }, [entry.roomAssignments]);
   const checkOut = effectiveCheckOutIso(entry)?.slice(0, 10) ?? null;
   const leaving = !!hotelToday && !!checkOut && hotelToday >= checkOut;
-  const rows: Array<{ key: StayPopup; text: string; act: string; stop?: boolean }> = [];
-  if (leaving && !nightOk) rows.push({ key: "nights", text: "The last night is not posted yet — check-out waits for it", act: "Night audit", stop: true });
+  const rows: Array<{ key: StayPopup | "extend"; text: string; act: string; stop?: boolean }> = [];
+  // Still here after the check-out date (2026-12-04): the nights after it are on no booking, so nothing
+  // charges them until the stay is extended — ENT-20261122-0003 stayed two nights that way.
+  if (hotelToday && checkOut && hotelToday > checkOut) {
+    rows.push({
+      key: "extend",
+      text: `The check-out date (${fmtDay(checkOut)}) has passed and the guests are still here — the nights after it are not charged until the stay is extended`,
+      act: "Extend the stay",
+      stop: true,
+    });
+  }
+  if (missing.length) {
+    rows.push({
+      key: "nights",
+      text: `${capFirstWord(nightsWord(missing))} ${missing.length === 1 ? "is" : "are"} not on this booking's bill — check-out waits for ${missing.length === 1 ? "it" : "them"}`,
+      act: "Night audit",
+      stop: true,
+    });
+  } else if (leaving && !nightOk) rows.push({ key: "nights", text: "The last night is not posted yet — check-out waits for it", act: "Night audit", stop: true });
   if (openDisputes) rows.push({ key: "disputes", text: `${openDisputes} open dispute${openDisputes === 1 ? "" : "s"} — check-out waits until ${openDisputes === 1 ? "it is" : "they are"} closed`, act: "Disputes", stop: true });
   if (openFaults) rows.push({ key: "faults", text: `${openFaults} fault${openFaults === 1 ? "" : "s"} in the room still to settle`, act: "Faults in the room" });
   if (!rows.length) return null;
@@ -345,7 +378,7 @@ function StayAttention({ entry, nightOk, onOpen }: { entry: EntryDetail; nightOk
       {rows.map((r) => (
         <div key={r.key} className={`att${r.stop ? " stop" : ""}`} role={r.stop ? "alert" : "status"}>
           <b>{r.text}</b>
-          <Button kind="secondary" onClick={() => onOpen(r.key)}>
+          <Button kind="secondary" onClick={() => (r.key === "extend" ? onExtend() : onOpen(r.key))}>
             {r.act}
           </Button>
         </div>
