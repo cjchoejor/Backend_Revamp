@@ -42,6 +42,7 @@ import * as s3PaymentService from "../../services/domain/s3-payment-service.js";
 import * as s8SettlementService from "../../services/domain/s8-settlement-service.js";
 import { recordFolioRefund } from "../../services/domain/folio-refund-service.js";
 import * as s9Service from "../../services/domain/s9-service.js";
+import * as folioDaysService from "../../services/domain/folio-days-service.js";
 import * as splitBillingService from "../../services/domain/split-billing-service.js";
 import * as payerChangeService from "../../services/domain/payer-change-service.js";
 import {
@@ -440,6 +441,36 @@ foliosRouter.get("/folios/:id/settlement-buckets", requireActorLevel("L1"), asyn
   try {
     res.setHeader("Cache-Control", "no-store");
     res.json(await s8SettlementService.listSettlementBuckets(prisma, req.params.id));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** The slice of the bill a read asks for — `?roomId=`, `?spaceId=` or `?whole=1` (neither named). */
+function folioSliceOf(q: Record<string, unknown>): folioDaysService.FolioLinesSlice {
+  const s = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  return { roomId: s(q.roomId), spaceId: s(q.spaceId), whole: q.whole === "1" || q.whole === "true" };
+}
+
+/**
+ * A bill day by day (2026-12-04): each day's charges, lines and total, newest first. The desk shows
+ * them as bars and asks for a day's lines only when it is opened — the booking read carries just the
+ * newest 100 lines.
+ */
+foliosRouter.get("/folios/:id/days", requireActorLevel("L1"), async (req, res, next) => {
+  try {
+    res.setHeader("Cache-Control", "no-store");
+    res.json(await folioDaysService.listFolioDays(prisma, req.params.id, folioSliceOf(req.query as Record<string, unknown>)));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** One day's lines of a bill (2026-12-04). */
+foliosRouter.get("/folios/:id/days/:date/lines", requireActorLevel("L1"), async (req, res, next) => {
+  try {
+    res.setHeader("Cache-Control", "no-store");
+    res.json(await folioDaysService.listFolioLinesOnDay(prisma, req.params.id, req.params.date, folioSliceOf(req.query as Record<string, unknown>)));
   } catch (e) {
     next(e);
   }

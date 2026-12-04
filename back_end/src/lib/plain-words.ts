@@ -40,6 +40,25 @@ export function dayWord(d: Date | string | null | undefined): string {
   return `${date.getUTCDate()} ${MONTH[date.getUTCMonth()]}`;
 }
 
+/**
+ * Several days as the desk says them (2026-12-04): "28 and 29 Nov", "30 Nov and 1 Dec",
+ * "28, 29 Nov and 1 Dec" — the month once for days that share it, in date order.
+ */
+export function daysWord(days: ReadonlyArray<Date | string>): string {
+  const dates = days
+    .map((d) => (typeof d === "string" ? new Date(`${d.slice(0, 10)}T00:00:00Z`) : d))
+    .filter((d) => !Number.isNaN(d.getTime()))
+    .sort((a, b) => a.getTime() - b.getTime());
+  if (!dates.length) return "no day";
+  const parts = dates.map((d, i) => {
+    const next = dates[i + 1];
+    const sameMonthNext = !!next && next.getUTCMonth() === d.getUTCMonth() && next.getUTCFullYear() === d.getUTCFullYear();
+    return sameMonthNext ? String(d.getUTCDate()) : dayWord(d);
+  });
+  if (parts.length === 1) return parts[0];
+  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
 /** A stay date as "3 Dec 2026". */
 export function dateWord(d: Date | string | null | undefined): string {
   if (!d) return "an unknown day";

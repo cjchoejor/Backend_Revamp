@@ -615,6 +615,8 @@ export async function buildHistoryFacts(
         put(ev.id, [
           p.operatingDate ? `The night of ${day(p.operatingDate)}` : null,
           roomCharge.length ? `Room charge${meals.length ? " and meal plan" : ""} posted for ${roomCharge.length > 1 ? "Rooms" : "Room"} ${roomCharge.join(", ")}` : ls.length ? ls.join(" · ") : null,
+          // The night had already gone when the stay was extended over it (2026-12-04).
+          p.cause === "EXTENSION" ? "Posted when the stay was extended — the night had already passed" : null,
         ]);
         break;
       }

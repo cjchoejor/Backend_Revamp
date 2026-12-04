@@ -1,4 +1,4 @@
-import { dayWord } from "../../lib/plain-words.js";
+import { dayWord, daysWord } from "../../lib/plain-words.js";
 import type { PrismaClient } from "@prisma/client";
 import { NightAuditRunStatus } from "@prisma/client";
 import { PolicyGateBlockedError } from "../../lib/errors.js";
@@ -29,9 +29,10 @@ export function enforceNightAuditsCompleteForStayBeforeSettlement(input: {
 }) {
   if (!input.incompleteOperatingDateIsoList.length) return;
   if (input.fomNightAuditAcknowledgementRef?.trim()) return;
+  const n = input.incompleteOperatingDateIsoList.length;
   throw new PolicyGateBlockedError(
     "NIGHT_AUDIT_INCOMPLETE_AT_SETTLEMENT",
-    `The night${input.incompleteOperatingDateIsoList.length === 1 ? "" : "s"} of ${input.incompleteOperatingDateIsoList.map((d) => dayWord(d)).join(", ")} ${input.incompleteOperatingDateIsoList.length === 1 ? "is" : "are"} not posted yet — post ${input.incompleteOperatingDateIsoList.length === 1 ? "it" : "them"}, or the FOM settles the bill without ${input.incompleteOperatingDateIsoList.length === 1 ? "it" : "them"}`,
+    `The night${n === 1 ? "" : "s"} of ${daysWord(input.incompleteOperatingDateIsoList)} ${n === 1 ? "is" : "are"} not on this booking's bill — take the booking back to Stay and post ${n === 1 ? "it" : "them"} in The nights, or the FOM settles the bill without ${n === 1 ? "it" : "them"}`,
   );
 }
 

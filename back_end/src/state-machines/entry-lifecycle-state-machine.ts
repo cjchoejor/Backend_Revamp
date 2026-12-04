@@ -30,8 +30,8 @@ import { enforceConferenceGroupWorkOrderTodosCompleteForS5ToS6 } from "../polici
 import { enforceDeficientRecordsHaveTerminalStatusForS7ToS8 } from "../policies/19-deficient-condition/p51-deficient-final-status-before-s7-to-s8.js";
 import { enforceCheckoutDatePresentForS7ToS8, enforceOccupiedRoomAssignmentForS7ToS8 } from "../policies/01-availability/p01-s7-exit-room-and-checkout-gates.js";
 import { enforceH4InitiatedBeforeS7ToS8UnlessSameDayDeparture } from "../policies/25-handoff/p63-handoff-lifecycle-gates.js";
-import { enforceNightAuditCompleteForLastOperatingDateBeforeS7ToS8 } from "../policies/24-night-audit/p61-night-audit-complete-before-s7-to-s8.js";
-import { isBookingNightPosted } from "../services/application/s7-night-audit-service.js";
+import { enforceEveryStayNightOnBillBeforeS7ToS8 } from "../policies/24-night-audit/p61-night-audit-complete-before-s7-to-s8.js";
+import { bookingNightsOnBill } from "../services/application/s7-night-audit-service.js";
 import { enforceArrivalNotBeforeBookedCheckIn, enforceDepartureNotBeforeBookedCheckout } from "../policies/14-cancellation/p36-early-departure.js";
 import { effectiveCheckOutDate, hotelTodayUtc, utcDateOnly } from "../lib/stay-dates.js";
 import { enforceNoUnresolvedNightAuditAnomaliesForS7ToS8 } from "../policies/24-night-audit/p60-unresolved-night-audit-anomalies-for-s7-to-s8.js";
@@ -535,10 +535,14 @@ export async function progressStageS7ToS8(prisma: PrismaClient, entryId: string,
   // the whole hotel's audit of the previous night had run.
   const stayStart = utcDateOnly(entry.reservation?.frozenCheckInDate ?? entry.checkInDate ?? checkout!);
   if (lastNight.getTime() >= stayStart.getTime()) {
-    const audit = await prisma.nightAuditRecord.findUnique({ where: { operatingDate: lastNight } });
-    // …or this booking's own final night posted by a manual run, which leaves no hotel record.
-    const bookingNightPosted = audit?.runStatus === "COMPLETE" ? true : await isBookingNightPosted(prisma, entryId, lastNight);
-    enforceNightAuditCompleteForLastOperatingDateBeforeS7ToS8({ nightAudit: audit, bookingNightPosted });
+    // Every night of the stay on THIS booking's bill (2026-12-04) — not the last night only, and not
+    // the hotel's run as proof: a night the hotel audited while this booking held no room for it
+    // (a stay extended over nights already gone) has a complete record and nothing on this bill.
+    const nights: Date[] = [];
+    for (let t = stayStart.getTime(); t <= lastNight.getTime(); t += 86_400_000) nights.push(new Date(t));
+    const onBill = await bookingNightsOnBill(prisma, entryId, nights);
+    const missing = nights.map((n) => n.toISOString().slice(0, 10)).filter((ymd) => !(onBill.get(ymd) ?? false));
+    enforceEveryStayNightOnBillBeforeS7ToS8({ missing, lastNight: lastNight.toISOString().slice(0, 10) });
   }
 
   const unresolvedAnomalyCount = await prisma.nightAuditAnomaly.count({

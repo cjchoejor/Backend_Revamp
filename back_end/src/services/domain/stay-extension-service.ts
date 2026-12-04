@@ -15,6 +15,8 @@ import { findRoomBookingConflicts } from "../../lib/room-booking-conflicts.js";
 import { getTimerEngine } from "../infrastructure/timer-management-service.js";
 import { buildQuotationPreview } from "./quotation-preview-service.js";
 import { registerNightAuditTimers } from "./pre-arrival-service.js";
+import { bookingNightsOnBill, runNightAuditForEntry } from "../application/s7-night-audit-service.js";
+import { hotelTodayUtc } from "../../lib/stay-dates.js";
 import {
   armInterimPaymentReminder,
   cancelInterimReminderForExtension,
@@ -69,6 +71,8 @@ export type StayExtensionPreview = {
   currentCheckOut: string;
   newCheckOut: string;
   extraNights: string[];
+  /** Extra nights that have already ended (2026-12-04) — the guests stayed past check-out; they go on the bill when the extension is made. */
+  nightsAlreadyEnded: string[];
   /** The rooms the guest is in on the last current night, each with its standing over the extra nights. */
   currentRooms: Array<RoomStanding & { extendableInPlace: boolean }>;
   /** Every room's standing over the extra nights (for a move from the old checkout date). */
@@ -597,6 +601,7 @@ export async function previewStayExtension(
     currentCheckOut: isoDay(currentCheckOut),
     newCheckOut: isoDay(newCheckOut),
     extraNights,
+    nightsAlreadyEnded: extensionNightsAlreadyEnded(currentCheckOut, newCheckOut),
     currentRooms: lastNightRoomIds
       .map((id) => byRoom.get(id))
       .filter((s): s is RoomStanding => !!s)
@@ -925,7 +930,7 @@ export async function commitStayExtension(
   actor: Actor,
   requestId: string,
   reason?: string | null,
-): Promise<{ request: unknown; outcome: RoomChangeOutcome }> {
+): Promise<{ request: unknown; outcome: RoomChangeOutcome; nightsGone: { posted: string[]; notPosted: string[] } }> {
   requireFom(actor, "commit a stay extension");
   const req = await prisma.stayExtensionRequest.findUnique({
     where: { id: requestId },
@@ -1039,6 +1044,7 @@ export async function commitStayExtension(
     })
     .catch(() => {});
   await cancelHoldTimer(prisma, req.entryId, actor.actorId, "STAY_EXTENSION_COMMITTED");
+  let nightsGone: { posted: string[]; notPosted: string[] } = { posted: [], notPosted: [] };
   if (committed) {
     // SIG-S7 §3.3: the extra nights get their night-audit clocks; the checkout timer re-keys.
     await registerNightAuditTimers(prisma, req.entryId, actor.actorId).catch(() => {});
@@ -1048,8 +1054,55 @@ export async function commitStayExtension(
       cancelledBy: actor.actorId,
       cancelledReason: "STAY_EXTENSION_COMMITTED",
     }).catch(() => {});
+    nightsGone = await postExtensionNightsAlreadyEnded(prisma, actor, req.entryId, req.priorCheckOutDate, req.newCheckOutDate);
   }
-  return { request: updated, outcome };
+  return { request: updated, outcome, nightsGone };
+}
+
+/**
+ * The extension's nights that have already ended go on the bill when it is made (2026-12-04).
+ *
+ * The clocks above run for the nights to come; a night already over has no clock, and the hotel's run
+ * for it went by while this booking held no room that night. ENT-20261122-0003's stay ended on 28 Nov,
+ * the guests stayed, and the extension over 28 Nov–4 Dec was made on 30 Nov: 28 and 29 Nov were never
+ * charged (Nu 20,328.00) and settlement refused. Each such night is posted now by the booking's own night
+ * run — the same lines, the same rule and the same history line as the desk's Post it — at the figures the
+ * extension froze. A night that cannot be posted stays missing; the nights card and the move to
+ * Check-out name it.
+ */
+async function postExtensionNightsAlreadyEnded(
+  prisma: PrismaClient,
+  actor: Actor,
+  entryId: string,
+  priorCheckOut: Date,
+  newCheckOut: Date,
+): Promise<{ posted: string[]; notPosted: string[] }> {
+  const nights = extensionNightsAlreadyEnded(priorCheckOut, newCheckOut).map((ymd) => utcMidnight(ymd));
+  if (!nights.length) return { posted: [], notPosted: [] };
+  const onBill = await bookingNightsOnBill(prisma, entryId, nights);
+  const posted: string[] = [];
+  const notPosted: string[] = [];
+  for (const n of nights) {
+    const ymd = n.toISOString().slice(0, 10);
+    if (onBill.get(ymd)) continue;
+    try {
+      const out = await runNightAuditForEntry(prisma, actor.actorId, { operatingDate: ymd, entryId }, { actorLevel: actor.actorLevel, cause: "EXTENSION" });
+      if (out.posted > 0) posted.push(ymd);
+    } catch {
+      notPosted.push(ymd);
+    }
+  }
+  return { posted, notPosted };
+}
+
+/** The extension's nights that have already ended on the hotel's calendar — posted when it is made. */
+export function extensionNightsAlreadyEnded(priorCheckOut: Date, newCheckOut: Date): string[] {
+  const today = hotelTodayUtc().getTime();
+  const out: string[] = [];
+  for (let t = utcMidnight(isoDay(priorCheckOut)).getTime(); t < Math.min(newCheckOut.getTime(), today); t += 86_400_000) {
+    out.push(new Date(t).toISOString().slice(0, 10));
+  }
+  return out;
 }
 
 export async function listStayExtensions(prisma: PrismaClient, entryId: string) {
@@ -1135,6 +1188,8 @@ export async function extendStayNow(
   paid: number | null;
   stoppedAt: "PAYMENT" | "EXTEND" | null;
   message: string | null;
+  /** Extra nights already over, posted with the extension (2026-12-04). */
+  nightsGone?: { posted: string[]; notPosted: string[] };
 }> {
   requireFom(actor, "extend a stay");
   if (input.payAt === "NOW") {
@@ -1167,7 +1222,7 @@ export async function extendStayNow(
   }
   try {
     const done = await commitStayExtension(prisma, actor, held.request.id, input.reason ?? null);
-    return { request: done.request, outcome: done.outcome, paid, stoppedAt: null, message: null };
+    return { request: done.request, outcome: done.outcome, paid, stoppedAt: null, message: null, nightsGone: done.nightsGone };
   } catch (e) {
     return { request: held.request, outcome: null, paid, stoppedAt: "EXTEND", message: e instanceof Error ? e.message : "The stay could not be extended" };
   }

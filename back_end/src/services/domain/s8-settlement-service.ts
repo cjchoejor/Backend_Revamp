@@ -21,10 +21,9 @@ import {
 } from "../../policies/18-credit-extension-ceiling/p46-credit-ceiling-final-settlement.js";
 import {
   enforceNightAuditsCompleteForStayBeforeSettlement,
-  findIncompleteStayNightAuditDatesUtc,
   listStayNightOperatingDatesUtc,
 } from "../../policies/24-night-audit/p61-night-audits-complete-for-stay-before-settlement.js";
-import { isBookingNightPosted } from "../application/s7-night-audit-service.js";
+import { bookingNightsOnBill } from "../application/s7-night-audit-service.js";
 import {
   enforceApprovedAmendmentChainForSettlement,
   enforceRoomChargeSumMatchesFrozenRateBasis,
@@ -271,20 +270,15 @@ export async function initiateSettlement(
   const settlementCheckOut = entry.reservation ? effectiveCheckOutDate(entry) ?? entry.reservation.frozenCheckOutDate : null;
   let incompleteNightAuditDates: string[] = [];
   if (entry.reservation && settlementCheckOut) {
-    incompleteNightAuditDates = await findIncompleteStayNightAuditDatesUtc(
-      prisma,
-      entry.reservation.frozenCheckInDate,
-      settlementCheckOut,
-    );
-    // A night posted for THIS booking by the desk's own run counts, as it does at the move to
-    // Check-out (2026-09-25 ruling). The manual run writes no hotel-wide record, so a night the
-    // hotel's run never reached — the backend was down that morning — refused settlement for a
-    // booking whose bill already carried it (ENT-20260925-0022, 2026-10-22).
-    const stillIncomplete: string[] = [];
-    for (const iso of incompleteNightAuditDates) {
-      if (!(await isBookingNightPosted(prisma, entry.id, new Date(`${iso.slice(0, 10)}T00:00:00.000Z`)))) stillIncomplete.push(iso);
-    }
-    incompleteNightAuditDates = stillIncomplete;
+    // Every night of the stay asked of THIS booking's bill (2026-12-04), as the move to Check-out
+    // asks it. The hotel's run is no proof: it audits the house, and a night audited while this
+    // booking held no room for it (a stay extended over nights already gone) has a complete record
+    // and nothing on this bill — settlement then refused on a rate mismatch that named no night
+    // (ENT-20261122-0003). A night posted by the desk's own run, which leaves no hotel record, counts
+    // as before (ENT-20260925-0022, 2026-10-22).
+    const nights = listStayNightOperatingDatesUtc(entry.reservation.frozenCheckInDate, settlementCheckOut);
+    const onBill = await bookingNightsOnBill(prisma, entry.id, nights);
+    incompleteNightAuditDates = nights.map((n) => n.toISOString()).filter((iso) => !(onBill.get(iso.slice(0, 10)) ?? false));
   }
   enforceNightAuditsCompleteForStayBeforeSettlement({
     incompleteOperatingDateIsoList: incompleteNightAuditDates,

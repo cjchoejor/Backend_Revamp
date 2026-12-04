@@ -102,36 +102,121 @@ function assignmentsActiveOn<A extends { startDate: Date | null; endDate: Date |
  */
 export async function isBookingNightPosted(prisma: PrismaClient, entryId: string, operatingDate: Date): Promise<boolean> {
   const op = operatingDateUtc(operatingDate);
+  const one = await bookingNightsOnBill(prisma, entryId, [op]);
+  return one.get(op.toISOString().slice(0, 10)) ?? false;
+}
+
+/**
+ * The same question for many nights at once (2026-12-04) — one read of the booking and one of its
+ * room lines. YYYY-MM-DD → whether every room the booking held that night carries its room charge
+ * (true for a night it held no room). Read by the move to Check-out and by settlement for EVERY night
+ * of the stay, and by the desk's nights card: a night the hotel's run audited while this booking held
+ * no room for it — the stay ended on 28 Nov and was extended over it on 30 Nov — has a complete hotel
+ * record and nothing on this bill (ENT-20261122-0003).
+ */
+export async function bookingNightsOnBill(prisma: PrismaClient, entryId: string, operatingDates: Date[]): Promise<Map<string, boolean>> {
+  const out = new Map<string, boolean>();
+  const ops = [...new Set(operatingDates.map((d) => operatingDateUtc(d).getTime()))].map((t) => new Date(t));
+  if (!ops.length) return out;
   const entry = await prisma.entry.findUnique({
     where: { id: entryId },
     include: { reservation: { select: { frozenCheckInDate: true, frozenCheckOutDate: true, frozenCommercialTerms: true } }, folio: { select: { id: true } }, roomAssignments: true },
   });
-  if (!entry || !entry.folio) return false;
-  const active = assignmentsActiveOn(entry, op.getTime());
-  if (active.length === 0) return true;
+  if (!entry || !entry.folio) {
+    for (const op of ops) out.set(op.toISOString().slice(0, 10), false);
+    return out;
+  }
   // An apartment's night is posted when its rent period's line is (2026-11-25): the rent goes on
   // the period's first night, and a room let with its apartment carries none of its own.
   const rentOf = frozenCompositionByRoom([entry.reservation?.frozenCommercialTerms ?? null]);
-  const opYmd = op.toISOString().slice(0, 10);
-  const needs = active.flatMap((a) => {
-    const rent = rentOf.get(a.roomId)?.rent ?? null;
-    if (!rent) return [{ roomId: a.roomId, date: op }];
-    const period = rentPeriodOn(rent, opYmd);
-    if (!period || !(Number(period.net) > 0)) return [];
-    return [{ roomId: a.roomId, date: new Date(`${period.from}T00:00:00.000Z`) }];
+  const needsOf = new Map<string, Array<{ roomId: string; date: Date }>>();
+  for (const op of ops) {
+    const opYmd = op.toISOString().slice(0, 10);
+    const needs = assignmentsActiveOn(entry, op.getTime()).flatMap((a) => {
+      const rent = rentOf.get(a.roomId)?.rent ?? null;
+      if (!rent) return [{ roomId: a.roomId, date: op }];
+      const period = rentPeriodOn(rent, opYmd);
+      if (!period || !(Number(period.net) > 0)) return [];
+      return [{ roomId: a.roomId, date: new Date(`${period.from}T00:00:00.000Z`) }];
+    });
+    needsOf.set(opYmd, needs);
+  }
+  const all = [...needsOf.values()].flat();
+  const posted = new Set<string>();
+  if (all.length) {
+    const lines = await prisma.folioLine.findMany({
+      where: {
+        folioId: entry.folio.id,
+        lineType: FolioLineType.ROOM_CHARGE,
+        roomId: { in: [...new Set(all.map((x) => x.roomId))] },
+        chargeDate: { in: [...new Set(all.map((x) => x.date.getTime()))].map((t) => new Date(t)) },
+      },
+      select: { roomId: true, chargeDate: true },
+    });
+    for (const l of lines) posted.add(`${l.roomId}|${l.chargeDate.getTime()}`);
+  }
+  for (const [ymd, needs] of needsOf) out.set(ymd, needs.every((x) => posted.has(`${x.roomId}|${x.date.getTime()}`)));
+  return out;
+}
+
+/**
+ * Each night of the stay as the desk's nights card shows it (2026-12-04): whether it has ended on the
+ * hotel's calendar, whether it is on this booking's bill (`bookingNightsOnBill`), the hotel's run for
+ * it, and the room-charge lines dated that night. Read from the server because the booking read
+ * carries only the newest 100 lines of a bill.
+ */
+export async function listStayNights(prisma: PrismaClient, entryId: string) {
+  const entry = await prisma.entry.findUnique({
+    where: { id: entryId },
+    include: { reservation: { select: { frozenCheckInDate: true, frozenCheckOutDate: true } }, folio: { select: { id: true } } },
   });
-  if (!needs.length) return true;
-  const lines = await prisma.folioLine.findMany({
-    where: {
-      folioId: entry.folio.id,
-      lineType: FolioLineType.ROOM_CHARGE,
-      roomId: { in: [...new Set(needs.map((x) => x.roomId))] },
-      chargeDate: { in: [...new Set(needs.map((x) => x.date.getTime()))].map((t) => new Date(t)) },
-    },
-    select: { roomId: true, chargeDate: true },
-  });
-  const posted = new Set(lines.map((l) => `${l.roomId}|${l.chargeDate.getTime()}`));
-  return needs.every((x) => posted.has(`${x.roomId}|${x.date.getTime()}`));
+  if (!entry) throw new NotFoundError("Entry");
+  const hotelToday = hotelTodayUtc();
+  const stayStart = entry.reservation?.frozenCheckInDate ?? entry.checkInDate ?? null;
+  const stayEnd = effectiveCheckOutDate(entry);
+  const nights: Date[] = [];
+  if (stayStart && stayEnd) {
+    for (let t = operatingDateUtc(stayStart).getTime(); t < operatingDateUtc(stayEnd).getTime(); t += 86_400_000) nights.push(new Date(t));
+  }
+  const [onBill, records, lines] = await Promise.all([
+    bookingNightsOnBill(prisma, entryId, nights),
+    nights.length ? prisma.nightAuditRecord.findMany({ where: { operatingDate: { in: nights } }, select: { operatingDate: true, runStatus: true } }) : [],
+    entry.folio && nights.length
+      ? prisma.folioLine.findMany({
+          where: { folioId: entry.folio.id, lineType: FolioLineType.ROOM_CHARGE, chargeDate: { in: nights } },
+          select: { id: true, roomId: true, amount: true, chargeDate: true, description: true, room: { select: { roomNumber: true } } },
+          orderBy: { id: "asc" },
+        })
+      : [],
+  ]);
+  const runOf = new Map(records.map((r) => [ymdUtc(r.operatingDate), r.runStatus]));
+  const last = nights.length ? ymdUtc(nights[nights.length - 1]) : null;
+  return {
+    entryId,
+    hotelToday: ymdUtc(hotelToday),
+    lastNight: last,
+    nights: nights.map((n) => {
+      const ymd = ymdUtc(n);
+      return {
+        date: ymd,
+        ended: n.getTime() < hotelToday.getTime(),
+        onBill: onBill.get(ymd) ?? false,
+        hotelRun: runOf.get(ymd) ?? null,
+        roomCharges: lines
+          .filter((l) => ymdUtc(l.chargeDate) === ymd)
+          .map((l) => ({
+            lineId: l.id,
+            roomId: l.roomId,
+            roomNumber: l.room?.roomNumber ?? null,
+            amount: Number(round2(toDecimal(l.amount)).toString()),
+            /** A line that puts an earlier one right ("Correction for …"). */
+            correction: l.description.startsWith("Correction for"),
+          })),
+      };
+    }),
+    /** Nights that have ended and are not on this booking's bill — what the move to Check-out and settlement refuse on. */
+    missing: nights.filter((n) => n.getTime() < hotelToday.getTime() && !(onBill.get(ymdUtc(n)) ?? false)).map(ymdUtc),
+  };
 }
 
 /**
@@ -155,7 +240,7 @@ export async function runNightAuditForEntry(
   actorId: string,
   input: { operatingDate: string; entryId: string },
   /** Who posted it and why (2026-10-29): the desk's button, the check-in itself, a change tonight. */
-  opts?: { actorLevel?: string; cause?: "DESK" | "CHECK_IN" | "CHANGED_TONIGHT" },
+  opts?: { actorLevel?: string; cause?: "DESK" | "CHECK_IN" | "CHANGED_TONIGHT" | "EXTENSION" },
 ): Promise<{ entryId: string; operatingDate: string; posted: number; lines: string[]; hotelRecordId: string | null }> {
   if (!input.operatingDate?.trim()) throw new ValidationError("Pick the night to post");
   const d = new Date(input.operatingDate);

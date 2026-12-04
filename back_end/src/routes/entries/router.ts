@@ -76,6 +76,7 @@ import { getEntryTrace } from "../../services/infrastructure/trace-query-service
 import { buildHistoryFacts } from "../../services/domain/history-facts-service.js";
 import { buildBookingJourneySummary } from "../../services/domain/booking-journey-summary-service.js";
 import { buildEntryBillingSummary } from "../../services/domain/entry-billing-summary-service.js";
+import { listStayNights } from "../../services/application/s7-night-audit-service.js";
 import { buildSegmentHistory } from "../../services/domain/segment-history-service.js";
 import { recallSegmentConfiguration, duplicateSegmentIntoNew } from "../../services/domain/segment-recall-service.js";
 import { listEntryCommunications } from "../../services/domain/communication-acknowledgement-service.js";
@@ -1016,6 +1017,20 @@ entriesRouter.get("/:id/billing-summary", requireActorLevel("L1"), async (req, r
   try {
     res.setHeader("Cache-Control", "no-store");
     res.json(await buildEntryBillingSummary(prisma, req.params.id));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * Each night of the stay and whether it is on this booking's bill (2026-12-04) — the nights card,
+ * Check-out's notice and Closed's list read it, instead of the newest 100 lines the booking read
+ * carries. `missing` is what the move to Check-out and settlement refuse on.
+ */
+entriesRouter.get("/:id/stay-nights", requireActorLevel("L1"), async (req, res, next) => {
+  try {
+    res.setHeader("Cache-Control", "no-store");
+    res.json(await listStayNights(prisma, req.params.id));
   } catch (e) {
     next(e);
   }

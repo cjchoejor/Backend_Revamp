@@ -52,6 +52,10 @@ const arg = (k: string, d: string) => {
 const SLEPT = Math.max(0, Number(arg("--slept", "2")));
 // Checking out today needs a night slept: a stay is at least one night.
 const AHEAD = Math.max(SLEPT > 0 ? 0 : 1, Number(arg("--ahead", "4")));
+// --overstay N (2026-12-04): the booked check-out was N days ago and the guests are still in house — the
+// stay of ENT-20261122-0003 before its extension. The `--slept` nights end on that check-out; nothing
+// after it is booked, so nothing after it is charged until the stay is extended. `--ahead` is ignored.
+const OVERSTAY = Math.max(0, Number(arg("--overstay", "0")));
 const GUEST = arg("--guest", "Early Leaver").trim().split(/\s+/);
 // The house name rule: the last word is the last name, the rest the first (lib/person-name.ts).
 const GUEST_FIRST = (GUEST.length > 1 ? GUEST.slice(0, -1).join(" ") : GUEST[0]) || "Early";
@@ -180,9 +184,11 @@ async function main() {
   if (!staff) throw new Error("no L4 staff user to own the test data");
 
   // In house: slept nights behind, nights ahead. Before Arrival: from the day it arrives.
-  const checkIn = IN_HOUSE ? dayStart(-SLEPT) : dayStart(ARRIVE_IN);
-  const checkOut = IN_HOUSE ? dayStart(AHEAD) : dayStart(ARRIVE_IN + NIGHTS_AHEAD);
-  const nights = IN_HOUSE ? SLEPT + AHEAD : NIGHTS_AHEAD;
+  const checkIn = IN_HOUSE ? dayStart(-(SLEPT + OVERSTAY)) : dayStart(ARRIVE_IN);
+  const checkOut = IN_HOUSE ? (OVERSTAY > 0 ? dayStart(-OVERSTAY) : dayStart(AHEAD)) : dayStart(ARRIVE_IN + NIGHTS_AHEAD);
+  const nights = IN_HOUSE ? (OVERSTAY > 0 ? SLEPT : SLEPT + AHEAD) : NIGHTS_AHEAD;
+  // An overstay's rooms must be free past today too, so the stay can be extended in them.
+  const freeUntil = IN_HOUSE && OVERSTAY > 0 ? dayStart(3) : checkOut;
   const nightDates = Array.from({ length: nights }, (_, i) => iso(new Date(checkIn.getTime() + i * 86_400_000)));
   const party = 2 * ROOM_COUNT;
   const agent = AGENT ? await prisma.travelAgent.findFirst({ where: { displayName: AGENT, isActive: true }, select: { id: true, displayName: true } }) : null;
@@ -191,7 +197,7 @@ async function main() {
   // A room free across the whole window (reservations + live holds), or the one asked for.
   const busy = new Set<string>();
   for (const r of await prisma.reservation.findMany({
-    where: { frozenCheckInDate: { lt: checkOut }, frozenCheckOutDate: { gt: checkIn }, entry: { status: { notIn: ["CANCELLED", "EXPIRED", "CLOSED"] } } },
+    where: { frozenCheckInDate: { lt: freeUntil }, frozenCheckOutDate: { gt: checkIn }, entry: { status: { notIn: ["CANCELLED", "EXPIRED", "CLOSED"] } } },
     select: { entry: { select: { roomAssignments: { select: { roomId: true } }, committedHold: { select: { roomId: true } } } } },
   })) {
     for (const a of r.entry?.roomAssignments ?? []) busy.add(a.roomId);
