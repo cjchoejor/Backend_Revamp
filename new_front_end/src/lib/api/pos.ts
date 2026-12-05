@@ -4,7 +4,7 @@
  * pos-bill-service.ts; docs/claude-notes/pos.md.
  */
 import type { Session } from "@/types/session";
-import { apiRequest, ApiError } from "./client";
+import { apiRequest, ApiError, SIGNIN_ENDED_EVENT } from "./client";
 
 /** A till bill for a guest's room or a whole booking, and where it stands on the guest's folio. */
 export type PosChit = {
@@ -200,4 +200,55 @@ export async function fetchMenuImageUrl(session: Session, imageId: string): Prom
   const r = await fetch(`/api/pos/menu-images/${imageId}`, { headers });
   if (!r.ok) throw new ApiError(r.status, "MENU_PHOTO", "The photo could not be read");
   return URL.createObjectURL(await r.blob());
+}
+
+// ── Admin › Outlets and tills › Till app (2026-12-05) ────────────────────────────────────────────
+
+/** A version of the till app published through the PMS; tills are offered the newest not withdrawn. */
+export type PosAppRelease = {
+  id: string;
+  versionCode: number;
+  versionName: string;
+  sha256: string;
+  byteSize: number;
+  notes: string | null;
+  publishedAt: string;
+  publishedBy: string;
+  withdrawnAt: string | null;
+  withdrawnBy: string | null;
+  publishedByName: string | null;
+  withdrawnByName: string | null;
+  /** Older versions keep their record but not their file. */
+  hasFile: boolean;
+};
+
+export function listPosAppReleases(session: Session) {
+  return apiRequest<{ releases: PosAppRelease[] }>(`/api/admin/pos/app-releases`, { session });
+}
+
+/**
+ * Publishes the app file as it is (about 30 MB): the PMS reads its version from it. Sent raw, not as
+ * JSON, so it goes through fetch here rather than apiRequest.
+ */
+export async function publishPosAppRelease(session: Session, file: File, notes: string): Promise<PosAppRelease> {
+  const headers: Record<string, string> = { "Content-Type": "application/vnd.android.package-archive" };
+  if (session.jwtToken) headers.Authorization = `Bearer ${session.jwtToken}`;
+  if (notes.trim()) headers["X-Release-Notes"] = encodeURIComponent(notes.trim());
+  const r = await fetch(`/api/admin/pos/app-releases`, { method: "POST", headers, body: file, credentials: "same-origin" });
+  const text = await r.text();
+  let data: { message?: string; error?: string } | null = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
+  if (!r.ok) {
+    if (r.status === 401 && data?.error === "SignInRequired") window.dispatchEvent(new CustomEvent(SIGNIN_ENDED_EVENT, { detail: { token: session.jwtToken ?? null } }));
+    throw new ApiError(r.status, data?.error ?? "RequestError", data?.message ?? `The app was not published (${r.status})`);
+  }
+  return data as unknown as PosAppRelease;
+}
+
+export function withdrawPosAppRelease(session: Session, id: string) {
+  return apiRequest<PosAppRelease>(`/api/admin/pos/app-releases/${encodeURIComponent(id)}/withdraw`, { method: "POST", session, body: {} });
 }

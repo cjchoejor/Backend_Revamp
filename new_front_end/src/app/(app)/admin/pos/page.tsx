@@ -7,7 +7,9 @@
  *
  * Outlets: each place that sells (the main restaurant, the Kharpandi canteen), its own bill header,
  * whether its bills may go to a guest's room. Tills: each tablet, its bill prefix, and the one-time
- * pairing code it is joined with. Menus: what each outlet's tills sent, with the photos.
+ * pairing code it is joined with. Menus: what each outlet's tills sent, with the photos. Till app
+ * (2026-12-05): a new version of the till app published here reaches every tablet, which offers to
+ * install it.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -29,13 +31,17 @@ import {
   deletePosTill,
   fetchMenuImageUrl,
   getOutletMenu,
+  listPosAppReleases,
   listPosOutlets,
   listPosTills,
   newPosPairingCode,
+  publishPosAppRelease,
   revokePosTill,
   updatePosOutlet,
   updatePosTill,
+  withdrawPosAppRelease,
   type PairingCode,
+  type PosAppRelease,
   type PosOutlet,
   type PosOutletInput,
   type PosTill,
@@ -53,9 +59,18 @@ export default function AdminPosPage() {
     enabled: !!session && session.actorLevel === "L4",
     refetchInterval: 30_000,
   });
+  const releases = useQuery({
+    queryKey: ["admin", "pos", "app-releases"],
+    queryFn: () => listPosAppReleases(session!),
+    enabled: !!session && session.actorLevel === "L4",
+    refetchInterval: 30_000,
+  });
   if (!session || session.actorLevel !== "L4") return null;
   const outletList = outlets.data?.outlets ?? [];
   const tillList = tills.data?.tills ?? [];
+  const releaseList = releases.data?.releases ?? [];
+  const offered = offeredRelease(releaseList);
+  const behind = tillList.filter((t) => t.isActive && t.paired && isBehind(t.appVersion, offered)).length;
   return (
     <div className="space-y-6 pb-16">
       <div>
@@ -75,8 +90,13 @@ export default function AdminPosPage() {
         param="tab"
         tabs={[
           { key: "outlets", label: `Outlets · ${outletList.length}`, content: <OutletsTab outlets={outletList} loading={outlets.isLoading} /> },
-          { key: "tills", label: `Tills · ${tillList.length}`, content: <TillsTab tills={tillList} outlets={outletList} loading={tills.isLoading} /> },
+          { key: "tills", label: `Tills · ${tillList.length}`, content: <TillsTab tills={tillList} outlets={outletList} loading={tills.isLoading} offered={offered} /> },
           { key: "menus", label: "Menus", content: <MenusTab outlets={outletList} /> },
+          {
+            key: "app",
+            label: behind ? `Till app · ${behind} behind` : "Till app",
+            content: <TillAppTab releases={releaseList} tills={tillList} loading={releases.isLoading} error={releases.error} />,
+          },
         ]}
       />
     </div>
@@ -302,7 +322,7 @@ function CodeBox({ code, until }: { code: PairingCode; until?: string }) {
   );
 }
 
-function TillsTab({ tills, outlets, loading }: { tills: PosTill[]; outlets: PosOutlet[]; loading: boolean }) {
+function TillsTab({ tills, outlets, loading, offered }: { tills: PosTill[]; outlets: PosOutlet[]; loading: boolean; offered: PosAppRelease | null }) {
   const { session } = useSession();
   const qc = useQueryClient();
   const confirm = useConfirm();
@@ -420,6 +440,11 @@ function TillsTab({ tills, outlets, loading }: { tills: PosTill[]; outlets: PosO
                   <td>
                     <b>{t.name}</b>
                     <div className="admin-muted">{[t.id, t.deviceName, t.appVersion ? `app ${t.appVersion}` : null].filter(Boolean).join(" · ")}</div>
+                    {t.isActive && t.paired && isBehind(t.appVersion, offered) ? (
+                      <span className="admin-tag admin-tag-warn" data-till-behind>
+                        {offered!.versionName} waiting to be installed
+                      </span>
+                    ) : null}
                     {code ? <CodeBox code={code} /> : null}
                   </td>
                   <td>{t.outletName}</td>
@@ -495,6 +520,239 @@ function TillsTab({ tills, outlets, loading }: { tills: PosTill[]; outlets: PosO
             })}
           </tbody>
         </table>
+      ) : null}
+    </div>
+  );
+}
+
+// ── Till app ─────────────────────────────────────────────────────────────────────────────────────
+
+/** The version tills are offered: the newest not withdrawn whose file is kept (the server's rule). */
+function offeredRelease(releases: PosAppRelease[]): PosAppRelease | null {
+  return releases.find((r) => !r.withdrawnAt && r.hasFile) ?? null;
+}
+
+/** "3.4.0" against "3.5.1", part by part. A till that has not said its version is not called behind. */
+function isBehind(appVersion: string | null, offered: PosAppRelease | null): boolean {
+  if (!offered || !appVersion) return false;
+  const a = appVersion.split(/[.+-]/).map((x) => Number.parseInt(x, 10) || 0);
+  const b = offered.versionName.split(/[.+-]/).map((x) => Number.parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(a.length, b.length, 3); i++) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) < (b[i] ?? 0);
+  }
+  return false;
+}
+
+const megabytes = (n: number) => `${(n / 1_048_576).toFixed(1)} MB`;
+
+function TillAppTab({ releases, tills, loading, error }: { releases: PosAppRelease[]; tills: PosTill[]; loading: boolean; error: unknown }) {
+  const { session } = useSession();
+  const qc = useQueryClient();
+  const confirm = useConfirm();
+  const tz = useHotelClock(60_000).tz;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [notes, setNotes] = useState("");
+  const offered = offeredRelease(releases);
+  const refresh = () => void qc.invalidateQueries({ queryKey: ["admin", "pos"] });
+
+  const publish = useMutation({
+    mutationFn: () => publishPosAppRelease(session!, file!, notes),
+    onSuccess: (r) => {
+      toast.success(`Version ${r.versionName} published — each tablet offers to install it`);
+      setFile(null);
+      setNotes("");
+      if (fileInput.current) fileInput.current.value = "";
+      refresh();
+    },
+    onError: (e) => toast.error(errText(e, "Not published")),
+  });
+  const withdraw = useMutation({
+    mutationFn: (r: PosAppRelease) => withdrawPosAppRelease(session!, r.id),
+    onSuccess: (r) => {
+      toast.success(`Version ${r.versionName} withdrawn`);
+      refresh();
+    },
+    onError: (e) => toast.error(errText(e, "Not withdrawn")),
+  });
+
+  const active = tills.filter((t) => t.isActive && t.paired);
+  const missing = !file ? "choose the app file" : !/\.apk$/i.test(file.name) ? "that is not an app file (.apk)" : null;
+  return (
+    <div className="space-y-4">
+      <div className="admin-panel p-4 text-sm" data-app-offered>
+        {offered ? (
+          <>
+            Tablets are offered <b>version {offered.versionName}</b>, published {fmtDateTime(offered.publishedAt, tz)}
+            {offered.publishedByName ? ` by ${offered.publishedByName}` : ""}.
+          </>
+        ) : (
+          <>No version is offered — each tablet keeps the app it has.</>
+        )}
+        <Help label="How an update reaches a tablet">
+          Each tablet asks the PMS for a new version when it starts and every few hours (or at once from Settings › App update). When there is one, it shows
+          &ldquo;Update ready&rdquo;; someone at the tablet taps Install, the tablet downloads it, checks it is exactly the file published here, backs up its
+          bills, and Android asks to install it. The bills and settings stay. Android accepts it only if it was built with the till app&rsquo;s own signing key.
+        </Help>
+      </div>
+
+      <div className="admin-panel space-y-4 p-5" data-app-publish>
+        <h2 className="admin-display text-lg">Publish a new version</h2>
+        <AdmField label="App file" required hint="app-release.apk">
+          <div className="flex flex-wrap items-center gap-3">
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".apk,application/vnd.android.package-archive"
+              className="sr-only"
+              id="till-app-file"
+              data-app-file
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            />
+            <label htmlFor="till-app-file" className="admin-btn admin-btn-ghost cursor-pointer">
+              {file ? "Choose another file" : "Choose the app file"}
+            </label>
+            {file ? (
+              <span className="text-sm">
+                <b>{file.name}</b> · {megabytes(file.size)}
+              </span>
+            ) : null}
+          </div>
+        </AdmField>
+        <AdmField label="What changed" hint="shown on the tablet">
+          <textarea
+            className="admin-textarea w-full"
+            rows={2}
+            maxLength={1000}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="e.g. Two kinds of packing box"
+          />
+        </AdmField>
+        <div className="flex items-center justify-end gap-2">
+          {missing ? <span className="admin-muted text-sm">{missing}</span> : null}
+          <button
+            type="button"
+            className={`admin-btn ${missing ? "" : "admin-btn-success"}`}
+            data-app-publish-go
+            disabled={!!missing || publish.isPending}
+            onClick={() => publish.mutate()}
+          >
+            {publish.isPending ? "Publishing…" : "Publish"}
+          </button>
+        </div>
+      </div>
+
+      {active.length ? (
+        <div className="admin-panel p-4">
+          <h3 className="admin-display text-base">Tablets</h3>
+          <table className="admin-table mt-2 w-full text-sm" data-app-tills>
+            <thead>
+              <tr>
+                <th>Till</th>
+                <th>Outlet</th>
+                <th>App on the tablet</th>
+                <th>Last heard from</th>
+              </tr>
+            </thead>
+            <tbody>
+              {active.map((t) => {
+                const late = isBehind(t.appVersion, offered);
+                return (
+                  <tr key={t.id} data-app-till={t.id}>
+                    <td>
+                      <b>{t.name}</b>
+                    </td>
+                    <td>{t.outletName}</td>
+                    <td>
+                      {t.appVersion ?? <span className="admin-muted">not said yet</span>}{" "}
+                      {late ? (
+                        <span className="admin-tag admin-tag-warn">{offered!.versionName} waiting</span>
+                      ) : offered && t.appVersion ? (
+                        <span className="admin-tag admin-tag-ok">Up to date</span>
+                      ) : null}
+                    </td>
+                    <td>{t.lastSeenAt ? fmtDateTime(t.lastSeenAt, tz) : <span className="admin-muted">—</span>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+
+      {error ? <p className="text-sm text-red-700">{errText(error, "Could not read the versions")}</p> : null}
+      {loading ? <p className="admin-muted text-sm">Loading…</p> : null}
+      {releases.length ? (
+        <div className="admin-panel p-4">
+          <h3 className="admin-display text-base">Versions published</h3>
+          <table className="admin-table mt-2 w-full text-sm" data-app-releases>
+            <thead>
+              <tr>
+                <th>Version</th>
+                <th>Published</th>
+                <th>Size</th>
+                <th>What changed</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {releases.map((r) => (
+                <tr key={r.id} data-app-release={r.id}>
+                  <td>
+                    <b>{r.versionName}</b>{" "}
+                    {r.withdrawnAt ? (
+                      <span className="admin-tag admin-tag-bad">Withdrawn</span>
+                    ) : r.id === offered?.id ? (
+                      <span className="admin-tag admin-tag-ok">Offered</span>
+                    ) : !r.hasFile ? (
+                      <span className="admin-tag">File not kept</span>
+                    ) : null}
+                    {r.withdrawnAt ? (
+                      <div className="admin-muted">
+                        withdrawn {fmtDateTime(r.withdrawnAt, tz)}
+                        {r.withdrawnByName ? ` by ${r.withdrawnByName}` : ""}
+                      </div>
+                    ) : null}
+                  </td>
+                  <td>
+                    {fmtDateTime(r.publishedAt, tz)}
+                    {r.publishedByName ? <div className="admin-muted">{r.publishedByName}</div> : null}
+                  </td>
+                  <td>{megabytes(r.byteSize)}</td>
+                  <td>{r.notes ?? <span className="admin-muted">—</span>}</td>
+                  <td className="whitespace-nowrap text-right">
+                    {!r.withdrawnAt ? (
+                      <button
+                        type="button"
+                        className="admin-btn admin-btn-danger"
+                        data-app-withdraw={r.id}
+                        disabled={withdraw.isPending}
+                        onClick={async () => {
+                          const before = releases.find((x) => x.id !== r.id && !x.withdrawnAt && x.hasFile && x.versionCode < r.versionCode);
+                          const ok = await confirm({
+                            title: `Withdraw version ${r.versionName}?`,
+                            message:
+                              r.id === offered?.id
+                                ? `Tablets stop being offered it${before ? `; version ${before.versionName} is offered again to any tablet older than that` : ""}. A tablet that already installed it keeps it.`
+                                : "It is no longer offered. A tablet that already installed it keeps it.",
+                            confirmLabel: "Withdraw",
+                            variant: "danger",
+                          });
+                          if (ok) withdraw.mutate(r);
+                        }}
+                      >
+                        Withdraw
+                      </button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : !loading ? (
+        <div className="admin-panel p-4 text-sm">No version published yet.</div>
       ) : null}
     </div>
   );
