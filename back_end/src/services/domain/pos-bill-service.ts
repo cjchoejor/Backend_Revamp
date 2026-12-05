@@ -9,6 +9,12 @@
  * carries only that (a reprint, a PDF). A bill deleted while held, after its kitchen ticket printed,
  * arrives voided with no payment.
  *
+ * A bill with a room picked, or a whole booking (no room, the booking as `reservationRef`), is noted
+ * for that booking (2026-12-05, operator): charged to the room → posted to the folio; paid at the
+ * till or complimentary → listed on the booking as settled at the restaurant, never on the folio
+ * (the till's bill is already its tax bill, and the money the restaurant's). A credit bill is noted
+ * once it is paid.
+ *
  * The event id (`FNB-20261204-0007-E02`) is the idempotency key: the same event again is answered
  * with the answer it got the first time and changes nothing. Every event carries the WHOLE bill, so
  * any event creates the bill if it is missing — a payment never depends on its bill having arrived
@@ -31,7 +37,7 @@ import {
 } from "../../lib/pos-till-auth.js";
 import { hotelCalendarYmd, hotelTodayUtc } from "../../lib/stay-dates.js";
 import type { RequestTill } from "../../types/express.js";
-import { readChit, tryPostRoomCharge, type ChitView } from "./pos-room-charge-service.js";
+import { placeOutletBill, readChit, tryPostRoomCharge, type ChitView } from "./pos-room-charge-service.js";
 
 type Db = PrismaClient;
 
@@ -138,6 +144,9 @@ export type BillEventUpload = {
 
 const EVENT_TYPES = new Set(["bill.settled", "bill.paid", "bill.voided", "bill.audited"]);
 const AUDIT_ACTION = /^[a-z_]{1,40}$/;
+/** Reads as a PMS booking number (ENT-20261205-0001), as the till's in-house list gives it; whether
+ * the booking exists is asked of the database. */
+const BOOKING_REF = /^[A-Z][A-Z0-9]*(-[A-Z0-9]+)+$/;
 const MODES = new Set(["CASH", "SCAN", "CARD", "COMPLIMENTARY", "CREDIT", "ROOM"]);
 const PAY_STATUSES = new Set(["PAID", "CREDIT", "PENDING", "COMPLIMENTARY"]);
 
@@ -260,6 +269,9 @@ function parseBill(till: RequestTill, ev: BillEventUpload["event"], tz: string):
   if (!s && rawStatus !== "voided") reject(`bill ${id} has no payment`);
   let settlement: ParsedBill["settlement"] = null;
   const roomNo = str(b.roomNo, "the room", { optional: true, max: 20 });
+  // A whole booking: no room, the booking itself named (ENT-…).
+  const reservationRef = str(b.reservationRef, "the stay", { optional: true, max: 64 });
+  const bookingRef = reservationRef && BOOKING_REF.test(reservationRef) ? reservationRef : null;
   if (s) {
     const mode = str(s.mode, "the payment mode")!;
     if (!MODES.has(mode)) reject(`the payment mode ${mode} is not one the PMS knows`);
@@ -268,7 +280,7 @@ function parseBill(till: RequestTill, ev: BillEventUpload["event"], tz: string):
     const amountSettled = int(s.amountSettled, "the amount paid");
     const amountDue = int(s.amountDue, "the amount owing");
     if (amountSettled + amountDue !== totals.total) reject("paid + owing is not the total");
-    if (mode === "ROOM" && !roomNo) reject("it is charged to a room but names none");
+    if (mode === "ROOM" && !roomNo && !bookingRef) reject("it is charged to a room but names no room and no booking");
     settlement = {
       mode,
       status: status === "PENDING" ? "CREDIT" : status,
@@ -285,7 +297,7 @@ function parseBill(till: RequestTill, ev: BillEventUpload["event"], tz: string):
     serviceType: str(b.serviceType, "the service type", { optional: true, max: 40 }) ?? "Dine In",
     tableNo: str(b.tableNo, "the table", { optional: true, max: 40 }),
     roomNo,
-    reservationRef: str(b.reservationRef, "the stay", { optional: true, max: 64 }),
+    reservationRef,
     customerName: str(b.customerName, "the customer", { optional: true, max: 160 }),
     customerPhone: str(b.customerPhone, "the phone", { optional: true, max: 40 }),
     branchName: str(b.branchName, "the branch", { optional: true, max: 120 }),
@@ -359,6 +371,7 @@ export async function receiveBillEvent(prisma: Db, till: RequestTill, body: Bill
   const skew = body.sentAt ? Math.round((new Date(body.sentAt).getTime() - at.getTime()) / 1000) : null;
 
   let chitToTry = false;
+  let outletToPlace = false;
   try {
     await prisma.$transaction(async (tx) => {
       const existing = await tx.posBill.findUnique({ where: { id: bill.id }, select: { tillId: true, status: true } });
@@ -431,27 +444,34 @@ export async function receiveBillEvent(prisma: Db, till: RequestTill, body: Bill
         if (fresh.gt(0)) await tx.posPayment.create({ data: { id: ev.eventId, billId: bill.id, mode: s.mode, amount: fresh, at: s.paidAt ?? occurredAt } });
       }
 
-      // A room charge: the chit, posted after this commits.
-      if (s?.mode === "ROOM") {
-        const chit = await tx.posRoomCharge.findUnique({ where: { billId: bill.id } });
-        if (!chit && status === "SETTLED") {
-          await tx.posRoomCharge.create({
-            data: {
-              billId: bill.id,
-              roomNumber: bill.roomNo!,
-              entryId: bill.reservationRef && /^[A-Z]{2,4}-\d{8}-\d{4}$/.test(bill.reservationRef) ? bill.reservationRef : null,
-              guestName: bill.customerName,
-              state: "WAITING",
-              waitingReason: "NOT_TRIED",
-              waitingWords: "Not tried yet",
-            },
-          });
-          chitToTry = true;
-        } else if (chit && status === "VOIDED") {
-          if (chit.state === "WAITING") {
-            await tx.posRoomCharge.update({ where: { billId: bill.id }, data: { state: "WITHDRAWN", waitingReason: null, waitingWords: null } });
-          } else if (chit.state === "POSTED" && !chit.voidedAtTill) {
-            await tx.posRoomCharge.update({ where: { billId: bill.id }, data: { voidedAtTill: bill.voidedAt ?? at } });
+      // A room or a whole booking picked: the chit. Charged to it → posted after this commits; paid
+      // at the till or complimentary → listed on the booking (never the folio). A credit bill is noted
+      // once it is paid (its bill.paid comes through here too).
+      const bookingRef =
+        bill.reservationRef && BOOKING_REF.test(bill.reservationRef) && (await tx.entry.findUnique({ where: { id: bill.reservationRef }, select: { id: true } }))
+          ? bill.reservationRef
+          : null;
+      const forGuest = !!(bill.roomNo || bookingRef || (s?.mode === "ROOM" && bill.reservationRef));
+      const chit = forGuest || s?.mode === "ROOM" ? await tx.posRoomCharge.findUnique({ where: { billId: bill.id } }) : null;
+      if (!chit && status === "SETTLED" && s && forGuest && s.mode !== "CREDIT") {
+        const atOutlet = s.mode !== "ROOM";
+        await tx.posRoomCharge.create({
+          data: {
+            billId: bill.id,
+            roomNumber: bill.roomNo,
+            entryId: bookingRef,
+            guestName: bill.customerName,
+            state: atOutlet ? "SETTLED_AT_OUTLET" : "WAITING",
+            waitingReason: atOutlet ? null : "NOT_TRIED",
+            waitingWords: atOutlet ? null : "Not tried yet",
+          },
+        });
+        if (atOutlet) outletToPlace = true;
+        else chitToTry = true;
+      } else if (chit && status === "VOIDED") {
+        if (chit.state === "WAITING" || chit.state === "SETTLED_AT_OUTLET") {
+          await tx.posRoomCharge.update({ where: { billId: bill.id }, data: { state: "WITHDRAWN", waitingReason: null, waitingWords: null } });
+          if (chit.state === "SETTLED_AT_OUTLET" && chit.entryId) {
             await tx.traceEvent.create({
               data: {
                 eventType: "POS.VOIDED_AT_TILL",
@@ -461,14 +481,31 @@ export async function receiveBillEvent(prisma: Db, till: RequestTill, body: Bill
                 entityId: bill.id,
                 operation: "UPDATE",
                 entryId: chit.entryId,
-                payload: { billId: bill.id, outlet: till.outletName, roomNumber: chit.roomNumber, total: money(t.total).toFixed(2), servedBy: bill.servedBy, reason: bill.voidReason, tillName: `${till.outletName} till (${till.tillName})` },
+                payload: { billId: bill.id, outlet: till.outletName, roomNumber: chit.roomNumber, total: money(t.total).toFixed(2), servedBy: bill.servedBy, reason: bill.voidReason, settledAtOutlet: true, tillName: `${till.outletName} till (${till.tillName})` },
                 createdBy: till.tillId,
               },
             });
           }
-        } else if (chit?.state === "WAITING") {
-          chitToTry = true;
+        } else if (chit.state === "POSTED" && !chit.voidedAtTill) {
+          await tx.posRoomCharge.update({ where: { billId: bill.id }, data: { voidedAtTill: bill.voidedAt ?? at } });
+          await tx.traceEvent.create({
+            data: {
+              eventType: "POS.VOIDED_AT_TILL",
+              actorId: till.tillId,
+              actorLevel: "SYSTEM",
+              entityType: "PosBill",
+              entityId: bill.id,
+              operation: "UPDATE",
+              entryId: chit.entryId,
+              payload: { billId: bill.id, outlet: till.outletName, roomNumber: chit.roomNumber, total: money(t.total).toFixed(2), servedBy: bill.servedBy, reason: bill.voidReason, tillName: `${till.outletName} till (${till.tillName})` },
+              createdBy: till.tillId,
+            },
+          });
         }
+      } else if (chit?.state === "WAITING") {
+        chitToTry = true;
+      } else if (chit?.state === "SETTLED_AT_OUTLET" && !chit.folioId) {
+        outletToPlace = true;
       }
 
       // The till's audit trail: each record once, never changed.
@@ -504,9 +541,12 @@ export async function receiveBillEvent(prisma: Db, till: RequestTill, body: Bill
     throw e;
   }
 
+  const poster = { actorId: till.tillId, actorLevel: "SYSTEM" as const, tillName: `${till.outletName} till (${till.tillName})` };
   const chit = chitToTry
-    ? await tryPostRoomCharge(prisma, bill.id, { actorId: till.tillId, actorLevel: "SYSTEM", tillName: `${till.outletName} till (${till.tillName})` })
-    : await prisma.posRoomCharge.findUnique({ where: { billId: bill.id } }).then((c) => (c ? readChit(prisma, bill.id) : null));
+    ? await tryPostRoomCharge(prisma, bill.id, poster)
+    : outletToPlace
+      ? await placeOutletBill(prisma, bill.id, poster)
+      : await prisma.posRoomCharge.findUnique({ where: { billId: bill.id } }).then((c) => (c ? readChit(prisma, bill.id) : null));
   const outcome: BillEventOutcome = { eventId: ev.eventId, billId: bill.id, stored: true, duplicate: false, roomCharge: chitWire(chit) };
   await prisma.posBillEvent.update({ where: { id: ev.eventId }, data: { outcome: outcome as unknown as Prisma.InputJsonValue } });
   return outcome;

@@ -4763,14 +4763,18 @@ model PosBillAudit {
 /// scripts/delete-booking.ts must not take the restaurant's bill with it.
 model PosRoomCharge {
   billId           String    @id
-  roomNumber       String
+  /// The room the till picked; null when the till picked the whole booking (2026-12-05).
+  roomNumber       String?
   roomId           String?
   /// The booking it posted, or will post, to.
   entryId          String?
   folioId          String?
   /// The guest the till picked.
   guestName        String?
-  /// WAITING · POSTED · REFUSED · WITHDRAWN (voided at the till before it posted) · NO_CHARGE
+  /// WAITING · POSTED · REFUSED · WITHDRAWN (voided at the till before it posted) · NO_CHARGE ·
+  /// SETTLED_AT_OUTLET (2026-12-05: paid at the till, or complimentary, with a room or booking picked —
+  /// listed on the booking, never on the folio: the till's bill is its own tax bill and its money the
+  /// restaurant's)
   state            String
   /// Why it waits: NO_STAY · BILL_NOT_LIVE · OUTLET_NOT_ALLOWED · FIGURES_DIFFER · CREDIT_LIMIT ·
   /// NOT_TRIED · REFUSED_BY_PMS

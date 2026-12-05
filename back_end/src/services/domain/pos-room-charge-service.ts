@@ -24,7 +24,7 @@
  * till waits for the desk to take it off with a correction (its service charge and GST follow), and
  * once the bill is settled that is the FOM's correction ask.
  */
-import { NightAuditRunStatus, Prisma, type FolioLineType, type PrismaClient } from "@prisma/client";
+import { NightAuditRunStatus, Prisma, type FolioLineType, type PrismaClient, type Stage } from "@prisma/client";
 import { AppError, NotFoundError, PolicyGateBlockedError, ValidationError } from "../../lib/errors.js";
 import { guestDisplayName } from "../../lib/guest-display-name.js";
 import { dayWord, stepWord } from "../../lib/plain-words.js";
@@ -158,8 +158,15 @@ type Chit = Prisma.PosRoomChargeGetPayload<{ include: typeof CHIT_INCLUDE }>;
 export type ChitView = {
   billId: string;
   outletName: string;
-  roomNumber: string;
+  /** Null when the till charged the whole booking. */
+  roomNumber: string | null;
   guestName: string | null;
+  /** Dine In · Takeaway · Delivery · Room Service */
+  serviceType: string;
+  /** How the till closed it: CASH · SCAN · CARD · COMPLIMENTARY · ROOM … */
+  paymentMode: string | null;
+  /** PAID · CREDIT · COMPLIMENTARY */
+  paymentStatus: string | null;
   entryId: string | null;
   state: string;
   waitingReason: string | null;
@@ -192,6 +199,9 @@ function viewOf(c: Chit): ChitView {
     outletName: c.bill.outlet.name,
     roomNumber: c.roomNumber,
     guestName: c.guestName,
+    serviceType: c.bill.serviceType,
+    paymentMode: c.bill.paymentMode,
+    paymentStatus: c.bill.paymentStatus,
     entryId: c.entryId,
     state: c.state,
     waitingReason: c.waitingReason,
@@ -244,7 +254,8 @@ function chargeDescription(c: Chit, eatenOnClosedDay: Date | null): string {
   const at = hotelClockHm(b.settledAt ?? b.openedAt);
   const when = eatenOnClosedDay ? `eaten ${dayWord(eatenOnClosedDay)} at ${at}` : `at ${at}`;
   const off = b.discount.gt(0) ? `${nu(b.discount)} off` : null;
-  return [b.outlet.name, items, off, `bill ${b.id}`, when, `served by ${b.servedBy}`].filter(Boolean).join(" · ");
+  // The service type (2026-12-05, operator: "when posted to the folio it should also include the service type").
+  return [b.outlet.name, b.serviceType, items, off, `bill ${b.id}`, when, `served by ${b.servedBy}`].filter(Boolean).join(" · ");
 }
 
 async function wait(
@@ -319,10 +330,14 @@ export async function tryPostRoomCharge(
     return readChit(prisma, billId);
   }
 
-  // The stay: the one the desk names, else the one the till checked, else the room's only stay.
-  const roomNumber = override.roomNumber?.trim() || c.roomNumber;
+  // The stay: the one the desk names, else the one the till checked, else the room's only stay. With
+  // no room (the till picked the whole booking) the charge goes on the booking as a whole.
+  const roomNumber = override.roomNumber?.trim() || c.roomNumber || null;
   let entryId = override.entryId?.trim() || c.entryId || null;
   if (!entryId) {
+    if (!roomNumber) {
+      return wait(prisma, c, "NO_STAY", "The till named no room and no booking — post it to the right booking, or refuse it", by);
+    }
     const stays = [...new Set((await listInHouseRooms(prisma, { roomNumber })).map((r) => r.entryId))];
     if (stays.length !== 1) {
       return wait(
@@ -358,8 +373,8 @@ export async function tryPostRoomCharge(
     return wait(prisma, c, "BILL_NOT_LIVE", words, by, { entryId: entry.id, folioId: entry.folio?.id ?? null });
   }
   const folioId = entry.folio.id;
-  const roomId = entry.roomAssignments.find((a) => a.room.roomNumber === roomNumber)?.roomId ?? null;
-  const roomNote = roomId ? null : `Room ${roomNumber} is not one of ${entry.id}'s rooms — posted to the booking as a whole`;
+  const roomId = roomNumber ? (entry.roomAssignments.find((a) => a.room.roomNumber === roomNumber)?.roomId ?? null) : null;
+  const roomNote = roomId || !roomNumber ? null : `Room ${roomNumber} is not one of ${entry.id}'s rooms — posted to the booking as a whole`;
 
   // The figures: the PMS's own rule, with service charge and GST on or off as the till charged them.
   const rates = await resolveChargeRates(prisma);
@@ -486,6 +501,71 @@ export async function tryPostRoomCharge(
     throw e;
   }
   return readChit(prisma, billId);
+}
+
+/**
+ * A bill paid at the till (cash, scan, card) or given complimentary, with a room or a whole booking
+ * picked (2026-12-05, operator: "even if its paid, or scanned card, complimentary, it should be shown
+ * in the folio if the room is picked … reflected as paid … so the guest isnt charge again"; ruled the
+ * same day: listed on the booking, not added to what the guest owes). It never touches the folio: the
+ * till's bill is already its own tax bill, and the money is the restaurant's. This finds the booking
+ * it belongs to (the one the till picked, else the room's only stay) and says so on its History.
+ */
+export async function placeOutletBill(prisma: Db, billId: string, by: PosPoster): Promise<ChitView> {
+  const c = await loadChit(prisma, billId);
+  // Placed once: the booking's folio is noted with it (a booking in house always has one).
+  if (c.state !== "SETTLED_AT_OUTLET" || c.folioId) return viewOf(c);
+  let entryId: string | null = c.entryId;
+  if (!entryId && c.roomNumber) {
+    const stays = [...new Set((await listInHouseRooms(prisma, { roomNumber: c.roomNumber })).map((r) => r.entryId))];
+    if (stays.length === 1) entryId = stays[0];
+  }
+  if (!entryId) return viewOf(c);
+  const entry = await prisma.entry.findUnique({
+    where: { id: entryId },
+    select: { id: true, currentStage: true, folio: { select: { id: true } }, roomAssignments: { select: { roomId: true, room: { select: { roomNumber: true } } } } },
+  });
+  if (!entry?.folio) return viewOf(c);
+  const folioId = entry.folio.id;
+  const roomId = c.roomNumber ? (entry.roomAssignments.find((a) => a.room.roomNumber === c.roomNumber)?.roomId ?? null) : null;
+  await prisma.$transaction(async (tx) => {
+    const n = await tx.posRoomCharge.updateMany({
+      where: { billId, folioId: null, state: "SETTLED_AT_OUTLET" },
+      data: { entryId: entry.id, folioId, roomId },
+    });
+    if (n.count === 1) await noteOutletBillTx(tx, c, entry.id, entry.currentStage, by);
+  });
+  return readChit(prisma, billId);
+}
+
+/** The History line of a bill settled at the till for this booking. */
+async function noteOutletBillTx(tx: Prisma.TransactionClient, c: Chit, entryId: string, stage: Stage | null, by: PosPoster) {
+  const b = c.bill;
+  await tx.traceEvent.create({
+    data: {
+      eventType: "POS.SETTLED_AT_OUTLET",
+      actorId: by.actorId,
+      actorLevel: by.actorLevel,
+      entityType: "PosBill",
+      entityId: b.id,
+      operation: "CREATE",
+      entryId,
+      stageContext: stage ?? undefined,
+      payload: {
+        billId: b.id,
+        outlet: b.outlet.name,
+        serviceType: b.serviceType,
+        roomNumber: c.roomNumber,
+        items: b.lines.filter((l) => l.quantity > 0).map((l) => `${l.name} ×${l.quantity}`).join(", "),
+        total: b.total.toFixed(2),
+        paymentMode: b.paymentMode,
+        paymentStatus: b.paymentStatus,
+        servedBy: b.servedBy,
+        tillName: by.tillName ?? null,
+      },
+      createdBy: by.actorId,
+    },
+  });
 }
 
 // ── The desk ───────────────────────────────────────────────────────────────────────────────────

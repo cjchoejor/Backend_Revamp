@@ -92,6 +92,9 @@ const DUE: Record<string, string> = {
   AT_CHECKOUT: "at check-out",
 };
 
+/** Where a till's bill went: a room, or the whole booking (2026-12-05). */
+const posWhere = (room: unknown): string => (room ? `room ${String(room)}` : "the whole booking");
+
 const money = (v: unknown): string | null => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : typeof v === "object" && v !== null && "toString" in v ? Number(String(v)) : NaN;
   if (!Number.isFinite(n)) return null;
@@ -676,7 +679,7 @@ export async function buildHistoryFacts(
       // Restaurant bills charged to the room from a till (2026-12-04, docs/claude-notes/pos.md).
       case "POS.ROOM_CHARGE_POSTED":
         put(ev.id, [
-          `${String(p.outlet ?? "Restaurant")} bill ${String(p.billId ?? "")} · room ${String(p.roomNumber ?? "?")}`,
+          `${String(p.outlet ?? "Restaurant")} bill ${String(p.billId ?? "")} · ${posWhere(p.roomNumber)}`,
           p.items ? String(p.items) : null,
           p.net != null ? `${money(p.net)} + service charge ${money(p.serviceCharge) ?? "Nu 0.00"} + GST ${money(p.gst) ?? "Nu 0.00"} = ${money(p.total)}` : null,
           p.servedBy ? `Served by ${String(p.servedBy)} at the till` : null,
@@ -685,27 +688,37 @@ export async function buildHistoryFacts(
         break;
       case "POS.ROOM_CHARGE_WAITING":
         put(ev.id, [
-          `${String(p.outlet ?? "Restaurant")} bill ${String(p.billId ?? "")} · room ${String(p.roomNumber ?? "?")} · ${money(p.total) ?? ""}`,
+          `${String(p.outlet ?? "Restaurant")} bill ${String(p.billId ?? "")} · ${posWhere(p.roomNumber)} · ${money(p.total) ?? ""}`,
           p.words ? `Waiting because: ${String(p.words)}` : null,
         ]);
         break;
       case "POS.ROOM_CHARGE_REFUSED":
         put(ev.id, [
-          `${String(p.outlet ?? "Restaurant")} bill ${String(p.billId ?? "")} · room ${String(p.roomNumber ?? "?")} · ${money(p.total) ?? ""}`,
+          `${String(p.outlet ?? "Restaurant")} bill ${String(p.billId ?? "")} · ${posWhere(p.roomNumber)} · ${money(p.total) ?? ""}`,
           p.reason ? `Why: "${String(p.reason)}"` : null,
         ]);
         break;
       case "POS.VOIDED_AT_TILL":
         put(ev.id, [
-          `${String(p.outlet ?? "Restaurant")} bill ${String(p.billId ?? "")} · room ${String(p.roomNumber ?? "?")} · ${money(p.total) ?? ""}`,
+          `${String(p.outlet ?? "Restaurant")} bill ${String(p.billId ?? "")} · ${posWhere(p.roomNumber)} · ${money(p.total) ?? ""}`,
           p.servedBy ? `Voided at the till by ${String(p.servedBy)}${p.reason ? `: "${String(p.reason)}"` : ""}` : null,
-          "Still on the bill until the desk takes it off",
+          // A bill settled at the till was never on the folio: nothing to take off.
+          p.settledAtOutlet ? null : "Still on the bill until the desk takes it off",
+        ]);
+        break;
+      // Paid at the till, or complimentary, for this booking (2026-12-05): listed, never on the folio.
+      case "POS.SETTLED_AT_OUTLET":
+        put(ev.id, [
+          `${String(p.outlet ?? "Restaurant")} bill ${String(p.billId ?? "")} · ${posWhere(p.roomNumber)} · ${String(p.serviceType ?? "")} · ${money(p.total) ?? ""}`,
+          p.items ? String(p.items) : null,
+          p.paymentStatus === "COMPLIMENTARY" ? "Free of charge (FOC) at the restaurant — nothing owed" : `Paid at the restaurant by ${String(p.paymentMode ?? "").toLowerCase()} — not on the guest's bill`,
+          p.servedBy ? `Served by ${String(p.servedBy)} at the till` : null,
         ]);
         break;
       case "POS.ROOM_CHARGE_TAKEN_OFF":
       case "POS.ROOM_CHARGE_TAKE_OFF_ASKED":
         put(ev.id, [
-          `${String(p.outlet ?? "Restaurant")} bill ${String(p.billId ?? "")} · room ${String(p.roomNumber ?? "?")} · ${money(p.total) ?? ""}`,
+          `${String(p.outlet ?? "Restaurant")} bill ${String(p.billId ?? "")} · ${posWhere(p.roomNumber)} · ${money(p.total) ?? ""}`,
           p.folioLineId ? `Charge ${String(p.folioLineId)} corrected to nil, its service charge and GST with it` : null,
         ]);
         break;
