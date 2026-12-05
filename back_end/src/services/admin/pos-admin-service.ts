@@ -293,3 +293,67 @@ export async function updateTill(prisma: Db, actorId: string, tillId: string, in
   });
   return tillWire(after);
 }
+
+// ── Deleting ───────────────────────────────────────────────────────────────────────────────────
+// Operator, 2026-12-05: "we need delete option in admin console". An outlet or a till made by
+// mistake (or for a test) can be deleted while it has no bills. A bill is the restaurant's money
+// record — one charged to a room is the source of a line on a guest's folio — so an outlet or a till
+// that has sent any is kept: unpair it and switch it off instead. Every delete is audited with the row
+// as it was.
+
+/** Deletes a till that has never sent a bill. */
+export async function deleteTill(prisma: Db, actorId: string, tillId: string) {
+  const till = await prisma.posTill.findUnique({ where: { id: tillId }, include: TILL_INCLUDE });
+  if (!till) throw new NotFoundError("Till");
+  const bills = await prisma.posBill.count({ where: { tillId } });
+  if (bills > 0) {
+    throw new ValidationError(
+      `${till.name} has sent ${bills} bill${bills === 1 ? "" : "s"} — they are the restaurant's records, so the till is kept. Unpair it and switch it off instead`,
+    );
+  }
+  await prisma.$transaction(async (tx) => {
+    await tx.posTill.delete({ where: { id: tillId } });
+    await writeAdminAuditEvent(tx, {
+      actorId,
+      eventType: "ADMIN.POS_TILL_DELETED",
+      entityType: "PosTill",
+      entityId: tillId,
+      operation: "DELETE",
+      payload: { before: tillWire(till) },
+    });
+  });
+  return { deleted: tillId, name: till.name };
+}
+
+/** Deletes an outlet that has no bills, with its tills (none has sent a bill) and its menu. */
+export async function deleteOutlet(prisma: Db, actorId: string, outletId: string) {
+  const outlet = await prisma.posOutlet.findUnique({ where: { id: outletId } });
+  if (!outlet) throw new NotFoundError("Outlet");
+  const bills = await prisma.posBill.count({ where: { outletId } });
+  if (bills > 0) {
+    throw new ValidationError(
+      `${outlet.name} has ${bills} bill${bills === 1 ? "" : "s"} — they are the restaurant's records, so the outlet is kept. Switch it off instead`,
+    );
+  }
+  const tills = await prisma.posTill.findMany({ where: { outletId }, include: TILL_INCLUDE });
+  const items = await prisma.posMenuItem.findMany({ where: { outletId }, select: { id: true, imageId: true } });
+  const imageIds = items.map((i) => i.imageId).filter((x): x is string => !!x);
+  const categories = await prisma.posMenuCategory.count({ where: { outletId } });
+  await prisma.$transaction(async (tx) => {
+    await tx.posMenuItem.deleteMany({ where: { outletId } });
+    if (imageIds.length) await tx.posMenuImage.deleteMany({ where: { id: { in: imageIds } } });
+    // Sub-categories go with their categories.
+    await tx.posMenuCategory.deleteMany({ where: { outletId } });
+    await tx.posTill.deleteMany({ where: { outletId } });
+    await tx.posOutlet.delete({ where: { id: outletId } });
+    await writeAdminAuditEvent(tx, {
+      actorId,
+      eventType: "ADMIN.POS_OUTLET_DELETED",
+      entityType: "PosOutlet",
+      entityId: outletId,
+      operation: "DELETE",
+      payload: { before: outlet, tills: tills.map(tillWire), menuItems: items.length, menuCategories: categories, photos: imageIds.length },
+    });
+  });
+  return { deleted: outletId, name: outlet.name, tills: tills.length, menuItems: items.length };
+}

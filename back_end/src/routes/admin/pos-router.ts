@@ -116,3 +116,20 @@ adminPosRouter.post("/pos/tills/:id/revoke", L4, async (req, res, next) => {
     next(e);
   }
 });
+
+/** Delete a till or an outlet that has no bills (2026-12-05); one with bills is refused in words. */
+adminPosRouter.delete("/pos/tills/:id", L4, async (req, res, next) => {
+  try {
+    res.json(await svc.deleteTill(prisma, req.actor!.actorId, req.params.id));
+  } catch (e) {
+    next(e);
+  }
+});
+
+adminPosRouter.delete("/pos/outlets/:id", L4, async (req, res, next) => {
+  try {
+    res.json(await svc.deleteOutlet(prisma, req.actor!.actorId, req.params.id));
+  } catch (e) {
+    next(e);
+  }
+});
