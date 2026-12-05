@@ -38,6 +38,7 @@ import {
 import { hotelCalendarYmd, hotelTodayUtc } from "../../lib/stay-dates.js";
 import type { RequestTill } from "../../types/express.js";
 import { placeOutletBill, readChit, tryPostRoomCharge, type ChitView } from "./pos-room-charge-service.js";
+import { latestAppRelease } from "./pos-app-release-service.js";
 
 type Db = PrismaClient;
 
@@ -118,9 +119,12 @@ function outletWire(o: { id: string; code: string; name: string; legacyName: str
 
 export async function tillPing(prisma: Db, till: RequestTill) {
   const outlet = await prisma.posOutlet.findUniqueOrThrow({ where: { id: till.outletId } });
+  const app = await latestAppRelease(prisma);
   return {
     till: { id: till.tillId, name: till.tillName, billPrefix: till.billPrefix },
     outlet: outletWire(outlet),
+    // The newest till app published (2026-12-05): the till offers it when it is newer than its own.
+    appUpdate: app ? { id: app.id, versionName: app.versionName, versionCode: app.versionCode } : null,
     hotelToday: hotelCalendarYmd(),
     serverTime: new Date().toISOString(),
   };

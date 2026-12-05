@@ -6,6 +6,7 @@ import { validateBody } from "../../middleware/validate-body.js";
 import { pairTill, readBillForTill, receiveBillEvent, tillPing } from "../../services/domain/pos-bill-service.js";
 import { readMenuImage, readOutletMenu, replaceOutletMenuFromTill, storeMenuImage } from "../../services/domain/pos-menu-service.js";
 import { listInHouseRooms } from "../../services/domain/pos-room-charge-service.js";
+import { latestAppRelease, readAppReleaseFile } from "../../services/domain/pos-app-release-service.js";
 import { PolicyGateBlockedError } from "../../lib/errors.js";
 
 /**
@@ -173,6 +174,31 @@ posTillRouter.put(
     }
   },
 );
+
+/** The newest till app the PMS offers, or null (2026-12-05: updates through the PMS). */
+posTillRouter.get("/app-update", async (_req, res, next) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    res.json({ latest: await latestAppRelease(prisma) });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** That version's APK; the till checks its SHA-256 before handing it to Android's installer. */
+posTillRouter.get("/app-update/:id/apk", async (req, res, next) => {
+  try {
+    const f = await readAppReleaseFile(prisma, req.params.id);
+    res.set("Content-Type", "application/vnd.android.package-archive");
+    res.set("Content-Length", String(f.bytes.length));
+    res.set("X-Sha256", f.sha256);
+    res.set("Content-Disposition", `attachment; filename="legphel-pos-${f.versionName}.apk"`);
+    res.set("Cache-Control", "no-store");
+    res.send(f.bytes);
+  } catch (e) {
+    next(e);
+  }
+});
 
 posTillRouter.get("/menu/images/:id", async (req, res, next) => {
   try {

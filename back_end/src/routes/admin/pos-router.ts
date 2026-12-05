@@ -1,9 +1,10 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../../db.js";
 import { requireActorLevel } from "../../middleware/auth.js";
 import { validateBody } from "../../middleware/validate-body.js";
 import * as svc from "../../services/admin/pos-admin-service.js";
+import { listAppReleases, publishAppRelease, withdrawAppRelease } from "../../services/domain/pos-app-release-service.js";
 
 /**
  * Admin › Outlets & tills (2026-12-04, POS integration). The operator's own request, not an ACIG
@@ -133,3 +134,38 @@ adminPosRouter.delete("/pos/outlets/:id", L4, async (req, res, next) => {
     next(e);
   }
 });
+
+// ── The till app's versions (2026-12-05: updates through the PMS) ──
+
+adminPosRouter.get("/pos/app-releases", L4, async (_req, res, next) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    res.json({ releases: await listAppReleases(prisma) });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** Publish a new version: the APK as the body; the version is read from the file itself. */
+adminPosRouter.post(
+  "/pos/app-releases",
+  L4,
+  express.raw({ type: ["application/vnd.android.package-archive", "application/octet-stream"], limit: "200mb" }),
+  async (req, res, next) => {
+    try {
+      const notes = req.header("x-release-notes");
+      res.status(201).json(await publishAppRelease(prisma, req.actor!.actorId, req.body as Buffer, notes ? decodeURIComponent(notes) : null));
+    } catch (e) {
+      next(e);
+    }
+  },
+);
+
+adminPosRouter.post("/pos/app-releases/:id/withdraw", L4, async (req, res, next) => {
+  try {
+    res.json(await withdrawAppRelease(prisma, req.actor!.actorId, req.params.id));
+  } catch (e) {
+    next(e);
+  }
+});
+

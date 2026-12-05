@@ -4730,6 +4730,31 @@ model PosBillEvent {
   @@schema("pos")
 }
 
+/// The restaurant till app's versions, published from Admin › Outlets and tills › Till app for the
+/// tills to update themselves (2026-12-05, operator: send app updates to the restaurant's tablet from
+/// here). The newest one not withdrawn is what a till is offered; Android installs it only over an app
+/// signed with the same key.
+model PosAppRelease {
+  /// APP-30400 — the version code: one release per version.
+  id          String    @id
+  packageName String
+  versionCode Int       @unique
+  versionName String
+  /// SHA-256 of the APK, which the till checks after downloading it.
+  sha256      String
+  byteSize    Int
+  /// The APK itself; emptied once three newer versions are published (no longer offered).
+  bytes       Bytes?
+  notes       String?
+  publishedAt DateTime  @default(now())
+  publishedBy String
+  withdrawnAt DateTime?
+  withdrawnBy String?
+
+  @@map("app_releases")
+  @@schema("pos")
+}
+
 /// The till's own audit trail of a bill (2026-12-05, operator: deletes and every edit "well audited
 /// … time and date and all and things changed"): opened, items changed (a cut after the kitchen
 /// ticket marked), ticket printed, closed, credit paid later, deleted (with the reason), reprinted,
