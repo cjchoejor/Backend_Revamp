@@ -293,7 +293,7 @@ These were written inside feature entries that now live in `docs/claude-notes/` 
 - Phone notifications need the site on https (on an iPhone, from the app added to the home screen); the hotel computer needs `npm install` for `web-push`. *(phone-view)*
 - The hotel-wide night audit runs only for a night that has ended; the desk's button posts one booking's night, up to tonight, and writes no hotel-wide record. *(clocks-night-audit-and-lead-endings)*
 - A booking that has ended takes no more work: every working act calls `enforceEntryNotSealedForWorkingAction` beside its stage gate, and PARKED passes. *(clocks-night-audit-and-lead-endings)*
-- A restaurant till is never a staff actor: it reaches only `/api/pos/till/*`, with its own key (`lib/pos-till-auth.ts`), and a till bill reaches a folio only through `postCharge` (`folio_lines.posBillId` unique). The till's figures are compared, never posted. *(pos)*
+- A restaurant till is never a staff actor: it reaches only `/api/pos/till/*`, with its own key (`lib/pos-till-auth.ts`), and a till bill reaches a folio only through `postCharge` (`folio_lines.posBillId` unique). The till's figures are compared, never posted. A till bill's audit trail is the till's own (`pos.bill_audit`): kept once by its id, never changed or deleted. *(pos)*
 
 **Mirrors — keep each pair in step.** The desk copies these backend rules so it can say "not yet" before the click. Change both sides together, or the desk will offer what the backend refuses, or hold back what it allows.
 
