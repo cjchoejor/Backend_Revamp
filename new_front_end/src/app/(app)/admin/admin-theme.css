@@ -603,6 +603,12 @@
 .ds .admin-console .admin-btn.admin-btn-danger:not(:disabled):not(.desk-root *) { border-color: var(--danger); background: var(--surface); color: var(--danger); }
 .ds .admin-console .admin-btn.admin-btn-danger:not(:disabled):hover:not(.desk-root *) { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
 
+/* The green act that finishes a form keeps its own colour too (2026-12-05): on a page whose group is
+   green, the group's fill left its green words on a green button, unreadable. White on the desk's
+   green, as every "go" button. */
+.ds .admin-console .admin-btn.admin-btn-success:not(:disabled):not(.desk-root *) { border-color: var(--success); background: var(--success); color: #fff; }
+.ds .admin-console .admin-btn.admin-btn-success:not(:disabled):hover:not(.desk-root *) { border-color: #175E37; background: #175E37; color: #fff; }
+
 /* ---- Apartments (2026-11-25) ----------------------------------------------------------------- */
 .ds .admin-console .apt-card,
 .ds .admin-console .apt-form { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); }
