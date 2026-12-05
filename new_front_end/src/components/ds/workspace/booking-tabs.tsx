@@ -50,6 +50,7 @@ import { useStaysTogether } from "@/components/ds/steps/s2-together";
 import { TripMoneyReceived } from "@/components/ds/steps/s3-money";
 import { EntryApartmentRates } from "@/components/ds/steps/s1-apartment";
 import { Choice, DsDialog, Fact, Facts, PapersCard, ReasonDialog, StepCard, SubTabs, Tool, atLeast, toastRefusal, useRefreshEntry, NotSentChip } from "@/components/ds/steps/kit";
+import { PaidAtRestaurantCard } from "@/components/ds/steps/pos-chits";
 import { FolioPapersCard } from "@/components/ds/workspace/folio-papers";
 import { HeldSendDialog, useHeldDocuments } from "@/components/ds/workspace/held-papers";
 import type { HeldDocument } from "@/lib/api/room-moves";
@@ -360,6 +361,7 @@ export function ChargesView({
             </>
           )}
         </StepCard>
+        <PaidAtRestaurantCard entry={entry} tz={tz} />
                 </>
               ),
             },

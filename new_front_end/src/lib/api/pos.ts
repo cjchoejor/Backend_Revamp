@@ -6,14 +6,21 @@
 import type { Session } from "@/types/session";
 import { apiRequest, ApiError } from "./client";
 
-/** A bill charged to a room, and where it stands on the guest's folio. */
+/** A till bill for a guest's room or a whole booking, and where it stands on the guest's folio. */
 export type PosChit = {
   billId: string;
   outletName: string;
-  roomNumber: string;
+  /** Null when the till charged the whole booking. */
+  roomNumber: string | null;
   guestName: string | null;
+  /** Dine In · Takeaway · Delivery · Room Service */
+  serviceType: string;
+  /** How the till closed it: CASH · SCAN · CARD · COMPLIMENTARY · ROOM */
+  paymentMode: string | null;
+  /** PAID · CREDIT · COMPLIMENTARY */
+  paymentStatus: string | null;
   entryId: string | null;
-  /** WAITING · POSTED · REFUSED · WITHDRAWN · NO_CHARGE */
+  /** WAITING · POSTED · REFUSED · WITHDRAWN · NO_CHARGE · SETTLED_AT_OUTLET (paid at the till or FOC: listed, never on the folio) */
   state: string;
   waitingReason: string | null;
   waitingWords: string | null;

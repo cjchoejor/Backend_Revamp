@@ -80,11 +80,11 @@ function ChitRow({
     <div className="notice next" role="status" data-pos-chit={chit.billId} style={{ marginTop: 10, flexWrap: "wrap", alignItems: "flex-start" }}>
       <span className="fom-wait-text" style={{ flex: "1 1 340px" }}>
         <b>
-          {chit.outletName} · bill {chit.billId} · room {chit.roomNumber}
+          {chit.outletName} · bill {chit.billId} · {chit.roomNumber ? `room ${chit.roomNumber}` : "the whole booking"}
           {chit.guestName ? ` · ${chit.guestName}` : ""} · <span className="money">{money(chit.total)}</span>
         </b>
         <span>
-          {itemsWords(chit)} · served by {chit.servedBy}, {fmtDateTime(chit.settledAt, tz)}
+          {chit.serviceType} · {itemsWords(chit)} · served by {chit.servedBy}, {fmtDateTime(chit.settledAt, tz)}
           {showBooking && chit.entryId ? ` · ${chit.entryId}` : ""}
         </span>
         <span role="alert" style={{ color: "var(--danger)", fontWeight: 600 }}>
@@ -296,6 +296,58 @@ export function ChitsWaitingCard({ entry, tz }: { entry: EntryDetail; tz?: strin
           refresh([["billing-summary"], ["settlement-buckets"]]);
         }}
       />
+    </StepCard>
+  );
+}
+
+/** How a bill settled at the till reads: "Paid by cash", "Free of charge (FOC)". */
+const OUTLET_PAID_WORD: Record<string, string> = { CASH: "cash", SCAN: "scan (QR)", CARD: "card" };
+function outletPaidWords(c: PosChit): string {
+  if (c.paymentStatus === "COMPLIMENTARY" || c.paymentMode === "COMPLIMENTARY") return "Free of charge (FOC)";
+  return `Paid by ${OUTLET_PAID_WORD[c.paymentMode ?? ""] ?? (c.paymentMode ?? "").toLowerCase()}`;
+}
+
+/**
+ * Restaurant bills paid at the till (cash, scan, card) or given free of charge, with this booking's
+ * room or the whole booking picked (2026-12-05, operator: "it should be shown in the folio … reflected
+ * as paid … so the guest isnt charge again"; ruled: listed, not added to what the guest owes). They
+ * are not on the folio and not in its figures: the till's bill is its own tax bill and its money the
+ * restaurant's. Shown on the booking's bill, under it, only when there are some.
+ */
+export function PaidAtRestaurantCard({ entry, tz }: { entry: EntryDetail; tz?: string }) {
+  const { session } = useSession();
+  const q = useQuery({
+    queryKey: ["pos-charges", entry.id],
+    queryFn: () => getEntryPosCharges(session!, entry.id),
+    enabled: !!session && !!entry.folio,
+    staleTime: 0,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+  });
+  const rows = (q.data?.chits ?? []).filter((c) => c.state === "SETTLED_AT_OUTLET");
+  if (!rows.length) return null;
+  return (
+    <StepCard title="Paid at the restaurant" status={`${rows.length} bill${rows.length === 1 ? "" : "s"} · not on this bill, nothing owed`}>
+      <div data-paid-at-restaurant>
+        {rows.map((c) => (
+          <div
+            key={c.billId}
+            data-pos-paid={c.billId}
+            style={{ display: "flex", gap: 12, alignItems: "baseline", padding: "6px 0", borderTop: "1px solid var(--line, #e5e7eb)" }}
+          >
+            <span style={{ flex: "1 1 auto", minWidth: 0 }}>
+              <b>{c.billId}</b> · {c.roomNumber ? `room ${c.roomNumber}` : "the whole booking"} · {c.serviceType}
+              <span className="sm" style={{ display: "block" }}>
+                {itemsWords(c)} · {fmtDateTime(c.settledAt, tz)}
+              </span>
+            </span>
+            <span style={{ textAlign: "right", flex: "0 0 auto" }}>
+              <span className="money">{money(c.total)}</span>
+              <span style={{ display: "block", color: "var(--success)", fontWeight: 600 }}>{outletPaidWords(c)}</span>
+            </span>
+          </div>
+        ))}
+      </div>
     </StepCard>
   );
 }

@@ -127,6 +127,7 @@ const WORDS: Record<string, string> = {
   "POS.VOIDED_AT_TILL": "A restaurant bill was voided at the till",
   "POS.ROOM_CHARGE_TAKEN_OFF": "A voided restaurant bill was taken off",
   "POS.ROOM_CHARGE_TAKE_OFF_ASKED": "The FOM was asked to take a voided restaurant bill off",
+  "POS.SETTLED_AT_OUTLET": "A restaurant bill paid at the restaurant",
   "FOLIO.CREDIT_NOTE_POSTED": "Credit note posted",
   "FOLIO.WHO_PAYS_SET": "Who pays set",
   "BOOKING_ROOMS.PICKED_BY_TYPE": "Rooms picked by type",
