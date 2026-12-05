@@ -173,6 +173,14 @@ export function updatePosTill(session: Session, id: string, body: { name?: strin
 export function newPosPairingCode(session: Session, id: string) {
   return apiRequest<PairingCode>(`/api/admin/pos/tills/${id}/pairing-code`, { method: "POST", session, body: {} });
 }
+/** Only while it has no bills (2026-12-05); the server says why otherwise. */
+export function deletePosTill(session: Session, id: string) {
+  return apiRequest<{ deleted: string; name: string }>(`/api/admin/pos/tills/${id}`, { method: "DELETE", session });
+}
+/** Only while it has no bills; its tills and menu go with it. */
+export function deletePosOutlet(session: Session, id: string) {
+  return apiRequest<{ deleted: string; name: string; tills: number; menuItems: number }>(`/api/admin/pos/outlets/${id}`, { method: "DELETE", session });
+}
 export function revokePosTill(session: Session, id: string) {
   return apiRequest<PosTill>(`/api/admin/pos/tills/${id}/revoke`, { method: "POST", session, body: {} });
 }

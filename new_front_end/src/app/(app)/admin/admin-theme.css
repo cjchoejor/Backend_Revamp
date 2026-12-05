@@ -600,6 +600,8 @@
 /* Danger keeps its own colour, whatever colour the page's group has. */
 .ds .admin-console .admin-btn.text-destructive:not(.desk-root *) { border-color: var(--danger); background: var(--surface); color: var(--danger); }
 .ds .admin-console .admin-btn.text-destructive:hover:not(.desk-root *) { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+.ds .admin-console .admin-btn.admin-btn-danger:not(:disabled):not(.desk-root *) { border-color: var(--danger); background: var(--surface); color: var(--danger); }
+.ds .admin-console .admin-btn.admin-btn-danger:not(:disabled):hover:not(.desk-root *) { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
 
 /* ---- Apartments (2026-11-25) ----------------------------------------------------------------- */
 .ds .admin-console .apt-card,

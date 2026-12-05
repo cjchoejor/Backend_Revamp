@@ -25,6 +25,8 @@ import { fmtDateTime, money } from "@/lib/ds/format";
 import {
   createPosOutlet,
   createPosTill,
+  deletePosOutlet,
+  deletePosTill,
   fetchMenuImageUrl,
   getOutletMenu,
   listPosOutlets,
@@ -84,8 +86,20 @@ export default function AdminPosPage() {
 // ── Outlets ──────────────────────────────────────────────────────────────────────────────────────
 
 function OutletsTab({ outlets, loading }: { outlets: PosOutlet[]; loading: boolean }) {
+  const { session } = useSession();
+  const qc = useQueryClient();
+  const confirm = useConfirm();
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const tz = useHotelClock(60_000).tz;
+  // Delete (2026-12-05, operator): only an outlet with no bills; its tills and menu go with it.
+  const remove = useMutation({
+    mutationFn: (o: PosOutlet) => deletePosOutlet(session!, o.id),
+    onSuccess: (r) => {
+      toast.success(`${r.name} deleted`);
+      void qc.invalidateQueries({ queryKey: ["admin", "pos"] });
+    },
+    onError: (e) => toast.error(errText(e, "Not deleted")),
+  });
   return (
     <div className="space-y-4">
       {editing !== "new" ? (
@@ -113,9 +127,35 @@ function OutletsTab({ outlets, loading }: { outlets: PosOutlet[]; loading: boole
                   {o.allowsRoomCharges ? "Bills may go to rooms" : "Bills do not go to rooms"}
                 </span>
               </div>
-              <button type="button" className="admin-btn admin-btn-ghost" onClick={() => setEditing(o.id)}>
-                Change
-              </button>
+              <span className="whitespace-nowrap">
+                <button type="button" className="admin-btn admin-btn-ghost" onClick={() => setEditing(o.id)}>
+                  Change
+                </button>{" "}
+                <button
+                  type="button"
+                  className="admin-btn admin-btn-danger"
+                  data-delete-outlet={o.id}
+                  disabled={o.bills > 0 || remove.isPending}
+                  title={o.bills > 0 ? `It has ${o.bills} bill${o.bills === 1 ? "" : "s"} — kept as the restaurant's records; switch it off instead` : undefined}
+                  onClick={async () => {
+                    const ok = await confirm({
+                      title: `Delete ${o.name}?`,
+                      message: [
+                        "It is removed from the PMS for good.",
+                        o.tills ? `Its till${o.tills === 1 ? "" : "s"} (${o.tills}) go with it.` : null,
+                        o.menuItems ? `Its menu (${o.menuItems} items) goes with it.` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" "),
+                      confirmLabel: "Delete",
+                      variant: "danger",
+                    });
+                    if (ok) remove.mutate(o);
+                  }}
+                >
+                  Delete
+                </button>
+              </span>
             </div>
             <dl className="mt-3 grid gap-x-6 gap-y-1 text-sm md:grid-cols-2">
               <Row k="Name on the old server">{o.legacyName}</Row>
@@ -308,6 +348,15 @@ function TillsTab({ tills, outlets, loading }: { tills: PosTill[]; outlets: PosO
     onSuccess: () => refresh(),
     onError: (e) => toast.error(errText(e, "Not changed")),
   });
+  // Delete (2026-12-05, operator): only a till that has never sent a bill.
+  const remove = useMutation({
+    mutationFn: (t: PosTill) => deletePosTill(session!, t.id),
+    onSuccess: (r) => {
+      toast.success(`${r.name} deleted`);
+      refresh();
+    },
+    onError: (e) => toast.error(errText(e, "Not deleted")),
+  });
 
   const missing = !form.outletId ? "pick the outlet" : !form.name.trim() ? "type its name" : !/^[A-Za-z]{2,4}$/.test(form.billPrefix.trim()) ? "type a bill prefix of 2 to 4 letters" : null;
   return (
@@ -421,6 +470,24 @@ function TillsTab({ tills, outlets, loading }: { tills: PosTill[]; outlets: PosO
                     ) : null}{" "}
                     <button type="button" className="admin-btn admin-btn-ghost" disabled={toggle.isPending} onClick={() => toggle.mutate(t)}>
                       {t.isActive ? "Switch off" : "Switch on"}
+                    </button>{" "}
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn-danger"
+                      data-delete-till={t.id}
+                      disabled={t.bills > 0 || remove.isPending}
+                      title={t.bills > 0 ? `It has sent ${t.bills} bill${t.bills === 1 ? "" : "s"} — kept as the restaurant's records; unpair it and switch it off instead` : undefined}
+                      onClick={async () => {
+                        const ok = await confirm({
+                          title: `Delete ${t.name}?`,
+                          message: `It is removed from the PMS for good${t.paired ? ", and its tablet is refused at once" : ""}. Its bill prefix ${t.billPrefix} becomes free for another till.`,
+                          confirmLabel: "Delete",
+                          variant: "danger",
+                        });
+                        if (ok) remove.mutate(t);
+                      }}
+                    >
+                      Delete
                     </button>
                   </td>
                 </tr>
