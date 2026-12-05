@@ -40,6 +40,7 @@ import {
   updatePosOutlet,
   updatePosTill,
   withdrawPosAppRelease,
+  type OutletMenu,
   type PairingCode,
   type PosAppRelease,
   type PosOutlet,
@@ -771,6 +772,15 @@ function MenusTab({ outlets }: { outlets: PosOutlet[] }) {
   );
 }
 
+type MenuCategory = OutletMenu["categories"][number];
+type MenuItemRow = MenuCategory["items"][number];
+
+/**
+ * An outlet's menu as tabs (2026-12-05, operator: "categories as well and subcategories inside, make it
+ * as tabs"): a tab per category, and inside a category with sub categories a tab per sub category after
+ * All. The till's "availability" flag is not shown: the old POS never acted on it ("Not Available" items
+ * were sold every day), so a label for it said something untrue.
+ */
 function OutletMenuView({ outletId }: { outletId: string }) {
   const { session } = useSession();
   const [showOff, setShowOff] = useState(false);
@@ -786,7 +796,7 @@ function OutletMenuView({ outletId }: { outletId: string }) {
   if (q.isError) return <p className="text-sm text-red-700">{errText(q.error, "Could not read the menu")}</p>;
   const total = cats.reduce((a, c) => a + c.items.length, 0);
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-outlet-menu={outletId}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="text-sm">
           <b>{total}</b> items in {cats.length} categories
@@ -796,42 +806,70 @@ function OutletMenuView({ outletId }: { outletId: string }) {
           Show items taken off the menu
         </label>
       </div>
-      {!total ? <div className="admin-panel p-4 text-sm">No menu yet — a till sends it from Settings › PMS › Send the menu.</div> : null}
-      {cats.map((c) => (
-        <div key={c.id} className="admin-panel p-4">
-          <h3 className="admin-display text-base">
-            {c.name} <span className="admin-muted text-sm">· {c.items.length}</span>
-          </h3>
-          <table className="admin-table mt-2 w-full text-sm">
-            <thead>
-              <tr>
-                <th style={{ width: 64 }}>Photo</th>
-                <th>Code</th>
-                <th>Item</th>
-                <th>Where it prints</th>
-                <th className="text-right">Price</th>
-              </tr>
-            </thead>
-            <tbody>
-              {c.items.map((i) => (
-                <tr key={i.id} style={i.isActive ? undefined : { opacity: 0.55 }}>
-                  <td>{i.imageId ? <MenuPhoto imageId={i.imageId} alt={i.name} /> : <span className="admin-muted">—</span>}</td>
-                  <td>{i.code}</td>
-                  <td>
-                    <b>{i.name}</b>
-                    {i.subcategory ? <span className="admin-muted"> · {i.subcategory}</span> : null}
-                    {!i.isActive ? <span className="admin-tag admin-tag-bad ml-2">Off the menu</span> : !i.isAvailable ? <span className="admin-tag admin-tag-warn ml-2">Sold out</span> : null}
-                  </td>
-                  <td>{i.destination ?? "—"}</td>
-                  <td className="text-right" style={{ fontVariantNumeric: "tabular-nums" }}>
-                    {money(i.price)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ))}
+      {!total ? (
+        <div className="admin-panel p-4 text-sm">No menu yet — a till sends it from Settings › PMS › Send the menu.</div>
+      ) : (
+        <SubTabs
+          label="Categories"
+          param="cat"
+          tabs={cats.map((c) => ({ key: c.id, label: `${c.name} · ${c.items.length}`, content: <MenuCategoryView category={c} /> }))}
+        />
+      )}
+    </div>
+  );
+}
+
+/** One category: its items, by sub category when it has them. */
+function MenuCategoryView({ category }: { category: MenuCategory }) {
+  const subs = category.subcategories
+    .map((s) => ({ ...s, items: category.items.filter((i) => i.subcategory === s.name) }))
+    .filter((s) => s.items.length);
+  const without = category.items.filter((i) => !i.subcategory || !subs.some((s) => s.name === i.subcategory));
+  if (!subs.length) return <MenuItemsTable items={category.items} />;
+  return (
+    <SubTabs
+      label={`${category.name}: sub categories`}
+      param="sub"
+      tabs={[
+        { key: "all", label: `All · ${category.items.length}`, content: <MenuItemsTable items={category.items} withSub /> },
+        ...subs.map((s) => ({ key: s.id, label: `${s.name} · ${s.items.length}`, content: <MenuItemsTable items={s.items} /> })),
+        without.length ? { key: "none", label: `No sub category · ${without.length}`, content: <MenuItemsTable items={without} /> } : null,
+      ]}
+    />
+  );
+}
+
+function MenuItemsTable({ items, withSub = false }: { items: MenuItemRow[]; withSub?: boolean }) {
+  return (
+    <div className="admin-panel p-4">
+      <table className="admin-table w-full text-sm" data-menu-items>
+        <thead>
+          <tr>
+            <th style={{ width: 64 }}>Photo</th>
+            <th>Code</th>
+            <th>Item</th>
+            <th>Where it prints</th>
+            <th className="text-right">Price</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((i) => (
+            <tr key={i.id} style={i.isActive ? undefined : { opacity: 0.55 }}>
+              <td>{i.imageId ? <MenuPhoto imageId={i.imageId} alt={i.name} /> : <span className="admin-muted">—</span>}</td>
+              <td>{i.code}</td>
+              <td>
+                <b>{i.name}</b>
+                {withSub && i.subcategory ? <span className="admin-muted"> · {i.subcategory}</span> : null}
+                {!i.isActive ? <span className="admin-tag admin-tag-bad ml-2">Off the menu</span> : null}
+              </td>
+              <td>{i.destination ?? "—"}</td>
+              <td className="text-right" style={{ fontVariantNumeric: "tabular-nums" }}>
+                {money(i.price)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
