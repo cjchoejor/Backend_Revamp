@@ -660,7 +660,7 @@ export async function takeOffVoidedChit(prisma: Db, actor: { actorId: string; ac
   const folio = await prisma.folio.findUnique({ where: { id: line.folioId }, select: { state: true } });
   const reason = `bill ${billId} voided at the till by ${c.bill.servedBy}${c.bill.voidReason ? `: ${c.bill.voidReason}` : ""}`;
   const at = new Date();
-  const record = async (tx: Prisma.TransactionClient, data: { correctionLineId?: string; correctionAskId?: string }) => {
+  const record = async (tx: Prisma.TransactionClient, data: { correctionLineId?: string; correctionAskId?: string }, alreadyCorrectedAtDesk = false) => {
     await tx.posRoomCharge.update({ where: { billId }, data: { ...data, voidDecidedAt: at, voidDecidedBy: actor.actorId } });
     await tx.traceEvent.create({
       data: {
@@ -671,11 +671,28 @@ export async function takeOffVoidedChit(prisma: Db, actor: { actorId: string; ac
         entityId: billId,
         operation: "UPDATE",
         entryId: c.entryId,
-        payload: { billId, outlet: c.bill.outlet.name, roomNumber: c.roomNumber, total: c.bill.total.toFixed(2), folioLineId: line.id, ...data },
+        payload: { billId, outlet: c.bill.outlet.name, roomNumber: c.roomNumber, total: c.bill.total.toFixed(2), folioLineId: line.id, ...data, ...(alreadyCorrectedAtDesk ? { alreadyCorrectedAtDesk: true } : {}) },
         createdBy: actor.actorId,
       },
     });
   };
+  // Already brought to nil at the desk with Correct a charge (2026-12-05, found on the hotel's server:
+  // two test bills corrected by hand, then Take it off refused — "nothing to correct" — and the card
+  // stayed up). Nothing more is posted: the correction that did it is linked and the card is done.
+  // What the charge stands at is the charge plus every correction of it, as correctCharge reads it.
+  const corrections = await prisma.folioLine.findMany({
+    where: { folioId: line.folioId, description: { startsWith: `Correction for ${line.id}:` } },
+    select: { id: true, amount: true },
+    orderBy: [{ postedAt: "desc" }, { id: "desc" }],
+  });
+  if (corrections.length) {
+    const charge = await prisma.folioLine.findUnique({ where: { id: line.id }, select: { amount: true } });
+    const standing = corrections.reduce((sum, l) => sum.add(l.amount), new Prisma.Decimal(charge?.amount ?? 0));
+    if (standing.isZero()) {
+      await prisma.$transaction((tx) => record(tx, { correctionLineId: corrections[0].id }, true));
+      return readChit(prisma, billId);
+    }
+  }
   const live = folio?.state === "LIVE";
   if (live || actor.actorLevel !== "L1") {
     await correctCharge(

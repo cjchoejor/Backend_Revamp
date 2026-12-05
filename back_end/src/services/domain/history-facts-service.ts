@@ -719,7 +719,11 @@ export async function buildHistoryFacts(
       case "POS.ROOM_CHARGE_TAKE_OFF_ASKED":
         put(ev.id, [
           `${String(p.outlet ?? "Restaurant")} bill ${String(p.billId ?? "")} · ${posWhere(p.roomNumber)} · ${money(p.total) ?? ""}`,
-          p.folioLineId ? `Charge ${String(p.folioLineId)} corrected to nil, its service charge and GST with it` : null,
+          p.alreadyCorrectedAtDesk
+            ? `Already corrected to nil at the desk (${String(p.correctionLineId ?? "")}) — nothing more taken off`
+            : p.folioLineId
+              ? `Charge ${String(p.folioLineId)} corrected to nil, its service charge and GST with it`
+              : null,
         ]);
         break;
       case "KEY_RETURN.RECORDED":
