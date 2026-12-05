@@ -185,15 +185,35 @@ posTillRouter.get("/app-update", async (_req, res, next) => {
   }
 });
 
-/** That version's APK; the till checks its SHA-256 before handing it to Android's installer. */
+/**
+ * That version's APK; the till checks its SHA-256 before handing it to Android's installer.
+ * `Range: bytes=N-` gives the rest from byte N (2026-12-05): a download cut off part way (the emulator
+ * did, at about 24 of 28 MB; a weak mobile signal would) carries on instead of starting again.
+ */
 posTillRouter.get("/app-update/:id/apk", async (req, res, next) => {
   try {
     const f = await readAppReleaseFile(prisma, req.params.id);
+    const total = f.bytes.length;
     res.set("Content-Type", "application/vnd.android.package-archive");
-    res.set("Content-Length", String(f.bytes.length));
+    res.set("Accept-Ranges", "bytes");
     res.set("X-Sha256", f.sha256);
     res.set("Content-Disposition", `attachment; filename="legphel-pos-${f.versionName}.apk"`);
     res.set("Cache-Control", "no-store");
+    const range = /^bytes=(\d+)-(\d*)$/.exec(String(req.headers.range ?? "").trim());
+    if (range) {
+      const start = Number(range[1]);
+      const end = range[2] ? Math.min(Number(range[2]), total - 1) : total - 1;
+      if (start >= total || start > end) {
+        res.status(416).set("Content-Range", `bytes */${total}`).end();
+        return;
+      }
+      res.status(206);
+      res.set("Content-Range", `bytes ${start}-${end}/${total}`);
+      res.set("Content-Length", String(end - start + 1));
+      res.end(f.bytes.subarray(start, end + 1));
+      return;
+    }
+    res.set("Content-Length", String(total));
     res.send(f.bytes);
   } catch (e) {
     next(e);
