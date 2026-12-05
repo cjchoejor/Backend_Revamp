@@ -4,10 +4,10 @@ import { prisma } from "../../db.js";
 import { authenticateTill } from "../../lib/pos-till-auth.js";
 import { validateBody } from "../../middleware/validate-body.js";
 import { pairTill, readBillForTill, receiveBillEvent, tillPing } from "../../services/domain/pos-bill-service.js";
-import { readMenuImage, readOutletMenu, replaceOutletMenuFromTill, storeMenuImage } from "../../services/domain/pos-menu-service.js";
+import { listMenuOutlets, readMenuImage, readOutletMenu, replaceOutletMenuFromTill, storeMenuImage } from "../../services/domain/pos-menu-service.js";
 import { listInHouseRooms } from "../../services/domain/pos-room-charge-service.js";
 import { latestAppRelease, readAppReleaseFile } from "../../services/domain/pos-app-release-service.js";
-import { PolicyGateBlockedError } from "../../lib/errors.js";
+import { NotFoundError, PolicyGateBlockedError } from "../../lib/errors.js";
 
 /**
  * The restaurant tills' own routes (2026-12-04, POS integration; docs/claude-notes/pos.md), mounted at
@@ -98,10 +98,26 @@ posTillRouter.get("/bills/:id", async (req, res, next) => {
 });
 
 /** The outlet's menu as the PMS holds it (for a till to fetch). */
-posTillRouter.get("/menu", async (req, res, next) => {
+/** The open outlets whose menu this till may fetch (Fetch menu from server, 2026-12-05). */
+posTillRouter.get("/outlets", async (req, res, next) => {
   try {
     res.set("Cache-Control", "no-store");
-    res.json(await readOutletMenu(prisma, req.till!.outletId, { activeOnly: true }));
+    res.json({ outlets: await listMenuOutlets(prisma, req.till!.outletId) });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** This till's outlet's menu, or another open outlet's (`?outlet=OUT-…`), as the PMS holds it. */
+posTillRouter.get("/menu", async (req, res, next) => {
+  try {
+    const asked = typeof req.query.outlet === "string" && req.query.outlet.trim() ? req.query.outlet.trim() : req.till!.outletId;
+    if (asked !== req.till!.outletId) {
+      const open = await prisma.posOutlet.findFirst({ where: { id: asked, isActive: true }, select: { id: true } });
+      if (!open) throw new NotFoundError("Outlet");
+    }
+    res.set("Cache-Control", "no-store");
+    res.json(await readOutletMenu(prisma, asked, { activeOnly: true }));
   } catch (e) {
     next(e);
   }
@@ -222,7 +238,8 @@ posTillRouter.get("/app-update/:id/apk", async (req, res, next) => {
 
 posTillRouter.get("/menu/images/:id", async (req, res, next) => {
   try {
-    const img = await readMenuImage(prisma, req.params.id, req.till!.outletId);
+    // Any outlet's photo: a till may fetch another outlet's menu with its photos (2026-12-05).
+    const img = await readMenuImage(prisma, req.params.id);
     res.set("Content-Type", img.contentType);
     res.set("Cache-Control", "private, max-age=86400");
     res.set("ETag", `"${img.etag}"`);

@@ -218,6 +218,27 @@ export async function storeMenuImage(
   return { code, stored: true, bytes: out.length, width, height };
 }
 
+/**
+ * The outlets whose menu a till may fetch (2026-12-05, operator: Fetch menu "should fetch from our
+ * server, when user clicks on it, can it list the branches it wishes to fetch the menu of"): every open
+ * outlet, with how many items and photos its menu has; the till's own is marked.
+ */
+export async function listMenuOutlets(prisma: Db, ownOutletId: string) {
+  const outlets = await prisma.posOutlet.findMany({
+    where: { isActive: true },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    select: { id: true, code: true, name: true },
+  });
+  const counts = await prisma.posMenuItem.groupBy({ by: ["outletId"], where: { isActive: true }, _count: { _all: true, imageId: true } });
+  const byOutlet = new Map(counts.map((c) => [c.outletId, c._count]));
+  return outlets.map((o) => ({
+    ...o,
+    items: byOutlet.get(o.id)?._all ?? 0,
+    photos: byOutlet.get(o.id)?.imageId ?? 0,
+    own: o.id === ownOutletId,
+  }));
+}
+
 /** An outlet's menu: categories in order, each with its sub-categories and items. */
 export async function readOutletMenu(prisma: Db, outletId: string, opts: { activeOnly?: boolean } = {}) {
   const outlet = await prisma.posOutlet.findUnique({ where: { id: outletId }, select: { id: true, code: true, name: true } });
