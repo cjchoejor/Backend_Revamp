@@ -4607,7 +4607,8 @@ model PosBill {
   id                String    @id
   tillId            String
   outletId          String
-  /// SETTLED · VOIDED (forward only).
+  /// SETTLED · VOIDED (forward only). A VOIDED bill with no `settledAt` was deleted while
+  /// held, after its kitchen ticket printed (2026-12-05): it was never paid or closed.
   status            String
   /// Dine In · Takeaway · Delivery · Room Service
   serviceType       String
@@ -4632,18 +4633,21 @@ model PosBill {
   /// The rates actually charged, in basis points (1000 = 10%); 0 = switched off on this bill.
   serviceChargeBp   Int
   gstBp             Int
-  /// CASH · SCAN · CARD · COMPLIMENTARY · CREDIT · ROOM — how it stands now.
-  paymentMode       String
-  /// PAID · CREDIT · COMPLIMENTARY
-  paymentStatus     String
+  /// CASH · SCAN · CARD · COMPLIMENTARY · CREDIT · ROOM — how it stands now. Null on a bill
+  /// deleted while held.
+  paymentMode       String?
+  /// PAID · CREDIT · COMPLIMENTARY. Null on a bill deleted while held.
+  paymentStatus     String?
   amountSettled     Decimal   @db.Decimal(15, 2)
   amountDue         Decimal   @db.Decimal(15, 2)
   openedAt          DateTime
-  settledAt         DateTime
+  /// Null on a bill deleted while held.
+  settledAt         DateTime?
   paidAt            DateTime?
   voidedAt          DateTime?
   voidReason        String?
-  /// The hotel day it was closed, for reports (stored at UTC midnight like every stay date).
+  /// The hotel day it was closed (deleted, for a bill deleted while held), for reports (stored at
+  /// UTC midnight like every stay date).
   billDay           DateTime  @db.Date
   lastEventId       String
   receivedAt        DateTime  @default(now())
@@ -4654,6 +4658,7 @@ model PosBill {
   lines      PosBillLine[]
   payments   PosPayment[]
   events     PosBillEvent[]
+  audit      PosBillAudit[]
   roomCharge PosRoomCharge?
   folioLine  FolioLine?
 
@@ -4711,7 +4716,7 @@ model PosBillEvent {
   id         String   @id
   billId     String
   tillId     String
-  /// bill.settled · bill.paid · bill.voided
+  /// bill.settled · bill.paid · bill.voided · bill.audited
   type       String
   occurredAt DateTime
   payload    Json
@@ -4722,6 +4727,34 @@ model PosBillEvent {
 
   @@index([billId])
   @@map("bill_events")
+  @@schema("pos")
+}
+
+/// The till's own audit trail of a bill (2026-12-05, operator: deletes and every edit "well audited
+/// … time and date and all and things changed"): opened, items changed (a cut after the kitchen
+/// ticket marked), ticket printed, closed, credit paid later, deleted (with the reason), reprinted,
+/// PDF shared or saved. Written by the till, sent with every upload; each record is kept once, by
+/// its id. Never changed or deleted here.
+model PosBillAudit {
+  /// FNB-20261204-0007-A03, the till's own number for the record.
+  id         String   @id
+  billId     String
+  /// opened · changed · ticket_printed · settled · paid_later · deleted · reprinted · pdf_shared · pdf_saved
+  action     String
+  /// When it was done, by the tablet's clock.
+  at         DateTime
+  /// The till's user (the till's own login, not a PMS staff member).
+  by         String
+  reason     String?
+  /// What changed, as the till wrote it: line quantities before → after, the payment before →
+  /// after, the totals (chhetrum).
+  details    Json
+  receivedAt DateTime @default(now())
+
+  bill PosBill @relation(fields: [billId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([billId, at])
+  @@map("bill_audit")
   @@schema("pos")
 }
 

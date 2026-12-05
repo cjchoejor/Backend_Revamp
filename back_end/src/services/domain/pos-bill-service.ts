@@ -1,8 +1,13 @@
 /**
  * What a restaurant till uploads (2026-12-04, POS integration; docs/claude-notes/pos.md): its pairing,
  * and every closed bill as the tablet's own BillEvent v1 snapshot (`lib/sync/bill_events.dart` in
- * the POS repo) — settled, paid later, voided. The PMS keeps every bill of every outlet in the `pos`
- * schema; a bill charged to a room goes on to the guest's folio (pos-room-charge-service).
+ * the POS repo) — settled, paid later, voided, audited. The PMS keeps every bill of every outlet in
+ * the `pos` schema; a bill charged to a room goes on to the guest's folio (pos-room-charge-service).
+ *
+ * Since 2026-12-05 every upload also carries the bill's audit trail as the till keeps it (who did
+ * what and when, what changed, why), stored once per record in `pos.bill_audit`; `bill.audited`
+ * carries only that (a reprint, a PDF). A bill deleted while held, after its kitchen ticket printed,
+ * arrives voided with no payment.
  *
  * The event id (`FNB-20261204-0007-E02`) is the idempotency key: the same event again is answered
  * with the answer it got the first time and changes nothing. Every event carries the WHOLE bill, so
@@ -124,13 +129,15 @@ export type BillEventUpload = {
     type: string;
     occurredAt: string;
     bill: Record<string, unknown>;
+    audit?: unknown;
   };
   tz?: string | null;
   sentAt?: string | null;
   appVersion?: string | null;
 };
 
-const EVENT_TYPES = new Set(["bill.settled", "bill.paid", "bill.voided"]);
+const EVENT_TYPES = new Set(["bill.settled", "bill.paid", "bill.voided", "bill.audited"]);
+const AUDIT_ACTION = /^[a-z_]{1,40}$/;
 const MODES = new Set(["CASH", "SCAN", "CARD", "COMPLIMENTARY", "CREDIT", "ROOM"]);
 const PAY_STATUSES = new Set(["PAID", "CREDIT", "PENDING", "COMPLIMENTARY"]);
 
@@ -195,7 +202,8 @@ type ParsedBill = {
   discountPercentBp: number;
   discountFixed: number;
   totals: { gross: number; discount: number; net: number; serviceCharge: number; gst: number; total: number; serviceChargeBp: number; gstBp: number };
-  settlement: { mode: string; status: string; amountSettled: number; amountDue: number; settledAt: Date; paidAt: Date | null };
+  /// Null only on a bill deleted while held: it was never closed.
+  settlement: { mode: string; status: string; amountSettled: number; amountDue: number; settledAt: Date; paidAt: Date | null } | null;
   lines: Array<{ id: string; menuItemId: string; name: string; category: string | null; destination: string | null; unitPrice: number; quantity: number; amount: number }>;
 };
 
@@ -209,7 +217,7 @@ function parseBill(till: RequestTill, ev: BillEventUpload["event"], tz: string):
   if (!new RegExp(`^${id}-E\\d{2,}$`).test(ev.eventId)) reject(`the upload ${ev.eventId} is not one of bill ${id}'s`);
   const rawStatus = str(b.status, "the bill's status")!;
   if (rawStatus !== "settled" && rawStatus !== "voided") reject(`bill ${id} is ${rawStatus} — only closed bills are sent`);
-  if (ev.type === "bill.voided" ? rawStatus !== "voided" : rawStatus !== "settled") {
+  if (ev.type === "bill.voided" ? rawStatus !== "voided" : ev.type !== "bill.audited" && rawStatus !== "settled") {
     reject(`bill ${id} is ${rawStatus} but the upload says ${ev.type}`);
   }
   const t = (b.totals ?? {}) as Record<string, unknown>;
@@ -248,16 +256,28 @@ function parseBill(till: RequestTill, ev: BillEventUpload["event"], tz: string):
   if (totals.net + totals.serviceCharge + totals.gst !== totals.total) reject("net + service charge + GST is not the total");
 
   const s = b.settlement as Record<string, unknown> | null;
-  if (!s) reject(`bill ${id} has no payment`);
-  const mode = str(s!.mode, "the payment mode")!;
-  if (!MODES.has(mode)) reject(`the payment mode ${mode} is not one the PMS knows`);
-  const status = str(s!.status, "the payment status")!;
-  if (!PAY_STATUSES.has(status)) reject(`the payment status ${status} is not one the PMS knows`);
-  const amountSettled = int(s!.amountSettled, "the amount paid");
-  const amountDue = int(s!.amountDue, "the amount owing");
-  if (amountSettled + amountDue !== totals.total) reject("paid + owing is not the total");
+  // Only a bill deleted while it was held has no payment: it was never closed.
+  if (!s && rawStatus !== "voided") reject(`bill ${id} has no payment`);
+  let settlement: ParsedBill["settlement"] = null;
   const roomNo = str(b.roomNo, "the room", { optional: true, max: 20 });
-  if (mode === "ROOM" && !roomNo) reject("it is charged to a room but names none");
+  if (s) {
+    const mode = str(s.mode, "the payment mode")!;
+    if (!MODES.has(mode)) reject(`the payment mode ${mode} is not one the PMS knows`);
+    const status = str(s.status, "the payment status")!;
+    if (!PAY_STATUSES.has(status)) reject(`the payment status ${status} is not one the PMS knows`);
+    const amountSettled = int(s.amountSettled, "the amount paid");
+    const amountDue = int(s.amountDue, "the amount owing");
+    if (amountSettled + amountDue !== totals.total) reject("paid + owing is not the total");
+    if (mode === "ROOM" && !roomNo) reject("it is charged to a room but names none");
+    settlement = {
+      mode,
+      status: status === "PENDING" ? "CREDIT" : status,
+      amountSettled,
+      amountDue,
+      settledAt: localTime(s.settledAt, tz, "when the bill was closed"),
+      paidAt: s.paidAt ? localTime(s.paidAt, tz, "when it was paid") : null,
+    };
+  }
 
   return {
     id,
@@ -276,16 +296,36 @@ function parseBill(till: RequestTill, ev: BillEventUpload["event"], tz: string):
     discountPercentBp: int(b.discountPercentBp ?? 0, "the discount rate"),
     discountFixed: int(b.discountFixed ?? 0, "the fixed discount"),
     totals,
-    settlement: {
-      mode,
-      status: status === "PENDING" ? "CREDIT" : status,
-      amountSettled,
-      amountDue,
-      settledAt: localTime(s!.settledAt, tz, "when the bill was closed"),
-      paidAt: s!.paidAt ? localTime(s!.paidAt, tz, "when it was paid") : null,
-    },
+    settlement,
     lines,
   };
+}
+
+type ParsedAudit = { id: string; action: string; at: Date; by: string; reason: string | null; details: Prisma.InputJsonValue };
+
+/** The bill's audit trail as the till sent it (none from a till older than 3.2.0). */
+function parseAudit(billId: string, raw: unknown, tz: string): ParsedAudit[] {
+  if (raw == null) return [];
+  if (!Array.isArray(raw)) return reject("its history is not a list");
+  if (raw.length > 1000) reject("its history is too long");
+  return raw.map((a, i) => {
+    const r = (a ?? {}) as Record<string, unknown>;
+    const id = str(r.id, `history record ${i + 1}'s id`)!;
+    if (!new RegExp(`^${billId}-A\\d{2,}$`).test(id)) reject(`history record ${id} is not one of bill ${billId}'s`);
+    const action = str(r.action, `${id}'s kind`)!;
+    if (!AUDIT_ACTION.test(action)) reject(`${id}: "${action}" is not a kind of record the PMS knows`);
+    const details = r.details ?? {};
+    if (typeof details !== "object" || Array.isArray(details)) reject(`${id}'s details are not a record`);
+    if (JSON.stringify(details).length > 20000) reject(`${id}'s details are too long`);
+    return {
+      id,
+      action,
+      at: localTime(r.at, tz, `when ${id} was done`),
+      by: str(r.by, `who did ${id}`, { optional: true, max: 80 }) ?? "the till",
+      reason: str(r.reason, `${id}'s reason`, { optional: true, max: 500 }),
+      details: details as Prisma.InputJsonValue,
+    };
+  });
 }
 
 export type BillEventOutcome = {
@@ -313,6 +353,7 @@ export async function receiveBillEvent(prisma: Db, till: RequestTill, body: Bill
   if (seen) return replay(prisma, till, seen, ev);
 
   const bill = parseBill(till, ev, tz);
+  const audit = parseAudit(bill.id, ev.audit, tz);
   const occurredAt = localTime(ev.occurredAt, tz, "when it happened");
   const at = new Date();
   const skew = body.sentAt ? Math.round((new Date(body.sentAt).getTime() - at.getTime()) / 1000) : null;
@@ -345,16 +386,16 @@ export async function receiveBillEvent(prisma: Db, till: RequestTill, body: Bill
         discountFixed: money(bill.discountFixed),
         serviceChargeBp: t.serviceChargeBp,
         gstBp: t.gstBp,
-        paymentMode: s.mode,
-        paymentStatus: s.status,
-        amountSettled: money(s.amountSettled),
-        amountDue: money(s.amountDue),
+        paymentMode: s?.mode ?? null,
+        paymentStatus: s?.status ?? null,
+        amountSettled: money(s?.amountSettled ?? 0),
+        amountDue: money(s?.amountDue ?? 0),
         openedAt: bill.openedAt,
-        settledAt: s.settledAt,
-        paidAt: s.paidAt,
+        settledAt: s?.settledAt ?? null,
+        paidAt: s?.paidAt ?? null,
         voidedAt: bill.voidedAt,
         voidReason: bill.voidReason,
-        billDay: hotelTodayUtc(s.settledAt),
+        billDay: hotelTodayUtc(s?.settledAt ?? bill.voidedAt ?? bill.openedAt),
         lastEventId: ev.eventId,
       };
       if (existing) {
@@ -380,18 +421,18 @@ export async function receiveBillEvent(prisma: Db, till: RequestTill, body: Bill
       });
 
       // What closed it: money, or its stand-in. A credit bill takes nothing until it is paid.
-      if (ev.type === "bill.settled" && s.mode !== "CREDIT") {
+      if (ev.type === "bill.settled" && s && s.mode !== "CREDIT") {
         const amount = s.mode === "ROOM" ? money(t.total) : money(s.amountSettled);
         await tx.posPayment.create({ data: { id: ev.eventId, billId: bill.id, mode: s.mode, amount, at: s.settledAt } });
       }
-      if (ev.type === "bill.paid") {
+      if (ev.type === "bill.paid" && s) {
         const before = await tx.posPayment.aggregate({ where: { billId: bill.id }, _sum: { amount: true } });
         const fresh = money(s.amountSettled).sub(before._sum.amount ?? 0);
         if (fresh.gt(0)) await tx.posPayment.create({ data: { id: ev.eventId, billId: bill.id, mode: s.mode, amount: fresh, at: s.paidAt ?? occurredAt } });
       }
 
       // A room charge: the chit, posted after this commits.
-      if (s.mode === "ROOM") {
+      if (s?.mode === "ROOM") {
         const chit = await tx.posRoomCharge.findUnique({ where: { billId: bill.id } });
         if (!chit && status === "SETTLED") {
           await tx.posRoomCharge.create({
@@ -428,6 +469,14 @@ export async function receiveBillEvent(prisma: Db, till: RequestTill, body: Bill
         } else if (chit?.state === "WAITING") {
           chitToTry = true;
         }
+      }
+
+      // The till's audit trail: each record once, never changed.
+      if (audit.length > 0) {
+        await tx.posBillAudit.createMany({
+          data: audit.map((a) => ({ id: a.id, billId: bill.id, action: a.action, at: a.at, by: a.by, reason: a.reason, details: a.details, receivedAt: at })),
+          skipDuplicates: true,
+        });
       }
 
       await tx.posBillEvent.create({

@@ -96,7 +96,7 @@ posDeskRouter.post("/pos/room-charges/:billId/take-off", requireActorLevel("L1")
   }
 });
 
-/** A till bill in full, dish by dish. */
+/** A till bill in full, dish by dish, with the till's audit trail. */
 posDeskRouter.get("/pos/bills/:id", requireActorLevel("L1"), async (req, res, next) => {
   try {
     const bill = await prisma.posBill.findUnique({
@@ -104,6 +104,7 @@ posDeskRouter.get("/pos/bills/:id", requireActorLevel("L1"), async (req, res, ne
       include: {
         lines: { orderBy: { position: "asc" } },
         payments: { orderBy: { at: "asc" } },
+        audit: { orderBy: [{ at: "asc" }, { id: "asc" }] },
         outlet: { select: { id: true, code: true, name: true } },
         till: { select: { id: true, name: true } },
         roomCharge: true,

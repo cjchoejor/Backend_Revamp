@@ -201,7 +201,7 @@ function viewOf(c: Chit): ChitView {
     serviceCharge: c.bill.serviceCharge.toFixed(2),
     gst: c.bill.gst.toFixed(2),
     total: c.bill.total.toFixed(2),
-    settledAt: c.bill.settledAt.toISOString(),
+    settledAt: (c.bill.settledAt ?? c.bill.openedAt).toISOString(),
     servedBy: c.bill.servedBy,
     items: c.bill.lines.map((l) => ({ name: l.name, quantity: l.quantity, amount: l.amount.toFixed(2) })),
     folioLineId: c.bill.folioLine?.id ?? null,
@@ -241,7 +241,7 @@ function chargeDescription(c: Chit, eatenOnClosedDay: Date | null): string {
     shown++;
   }
   if (shown < parts.length) items += ` + ${parts.length - shown} more`;
-  const at = hotelClockHm(b.settledAt);
+  const at = hotelClockHm(b.settledAt ?? b.openedAt);
   const when = eatenOnClosedDay ? `eaten ${dayWord(eatenOnClosedDay)} at ${at}` : `at ${at}`;
   const off = b.discount.gt(0) ? `${nu(b.discount)} off` : null;
   return [b.outlet.name, items, off, `bill ${b.id}`, when, `served by ${b.servedBy}`].filter(Boolean).join(" · ");
@@ -380,7 +380,8 @@ export async function tryPostRoomCharge(
   // The day: the hotel day the bill was closed. A day the night audit has closed is posted today,
   // its words keeping the day it was eaten (Policy 61's own advice).
   const today = hotelTodayUtc();
-  let chargeDay = hotelTodayUtc(bill.settledAt);
+  // A room charge comes only from a closed bill, so settledAt is there; openedAt is a backstop.
+  let chargeDay = hotelTodayUtc(bill.settledAt ?? bill.openedAt);
   if (chargeDay.getTime() > today.getTime()) chargeDay = today;
   let eatenOnClosedDay: Date | null = null;
   const audit = await prisma.nightAuditRecord.findUnique({ where: { operatingDate: chargeDay }, select: { runStatus: true } });
