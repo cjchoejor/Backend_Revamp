@@ -8,6 +8,7 @@ import { money, moneyOrDash } from "@/lib/desk/workspace";
 import { useSession } from "@/hooks/use-session";
 import { fmtDate } from "@/lib/ds/format";
 import { getFolioDayLines, getFolioDays, sliceKey, type FolioDay, type FolioSlice } from "@/lib/api/folio-days";
+import { getEntryPosCharges, type PosChit } from "@/lib/api/pos";
 
 /** The line's kind in desk words — the backend's enum code never reaches the screen (2026-09-19). */
 const LINE_TYPE_WORD: Record<string, string> = {
@@ -468,9 +469,40 @@ export function FolioLinesTable({
     placeholderData: (prev) => prev,
   });
   const days = daysRead.data?.folioId === folioId ? daysRead.data.days : [];
+
+  // Restaurant bills paid at the till, or free of charge, for this booking (2026-12-05, operator: show
+  // them in the folio "as status paid"). DISPLAY ONLY: they are not lines of this bill, never in a day's
+  // total, the footer, the balance or any paper — the till's bill is its own tax bill. Read from the
+  // same list as Charges › The bill › Paid at the restaurant.
+  const outletRead = useQuery({
+    queryKey: ["pos-charges", entryId],
+    queryFn: () => getEntryPosCharges(session!, entryId),
+    enabled: !!session && !!entryId,
+    staleTime: 0,
+    refetchInterval: 30_000,
+  });
+  const roomNoOfTab = typeof tab === "object" && "roomId" in tab ? (roomNumberById?.get(tab.roomId) ?? roomTabs.find((r) => r.roomId === tab.roomId)?.roomNumber ?? null) : null;
+  const paidByDay = useMemo(() => {
+    const m = new Map<string, PosChit[]>();
+    for (const c of outletRead.data?.chits ?? []) {
+      if (c.state !== "SETTLED_AT_OUTLET") continue;
+      const inTab =
+        tab === "ALL" ? true : tab === "WHOLE" ? !c.roomNumber : "spaceId" in tab ? false : !!roomNoOfTab && c.roomNumber === roomNoOfTab;
+      if (!inTab) continue;
+      m.set(c.billDay, [...(m.get(c.billDay) ?? []), c]);
+    }
+    return m;
+  }, [outletRead.data, tab, roomNoOfTab]);
+  // Every day with a charge or a restaurant bill paid at the till, newest first.
+  const dayList = useMemo(() => {
+    const byDate = new Map<string, FolioDay | null>(days.map((d) => [d.date, d]));
+    for (const date of paidByDay.keys()) if (!byDate.has(date)) byDate.set(date, null);
+    return [...byDate.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+  }, [days, paidByDay]);
+
   // Which bars are open, per tab: the newest day until the operator says otherwise.
   const [openState, setOpenState] = useState<Record<string, boolean>>({});
-  const isOpen = (date: string) => openState[`${sk}|${date}`] ?? date === days[0]?.date;
+  const isOpen = (date: string) => openState[`${sk}|${date}`] ?? date === dayList[0]?.[0];
   const toggle = (date: string) => setOpenState((s) => ({ ...s, [`${sk}|${date}`]: !isOpen(date) }));
 
   /** The open tab's server-summed split, or null when the backend hasn't sent one. */
@@ -538,7 +570,7 @@ export function FolioLinesTable({
     alignItems: "center",
     gap: 4,
   };
-  const empty = daysRead.isSuccess && days.length === 0;
+  const empty = daysRead.isSuccess && days.length === 0 && paidByDay.size === 0;
   const hasAnything = days.length > 0 || roomTabs.length > 0 || spaceTabs.length > 0 || hasRoomless;
 
   return (
@@ -628,23 +660,36 @@ export function FolioLinesTable({
                   <th style={{ ...th, textAlign: "right" }}>GST</th>
                 </tr>
               </thead>
-              {days.map((d) => (
-                <FolioDayGroup
-                  key={`${sk}|${d.date}`}
-                  entryId={entryId}
-                  folioId={folioId}
-                  slice={slice}
-                  sliceKey={sk}
-                  day={d}
-                  open={isOpen(d.date)}
-                  onToggle={() => toggle(d.date)}
-                  cols={cols}
-                  anyRoom={anyRoom}
-                  showTax={showTax}
-                  targetOf={targetOf}
-                  currency={cur}
-                />
-              ))}
+              {dayList.map(([date, d]) =>
+                d ? (
+                  <FolioDayGroup
+                    key={`${sk}|${date}`}
+                    entryId={entryId}
+                    folioId={folioId}
+                    slice={slice}
+                    sliceKey={sk}
+                    day={d}
+                    open={isOpen(date)}
+                    onToggle={() => toggle(date)}
+                    cols={cols}
+                    anyRoom={anyRoom}
+                    showTax={showTax}
+                    targetOf={targetOf}
+                    currency={cur}
+                    paidAtOutlet={paidByDay.get(date) ?? []}
+                  />
+                ) : (
+                  <OutletOnlyDay
+                    key={`${sk}|${date}`}
+                    date={date}
+                    open={isOpen(date)}
+                    onToggle={() => toggle(date)}
+                    cols={cols}
+                    anyRoom={anyRoom}
+                    paid={paidByDay.get(date) ?? []}
+                  />
+                ),
+              )}
             </table>
           </div>
         )}
@@ -749,12 +794,15 @@ function FolioDayGroup({
   showTax,
   targetOf,
   currency,
+  paidAtOutlet = [],
 }: {
   entryId: string;
   folioId: string;
   slice: FolioSlice;
   sliceKey: string;
   day: FolioDay;
+  /** That day's restaurant bills paid at the till or FOC — shown, never counted. */
+  paidAtOutlet?: PosChit[];
   open: boolean;
   onToggle: () => void;
   cols: number;
@@ -788,9 +836,10 @@ function FolioDayGroup({
             <b>{dayBarWord(day.date)}</b>
             <span className="folio-day-n">
               {day.charges} charge{day.charges === 1 ? "" : "s"}
+              {paidAtOutlet.length ? ` · ${paidAtOutlet.length} paid at the restaurant` : ""}
             </span>
             <span style={{ flex: "1 1 auto" }} />
-            <b className="folio-day-total" title="The day's charges with their service charge and GST">
+            <b className="folio-day-total" title="The day's charges with their service charge and GST (restaurant bills paid at the till are not in it)">
               {money(day.total, currency)}
             </b>
           </button>
@@ -876,6 +925,74 @@ function FolioDayGroup({
           ];
         })
       )}
+      {open ? paidAtOutlet.map((c) => <OutletPaidRow key={c.billId} chit={c} anyRoom={anyRoom} />) : null}
+    </tbody>
+  );
+}
+
+/** "Paid by cash" · "Free of charge (FOC)" — how the till closed it. */
+function outletPaidWord(c: PosChit): string {
+  if (c.paymentStatus === "COMPLIMENTARY" || c.paymentMode === "COMPLIMENTARY") return "Free of charge (FOC)";
+  const how: Record<string, string> = { CASH: "cash", SCAN: "scan (QR)", CARD: "card" };
+  return `Paid by ${how[c.paymentMode ?? ""] ?? (c.paymentMode ?? "").toLowerCase()}`;
+}
+
+/**
+ * A restaurant bill settled at the till, drawn in the bill's table for the desk to see (2026-12-05) —
+ * greyed, marked "not on this bill", its amount in brackets: it is no line of this folio and is in no
+ * total. Its number stands in the Line column, as the till's own.
+ */
+function OutletPaidRow({ chit: c, anyRoom }: { chit: PosChit; anyRoom: boolean }) {
+  const items = c.items.filter((i) => i.quantity > 0).map((i) => `${i.name} ×${i.quantity}`);
+  const what = items.length > 3 ? `${items.slice(0, 3).join(", ")} + ${items.length - 3} more` : items.join(", ");
+  return (
+    <tr data-folio-outlet-paid={c.billId} style={{ background: "var(--cream-2)" }} title="Paid at the restaurant's till — not on this bill and not in its totals">
+      <td style={{ ...td, color: "var(--ink-3)", fontVariantNumeric: "tabular-nums" }}>{c.billId}</td>
+      {anyRoom && <td style={{ ...td, color: "var(--ink-3)" }}>{c.roomNumber ?? "Booking"}</td>}
+      <td style={{ ...td, whiteSpace: "normal", minWidth: 160, color: "var(--ink-3)" }}>
+        {c.outletName} · {c.serviceType} · {what}
+        <span style={{ marginLeft: 8, fontWeight: 700, color: "var(--ok, var(--success, #1e7b45))" }}>{outletPaidWord(c)}</span>
+        <span style={{ marginLeft: 6, fontSize: 10, color: "var(--ink-4)" }}>not on this bill</span>
+      </td>
+      <td style={{ ...td, textAlign: "right", color: "var(--ink-3)", fontStyle: "italic", fontVariantNumeric: "tabular-nums" }}>({money(c.total)})</td>
+      <td style={{ ...td, textAlign: "right", color: "var(--ink-4)" }}>—</td>
+      <td style={{ ...td, textAlign: "right", color: "var(--ink-4)" }}>—</td>
+    </tr>
+  );
+}
+
+/** A day with no charge on the bill but a restaurant bill paid at the till: its bar and that row only. */
+function OutletOnlyDay({
+  date,
+  open,
+  onToggle,
+  cols,
+  anyRoom,
+  paid,
+}: {
+  date: string;
+  open: boolean;
+  onToggle: () => void;
+  cols: number;
+  anyRoom: boolean;
+  paid: PosChit[];
+}) {
+  const Chevron = open ? ChevronDown : ChevronRight;
+  return (
+    <tbody data-folio-day={date} data-outlet-only>
+      <tr>
+        <td colSpan={cols} style={{ padding: 0, borderBottom: "1px solid var(--line-2)", background: open ? "var(--cream)" : "var(--cream-2)" }}>
+          <button type="button" className="folio-day-bar" aria-expanded={open} onClick={onToggle} title={open ? "Fold this day" : "Show this day"}>
+            <Chevron style={{ width: 13, height: 13, flex: "0 0 auto" }} />
+            <b>{dayBarWord(date)}</b>
+            <span className="folio-day-n">
+              no charge · {paid.length} paid at the restaurant
+            </span>
+            <span style={{ flex: "1 1 auto" }} />
+          </button>
+        </td>
+      </tr>
+      {open ? paid.map((c) => <OutletPaidRow key={c.billId} chit={c} anyRoom={anyRoom} />) : null}
     </tbody>
   );
 }

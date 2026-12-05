@@ -30,6 +30,8 @@ export type PosChit = {
   gst: string;
   total: string;
   settledAt: string;
+  /** The hotel day it was closed, YYYY-MM-DD. */
+  billDay: string;
   servedBy: string;
   items: Array<{ name: string; quantity: number; amount: string }>;
   folioLineId: string | null;
