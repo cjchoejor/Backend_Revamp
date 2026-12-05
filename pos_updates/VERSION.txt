@@ -1,8 +1,8 @@
-Legphel POS 3.5.6 (30506)
+Legphel POS 3.5.7 (30507)
 File: app-release.apk, 28.2 MB
-SHA-256: 09d5e97bbd164ab6c6c8911bdface3a67aed7051eb0ed0e8c158db7858cc8436
-Built from POS commit: 6843fde 3.5.6: Stop sending an upload a server refused
-Copied: 2026-12-05T12:16:21.851Z
+SHA-256: 3f4684926527f285a569374e914d755b70970c2d0a31825985b93ad93f0f58a3
+Built from POS commit: f6677f8 3.5.7: Stop sending's question says the refusal once
+Copied: 2026-12-05T12:31:18.103Z
 
 Publish it in the PMS: Admin › Outlets and tills › Till app › Choose the app file › Publish.
 A tablet that has no App update in its Settings (before 3.5) needs it once by cable: tools\install_update.ps1 in the POS folder.
