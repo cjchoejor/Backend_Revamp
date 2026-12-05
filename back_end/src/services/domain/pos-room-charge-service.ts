@@ -177,6 +177,8 @@ export type ChitView = {
   gst: string;
   total: string;
   settledAt: string;
+  /** The hotel day the bill was closed, YYYY-MM-DD (the day its row sits under on the bill). */
+  billDay: string;
   servedBy: string;
   items: Array<{ name: string; quantity: number; amount: string }>;
   folioLineId: string | null;
@@ -212,6 +214,7 @@ function viewOf(c: Chit): ChitView {
     gst: c.bill.gst.toFixed(2),
     total: c.bill.total.toFixed(2),
     settledAt: (c.bill.settledAt ?? c.bill.openedAt).toISOString(),
+    billDay: ymdUtc(c.bill.billDay),
     servedBy: c.bill.servedBy,
     items: c.bill.lines.map((l) => ({ name: l.name, quantity: l.quantity, amount: l.amount.toFixed(2) })),
     folioLineId: c.bill.folioLine?.id ?? null,
