@@ -84,12 +84,21 @@ export function enforceRoomChargeSumMatchesFrozenRateBasis(input: {
    * on the other side of the change.
    */
   compositionAccommodationTotal?: number | null;
+  /**
+   * Every room on the per-room basis is free of charge (2026-12-06, the hotel's ENT-20261205-0009: a
+   * Suite given free from Negotiation could never be settled). The basis then totals 0, and a total of
+   * 0 used to read as "no per-room figures", so the check fell back to the reservation's rate × nights
+   * (Nu 4,500.00, the Suite's own rate, which a free room keeps) against Nu 0.00 on the bill. A zero
+   * basis stands only when the rooms are marked free; a zero on a room not marked free still falls back
+   * to rate × nights, which catches a room whose figures were never filled in.
+   */
+  compositionFreeOfCharge?: boolean;
 }) {
   if (input.skipNumericReconciliation) return;
   const composition =
     input.compositionExpectedTotal != null &&
     Number.isFinite(input.compositionExpectedTotal) &&
-    input.compositionExpectedTotal > 0;
+    (input.compositionExpectedTotal > 0 || (input.compositionExpectedTotal === 0 && input.compositionFreeOfCharge === true));
   if (!composition) {
     if (input.stayNightCount <= 0) return;
     if (!Number.isFinite(input.frozenRatePerNight) || input.frozenRatePerNight < 0) return;
@@ -115,6 +124,12 @@ export function enforceRoomChargeSumMatchesFrozenRateBasis(input: {
   const tol = Math.max(0.01, Math.abs(expected) * input.relativeTolerance);
   void tol;
 
+  if (composition && expected === 0) {
+    throw new PolicyGateBlockedError(
+      "SETTLEMENT_RATE_BASIS_MISMATCH",
+      `The rooms are free of charge, but Nu ${input.totalRoomChargesInStayWindow.toFixed(2)} is charged for them on the bill — put the wrong charge right, then settle`,
+    );
+  }
   throw new PolicyGateBlockedError(
     "SETTLEMENT_RATE_BASIS_MISMATCH",
     composition

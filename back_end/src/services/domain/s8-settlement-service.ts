@@ -323,8 +323,12 @@ export async function initiateSettlement(
     // room-only rate) stays as the legacy-flat fallback.
     const compositionRows = await prisma.roomAssignment.findMany({
       where: { entryId: folio.entryId, frozenSubtotal: { not: null } },
-      select: { roomId: true, frozenSubtotal: true, startDate: true, endDate: true },
+      select: { roomId: true, frozenSubtotal: true, startDate: true, endDate: true, isFoc: true },
     });
+    // Rooms given free of charge carry 0 by design (2026-12-06): each room on the basis is either
+    // priced above 0 or marked free, so an all-free stay reconciles against 0.
+    const compositionFreeOfCharge =
+      compositionRows.length > 0 && compositionRows.every((r) => r.isFoc === true || num(r.frozenSubtotal) > 0);
     const compositionExpectedTotal =
       compositionRows.length > 0
         ? compositionRows.reduce((s, r) => s + num(r.frozenSubtotal), 0)
@@ -361,6 +365,7 @@ export async function initiateSettlement(
       relativeTolerance: 0.02,
       compositionExpectedTotal,
       compositionAccommodationTotal,
+      compositionFreeOfCharge,
     });
   }
 

@@ -56,6 +56,9 @@ const AHEAD = Math.max(SLEPT > 0 ? 0 : 1, Number(arg("--ahead", "4")));
 // stay of ENT-20261122-0003 before its extension. The `--slept` nights end on that check-out; nothing
 // after it is booked, so nothing after it is charged until the stay is extended. `--ahead` is ignored.
 const OVERSTAY = Math.max(0, Number(arg("--overstay", "0")));
+// --foc (2026-12-06): every room given free of charge, as Negotiation's FOC marks it — the rooms' figures 0
+// and marked free, while the reservation keeps the room's own rate (the hotel's ENT-20261205-0009).
+const FOC = argv.includes("--foc");
 const GUEST = arg("--guest", "Early Leaver").trim().split(/\s+/);
 // The house name rule: the last word is the last name, the rest the first (lib/person-name.ts).
 const GUEST_FIRST = (GUEST.length > 1 ? GUEST.slice(0, -1).join(" ") : GUEST[0]) || "Early";
@@ -469,8 +472,9 @@ async function main() {
         data: {
           id: `${P}RA${i === 0 ? "" : i + 1}`, entryId: entry.id, roomId: r.id, assignedBy: staff.id, startDate: checkIn, endDate: checkOut,
           occupantCount: 2, adultCount: 2,
-          frozenSubtotal: perRoomOf(r.id)?.subtotal ?? subtotal,
-          frozenTotal: perRoomOf(r.id)?.total ?? total,
+          frozenSubtotal: FOC ? 0 : (perRoomOf(r.id)?.subtotal ?? subtotal),
+          frozenTotal: FOC ? 0 : (perRoomOf(r.id)?.total ?? total),
+          ...(FOC ? { isFoc: true, serviceChargeApplies: false, gstApplies: false } : {}),
           ...(IN_HOUSE ? { keyIssuedAt: checkIn, keyIssuedBy: staff.id } : {}),
         } as Prisma.RoomAssignmentUncheckedCreateInput,
       });
