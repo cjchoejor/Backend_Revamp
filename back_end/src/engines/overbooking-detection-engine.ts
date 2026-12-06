@@ -1,8 +1,8 @@
 import type { PrismaClient } from "@prisma/client";
-import { HoldState } from "@prisma/client";
 import { requireActiveConfigValue } from "../lib/config-store.js";
-import { committedHoldSpans, reservedClaimEndDate, stillHoldsInventory, type ClaimSpan } from "../lib/entry-inventory-claim.js";
-import { isTolerated, roomMoveTolerance, type ToleratedClaim } from "../lib/room-move-claims.js";
+import { committedHoldSpans, type ClaimSpan } from "../lib/entry-inventory-claim.js";
+import { findRoomBookingConflicts } from "../lib/room-booking-conflicts.js";
+import type { ToleratedClaim } from "../lib/room-move-claims.js";
 
 export type OverbookingResult = {
   overbookingDetected: boolean;
@@ -17,9 +17,9 @@ function rangesOverlap(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date): bool
 }
 
 /**
- * SIG-S4 §5.1 — physical room overcommit: other **PLACED** / **CONFIRMED** holds claiming the same
- * room on the same NIGHTS, vs configured `overbooking.maxAllowedRooms` (extra simultaneous claims
- * allowed per room).
+ * SIG-S4 §5.1 — physical room overcommit: other bookings claiming the same room on the same NIGHTS
+ * (read by `findRoomBookingConflicts`, the search's and the block step's reading — see below), vs
+ * configured `overbooking.maxAllowedRooms` (extra simultaneous claims allowed per room).
  *
  * Judged night by night (2026-09-19). It used to compare the booking's WHOLE stay against every
  * other hold on the booking's FIRST room — so a stay extension that moves the guest out of room
@@ -52,39 +52,31 @@ export async function detectOverbookingForSpans(
   const windowStart = new Date(Math.min(...spans.map((s) => s.startDate.getTime())));
   const windowEnd = new Date(Math.max(...spans.map((s) => s.endDate.getTime())));
 
-  const peers = await prisma.committedHold.findMany({
-    where: {
-      state: { in: [HoldState.PLACED, HoldState.CONFIRMED] },
-      entryId: { not: input.entryId },
-      entry: { ...stillHoldsInventory, checkInDate: { lt: windowEnd }, checkOutDate: { gt: windowStart } },
-    },
-    select: {
-      entryId: true,
-      roomId: true,
-      perNightBreakdown: true,
-      entry: { select: { checkInDate: true, checkOutDate: true, actualCheckOutDate: true } },
-    },
+  // The other bookings' claims, read the way the search, the chart and the block step read them
+  // (2026-12-06, the hotel's ENT-20261125-0003): a reserved booking by the rooms handed out to it,
+  // its block's saved plan only until rooms are handed out; a block only while it is live; a guest
+  // still in, an extension being paid for and a move in progress as the shared finder counts them.
+  // This used to read every PLACED or CONFIRMED block, however old, and never the rooms handed out:
+  // ENT-20261202-0004's block of 2 Dec planned Room 201 for its last night, the desk handed it Room
+  // 301 for the whole stay, and every move into 201 that night was refused as an overbooking of 201
+  // while the chart showed 201 empty and 301 holding two bookings. A plan at Negotiation (a
+  // speculative hold) is still not counted here — it never was.
+  const claims = await findRoomBookingConflicts(prisma, {
+    roomIds: [...new Set(spans.map((s) => s.roomId))],
+    checkIn: windowStart,
+    checkOut: windowEnd,
+    excludeEntryId: input.entryId,
+    tolerate: input.tolerate,
   });
-
-  // A room move's partner is leaving the room this booking is entering — the one claim a move
-  // lets a leg pass over (2026-10-12). A running move is read from its record; a dry run names it.
-  const tolerated = [...(input.tolerate ?? []), ...(await roomMoveTolerance(prisma, input.entryId))];
   const peersByRoom = new Map<string, Set<string>>();
-  for (const p of peers) {
-    const e = p.entry;
-    if (!e?.checkInDate || !e?.checkOutDate) continue;
-    const claimEnd = reservedClaimEndDate(e.checkOutDate, e);
-    for (const theirs of committedHoldSpans(p, { checkIn: e.checkInDate, checkOut: e.checkOutDate })) {
-      const theirEnd = theirs.endDate.getTime() > claimEnd.getTime() ? claimEnd : theirs.endDate;
-      if (theirEnd.getTime() <= theirs.startDate.getTime()) continue;
-      for (const mine of spans) {
-        if (mine.roomId !== theirs.roomId) continue;
-        if (isTolerated(tolerated, { entryId: p.entryId, roomId: mine.roomId })) continue;
-        if (!rangesOverlap(mine.startDate, mine.endDate, theirs.startDate, theirEnd)) continue;
-        const set = peersByRoom.get(mine.roomId) ?? new Set<string>();
-        set.add(p.entryId);
-        peersByRoom.set(mine.roomId, set);
-      }
+  for (const c of claims) {
+    if (c.source === "HOLD" && c.holdKind === "SPECULATIVE") continue;
+    for (const mine of spans) {
+      if (mine.roomId !== c.roomId) continue;
+      if (!rangesOverlap(mine.startDate, mine.endDate, c.startDate, c.endDate)) continue;
+      const set = peersByRoom.get(mine.roomId) ?? new Set<string>();
+      set.add(c.entryId);
+      peersByRoom.set(mine.roomId, set);
     }
   }
 

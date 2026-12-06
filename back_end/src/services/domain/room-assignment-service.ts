@@ -1,7 +1,7 @@
 import { moveBookingToRoomHandedOut } from "./quiet-rooms-service.js";
 import type { PrismaClient } from "@prisma/client";
 import { RoomPhysicalState, Stage } from "@prisma/client";
-import { NotFoundError, ValidationError } from "../../lib/errors.js";
+import { NotFoundError, PolicyGateBlockedError, ValidationError } from "../../lib/errors.js";
 import { requireActiveConfigValue } from "../../lib/config-store.js";
 import { requireDeficientRoomAcknowledgement } from "../../policies/19-deficient-condition/p48-deficient-room-assignment-decision.js";
 import { getTimerEngine } from "../infrastructure/timer-management-service.js";
@@ -16,6 +16,37 @@ import {
   enforceRoomTypeMatchesHoldForAssignment,
 } from "../../policies/01-availability/p01-s5-room-assignment-eligibility-gates.js";
 import { applyBedPlanToAssignedRooms } from "./entry-bed-plan-service.js";
+import { findRoomBookingConflicts } from "../../lib/room-booking-conflicts.js";
+import { dayWord } from "../../lib/plain-words.js";
+
+/** "14 Dec" for one night, "9 Dec to 13 Dec" for several — [start, end) with end the morning after. */
+function nightsWord(start: Date, end: Date): string {
+  const last = new Date(end.getTime() - 86_400_000);
+  return last.getTime() <= start.getTime() ? dayWord(start) : `${dayWord(start)} to ${dayWord(last)}`;
+}
+
+/**
+ * A room is never handed out over another booking's nights (2026-12-06, the hotel's ENT-20261202-0004:
+ * Arrival handed Room 301 out for the whole stay while ENT-20261125-0003 held 301 on its last night, and
+ * the chart drew two bookings in 301 with nothing said). Read with the search's and the block step's own
+ * finder; a plan still at Negotiation does not count, as it does not for the overbooking check.
+ */
+async function enforceRoomFreeForHandOut(
+  prisma: PrismaClient,
+  input: { entryId: string; roomId: string; roomNumber: string; startDate: Date; endDate: Date },
+) {
+  const clash = (
+    await findRoomBookingConflicts(prisma, { roomIds: [input.roomId], checkIn: input.startDate, checkOut: input.endDate, excludeEntryId: input.entryId })
+  ).filter((c) => !(c.source === "HOLD" && c.holdKind === "SPECULATIVE"));
+  if (!clash.length) return;
+  const c = clash[0];
+  const from = c.startDate.getTime() > input.startDate.getTime() ? c.startDate : input.startDate;
+  const to = c.endDate.getTime() < input.endDate.getTime() ? c.endDate : input.endDate;
+  throw new PolicyGateBlockedError(
+    "ROOM_HELD_BY_ANOTHER_BOOKING",
+    `Room ${input.roomNumber} is ${c.guestName ? `${c.guestName}'s` : "another booking's"} (${c.entryId}) on ${nightsWord(from, to)} — it cannot be handed out to this booking for those nights. Move one of the two bookings on the rooms chart first`,
+  );
+}
 
 export type DeficientAck = {
   acknowledgementActorId: string;
@@ -88,6 +119,39 @@ export async function assignRoom(
   // Refused here rather than after the room has moved below.
   if (isDeficient) requireDeficientRoomAcknowledgement(deficientAcknowledgement);
   else if (deficientAcknowledgement) throw new ValidationError("This room has no fault reported — there is nothing to acknowledge");
+
+  if (entry.currentStage === Stage.S5) {
+    // A booking whose plan changes room during the stay is handed out night by night (2026-12-06): one
+    // room for the whole stay dropped the other room's nights — ENT-20261202-0004 was planned in 301,
+    // then 201 on its last night, and was handed 301 to the end, over another booking's night.
+    const plan = await sealedPlanRanges(prisma, entryId);
+    const planRooms = [...new Set(plan.map((r) => r.roomId))];
+    if (planRooms.length > 1 && !opts?.startDate) {
+      const numbers = new Map(
+        (await prisma.room.findMany({ where: { id: { in: planRooms } }, select: { id: true, roomNumber: true } })).map((r) => [r.id, r.roomNumber] as const),
+      );
+      const words = [...plan]
+        .sort((a, b) => a.startDate.getTime() - b.startDate.getTime())
+        .map((r) => `Room ${numbers.get(r.roomId) ?? "?"} on ${nightsWord(r.startDate, r.endDate)}`)
+        .join(", ");
+      throw new PolicyGateBlockedError(
+        "HAND_OUT_BY_NIGHT",
+        `This booking changes room during the stay — ${words}. Hand the rooms out night by night with Assign the rooms, so each room keeps its own nights`,
+      );
+    }
+    if (opts?.reEntryToS1 !== true) {
+      const stayEnd = entry.reservation?.frozenCheckOutDate ?? entry.checkOutDate ?? null;
+      if (stayEnd) {
+        await enforceRoomFreeForHandOut(prisma, {
+          entryId,
+          roomId,
+          roomNumber: room.roomNumber,
+          startDate: opts?.startDate ?? arrivalDate,
+          endDate: opts?.endDate ?? stayEnd,
+        });
+      }
+    }
+  }
 
   // A room other than the one the booking holds: the booking's records move to it first, so the
   // row below freezes the guests and the figures they were priced at.
@@ -197,62 +261,17 @@ export async function assignRoomsFromSealedPerNight(
   entryId: string,
   actorId: string,
 ): Promise<Array<{ id: string; roomId: string; startDate: Date; endDate: Date }>> {
-  const entry = await prisma.entry.findUnique({
-    where: { id: entryId },
-    include: {
-      availabilityConfigs: {
-        where: { sealedAt: { not: null } },
-        orderBy: { sealedAt: "desc" },
-        take: 1,
-      },
-    },
-  });
-  if (!entry) throw new NotFoundError("Entry");
-  const cfg = entry.availabilityConfigs[0];
-  const opt = (cfg?.optionSelected ?? null) as
-    | { perNight?: Array<{ date: string; roomIds: Array<{ roomId: string; isDeficient: boolean }> }> }
-    | null;
-  if (!opt || !Array.isArray(opt.perNight) || opt.perNight.length === 0) return [];
-
-  // Fold: for each roomId that appears in the perNight data, find its contiguous night
-  // ranges. Example: room 201 on Jul 15+16, room 301 on Jul 17 → two ranges:
-  //   room 201: [Jul 15, Jul 17) exclusive-endDate
-  //   room 301: [Jul 17, Jul 18)
-  const nightsByRoom = new Map<string, string[]>();
-  for (const n of opt.perNight) {
-    for (const r of n.roomIds) {
-      if (!nightsByRoom.has(r.roomId)) nightsByRoom.set(r.roomId, []);
-      nightsByRoom.get(r.roomId)!.push(n.date);
-    }
-  }
-
-  const rangesToCreate: Array<{ roomId: string; startDate: Date; endDate: Date }> = [];
-  for (const [roomId, nights] of nightsByRoom) {
-    const sorted = [...new Set(nights)].sort();
-    let runStart = sorted[0];
-    let prev = sorted[0];
-    for (let i = 1; i <= sorted.length; i++) {
-      const next = i < sorted.length ? sorted[i] : null;
-      // Contiguous iff next = prev + 1 day.
-      const prevMs = Date.UTC(Number(prev.slice(0, 4)), Number(prev.slice(5, 7)) - 1, Number(prev.slice(8, 10)));
-      const expected = new Date(prevMs + 86_400_000).toISOString().slice(0, 10);
-      if (next === expected) {
-        prev = next;
-        continue;
-      }
-      // Close the run.
-      const [ys, ms, ds] = runStart.split("-").map(Number);
-      const [ye, me, de] = prev.split("-").map(Number);
-      rangesToCreate.push({
-        roomId,
-        startDate: new Date(Date.UTC(ys, ms - 1, ds)),
-        endDate: new Date(Date.UTC(ye, me - 1, de) + 86_400_000), // exclusive checkout
-      });
-      if (next) {
-        runStart = next;
-        prev = next;
-      }
-    }
+  const rangesToCreate = await sealedPlanRanges(prisma, entryId);
+  if (!rangesToCreate.length) return [];
+  // No room handed out over another booking's nights (2026-12-06) — the rows this booking already has
+  // are its own and never count against it.
+  const numbers = new Map(
+    (await prisma.room.findMany({ where: { id: { in: [...new Set(rangesToCreate.map((r) => r.roomId))] } }, select: { id: true, roomNumber: true } })).map(
+      (r) => [r.id, r.roomNumber] as const,
+    ),
+  );
+  for (const r of rangesToCreate) {
+    await enforceRoomFreeForHandOut(prisma, { entryId, roomId: r.roomId, roomNumber: numbers.get(r.roomId) ?? "?", startDate: r.startDate, endDate: r.endDate });
   }
 
   const created: Array<{ id: string; roomId: string; startDate: Date; endDate: Date }> = [];
@@ -358,4 +377,59 @@ export async function cancelScheduledRoomReadinessSlaForEntry(
     }
   });
   return { cancelled: timers.length } as const;
+}
+
+/**
+ * The booking's sealed plan as room ranges: each room's contiguous nights, [start, end) with end the
+ * morning after (room 201 on 15 and 16 Jul, room 301 on 17 Jul → 201 [15, 17), 301 [17, 18)). Empty
+ * when the plan is not night by night. Read by both hand-outs (2026-12-06).
+ */
+async function sealedPlanRanges(prisma: PrismaClient, entryId: string): Promise<Array<{ roomId: string; startDate: Date; endDate: Date }>> {
+  const entry = await prisma.entry.findUnique({
+    where: { id: entryId },
+    include: {
+      availabilityConfigs: {
+        where: { sealedAt: { not: null } },
+        orderBy: { sealedAt: "desc" },
+        take: 1,
+      },
+    },
+  });
+  if (!entry) throw new NotFoundError("Entry");
+  const cfg = entry.availabilityConfigs[0];
+  const opt = (cfg?.optionSelected ?? null) as
+    | { perNight?: Array<{ date: string; roomIds: Array<{ roomId: string; isDeficient: boolean }> }> }
+    | null;
+  if (!opt || !Array.isArray(opt.perNight) || opt.perNight.length === 0) return [];
+
+  const nightsByRoom = new Map<string, string[]>();
+  for (const n of opt.perNight) {
+    for (const r of n.roomIds) {
+      if (!nightsByRoom.has(r.roomId)) nightsByRoom.set(r.roomId, []);
+      nightsByRoom.get(r.roomId)!.push(n.date);
+    }
+  }
+  const ranges: Array<{ roomId: string; startDate: Date; endDate: Date }> = [];
+  for (const [roomId, nights] of nightsByRoom) {
+    const sorted = [...new Set(nights)].sort();
+    let runStart = sorted[0];
+    let prev = sorted[0];
+    for (let i = 1; i <= sorted.length; i++) {
+      const next = i < sorted.length ? sorted[i] : null;
+      const prevMs = Date.UTC(Number(prev.slice(0, 4)), Number(prev.slice(5, 7)) - 1, Number(prev.slice(8, 10)));
+      const expected = new Date(prevMs + 86_400_000).toISOString().slice(0, 10);
+      if (next === expected) {
+        prev = next;
+        continue;
+      }
+      const [ys, ms, ds] = runStart.split("-").map(Number);
+      const [ye, me, de] = prev.split("-").map(Number);
+      ranges.push({ roomId, startDate: new Date(Date.UTC(ys, ms - 1, ds)), endDate: new Date(Date.UTC(ye, me - 1, de) + 86_400_000) });
+      if (next) {
+        runStart = next;
+        prev = next;
+      }
+    }
+  }
+  return ranges;
 }
