@@ -348,7 +348,10 @@ export function AssignRoomsCard({ entry }: { entry: EntryDetail }) {
 
       <Live>
         {!assigned && entry.currentStage === "S5" ? (
-          multi ? (
+          // Night by night whenever the plan names more than one room (2026-12-06): a one-room booking
+          // whose room changes during the stay was handed its first room for the whole stay, over another
+          // booking's night (the hotel's ENT-20261202-0004). The server refuses the one-room hand-out then.
+          multi || sealedIds.length > 1 ? (
             sealed ? (
               <div className="row-acts" style={{ marginTop: 12, alignItems: "center" }}>
                 <Button className="go" state={assignAll.isPending ? "working" : canWork ? "default" : "inert"} workingLabel="Assigning…" onClick={() => assignAll.mutate()}>
