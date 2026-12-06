@@ -287,6 +287,7 @@ These were written inside feature entries that now live in `docs/claude-notes/` 
 - No ledger line is on two tax invoices in force: a room's own tax invoice carries the lines it was issued with, every other tax invoice what no room's invoice carries (`scopeForTaxInvoice` in `lib/room-tax-invoices.ts`, read inside `buildFinalInvoiceFigures`); a query for "the booking's tax invoice" filters `roomId: null`. *(papers-bills-and-money)*
 - A stay ends at `effectiveCheckOutDate()` (an early departure moves it); never read `checkOutDate` to ask when the stay ends. *(room-change-extension-early-departure-keys)*
 - Whether a night is on a booking's bill is `bookingNightsOnBill` (`s7-night-audit-service.ts`): every room held that night carries its room charge. The move to Check-out and settlement ask it for **every** night of the stay, and the hotel's night-audit record is no proof — a night audited while the booking held no room for it (a stay extended over nights already gone) has a complete record and nothing on the bill. Extend the stay posts its nights already over when it is made. *(hotel-server-fixes-2026-11, 2026-12-04)*
+- Every "is this room someone else's on these nights" reads `findRoomBookingConflicts` (handed-out rooms first, a block's plan only while live) — the search, the block step, the overbooking gate (Policy 41) and Arrival's hand-outs. Never read old blocks' plans directly. *(hotel-server-fixes-2026-11, 2026-12-06)*
 - A trip's papers and totals are only its stays' own figures added up (Decimal); a trip is never priced on its own. *(papers-trips-and-return-stays)*
 - Money through a bank (card, QR, transfer, remittance) carries its bank and journal number, checked by `cleanPaymentBank`. *(papers-bills-and-money)*
 - Puppeteer runs `headless: "shell"`; never `headless: true` (it draws a black window on Windows). *(papers-bills-and-money)*
@@ -316,6 +317,7 @@ These were written inside feature entries that now live in `docs/claude-notes/` 
 | `optionSelectedRoomIds` (`types/api.ts`) | `readOptionSelected` (`lib/option-selected-reader.ts`) |
 | `isTaxCompanion` and the fold (`components/desk/workspace/folio-lines.tsx`) | `classifyFolioLine` and the descriptions (`lib/folio-tax-lines.ts`) |
 | `lib/ds/contact-email.ts` | `cleanContactEmail` (`lib/admin/contact-list.ts`) |
+| Arrival's by-night hand-out when the plan names more than one room (`s5-rooms.tsx`) | `HAND_OUT_BY_NIGHT` (`assignRoom`) |
 | (backend twins) | the Inquiry search and `findRoomBookingConflicts` read the same claims (`lib/entry-inventory-claim.ts`, `guestsStillInClaims` included): if Inquiry offers a room, the hold must accept it |
 
 ## Admin console — the rules (the full history is in [admin-console.md](docs/claude-notes/admin-console.md))
