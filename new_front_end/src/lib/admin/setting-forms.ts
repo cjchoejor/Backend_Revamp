@@ -1524,6 +1524,24 @@ const APPROVALS = page("/admin/approvals", "Who approves", [
   approval("approvals.negotiationChange.roles", "Changing a booking whose quotation went out", "At Negotiation, the dates, rooms or guests changed once the quotation was sent or accepted.", ["L2", "L3"]),
 ]);
 
+// ---- who may see what (2026-12-07; back_end/src/lib/view-access.ts) ------------------------------
+
+const VIEW_ACCESS = page("/admin/pos", "Outlets and tills", [
+  {
+    ...approval("access.posDashboard.roles", "Who sees the POS tab", "", ["L3"]),
+    about: "The POS tab on the desk: the outlets' sales, the dishes ordered most and the tills. An admin always sees it.",
+    form: {
+      kind: "group",
+      label: "",
+      fields: [
+        { kind: "toggle", key: "L1", label: "Front desk", on: "Sees it", off: "Does not" },
+        { kind: "toggle", key: "L2", label: "Front office manager", on: "Sees it", off: "Does not" },
+        { kind: "toggle", key: "L3", label: "General manager", on: "Sees it", off: "Does not" },
+      ],
+    },
+  },
+]);
+
 // ---- lookups -------------------------------------------------------------------------------------
 
 const POLICY_PAGE = { href: "/admin/policies", title: "House rules" };
@@ -1542,6 +1560,7 @@ const ALL: SettingDef[] = [
   ...OTHER,
   ...VIP_CONFIG,
   ...APPROVALS,
+  ...VIEW_ACCESS,
   ...POLICIES.map((p) => ({ ...p, page: POLICY_PAGE.href, pageTitle: POLICY_PAGE.title })),
 ];
 

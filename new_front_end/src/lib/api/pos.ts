@@ -252,3 +252,70 @@ export async function publishPosAppRelease(session: Session, file: File, notes: 
 export function withdrawPosAppRelease(session: Session, id: string) {
   return apiRequest<PosAppRelease>(`/api/admin/pos/app-releases/${encodeURIComponent(id)}/withdraw`, { method: "POST", session, body: {} });
 }
+
+// ── The POS tab (2026-12-07) ─────────────────────────────────────────────────────────────────────
+
+/** A till's state now: WORKING (heard from in the last 10 minutes), QUIET, NOT_PAIRED, OFF. */
+export type PosTillState = "WORKING" | "QUIET" | "NOT_PAIRED" | "OFF";
+
+/** The dashboard for a day or a range: every figure the server's, from the tills' own bills. */
+export type PosDashboard = {
+  from: string;
+  to: string;
+  today: string;
+  outletId: string | null;
+  outlets: Array<{ id: string; code: string; name: string }>;
+  totals: {
+    bills: number;
+    gross: string;
+    discount: string;
+    /** Sales: after discount, before service charge and GST. */
+    net: string;
+    serviceCharge: string;
+    gst: string;
+    total: string;
+    averageBill: string;
+    creditOwed: string;
+    freeBills: number;
+    freeTotal: string;
+    voidedBills: number;
+    voidedTotal: string;
+  };
+  byMode: Array<{ mode: string; words: string; bills: number; total: string; share: string }>;
+  series: { step: "hour" | "day" | "month"; points: Array<{ key: string; label: string; bills: number; net: string }> };
+  items: {
+    mostOrdered: PosDashItem[];
+    topBySales: PosDashItem[];
+    all: PosDashItem[];
+    salesTotal: string;
+  };
+  tills: Array<{
+    id: string;
+    name: string;
+    outletId: string;
+    outletName: string;
+    billPrefix: string;
+    state: PosTillState;
+    lastSeenAt: string | null;
+    appVersion: string | null;
+    deviceName: string | null;
+    bills: number;
+    total: string;
+    lastBillAt: string | null;
+  }>;
+};
+
+export type PosDashItem = { name: string; category: string | null; quantity: number; bills: number; sales: string; salesShare: string };
+
+export function getPosDashboard(session: Session, q: { from: string; to: string; outlet?: string | null }) {
+  const p = new URLSearchParams({ from: q.from, to: q.to });
+  if (q.outlet) p.set("outlet", q.outlet);
+  return apiRequest<PosDashboard>(`/api/pos/dashboard?${p.toString()}`, { session });
+}
+
+/** Who may see what (Admin › Outlets and tills › Who sees POS): this person's answer per area. */
+export type ViewAccess = { areas: Record<"POS_DASHBOARD", { may: boolean; words: string }> };
+
+export function getViewAccess(session: Session) {
+  return apiRequest<ViewAccess>(`/api/lookups/view-access`, { session });
+}

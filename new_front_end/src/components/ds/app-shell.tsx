@@ -31,6 +31,7 @@ import { useHotelClock } from "@/hooks/use-hotel-clock";
 import { useHotelDay } from "@/hooks/use-hotel-day";
 import { useDeskBookings } from "@/hooks/use-desk-data";
 import { useHousekeepingBoard } from "@/hooks/use-housekeeping";
+import { useViewAccess } from "@/hooks/use-view-access";
 import { lockSession, logoutSession } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
 import { attentionItems, forThisPerson, waitingText } from "@/lib/ds/attention";
@@ -165,7 +166,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   // that page like how we have in the stages UI"); the pages under "more" keep the desk's own.
   // Notifications too (2026-11-10, operator: "notification page to have the ui style like how it is in
   // the other stages and pages").
-  const bluePage = MAIN.some((m) => isOn(pathname, m.href)) || isOn(pathname, "/notifications");
+  // The POS tab (2026-12-07): only for those Admin › Outlets and tills › Who sees POS lets in.
+  const viewAccess = useViewAccess();
+  const mainTabs: ReadonlyArray<{ href: string; label: string }> = viewAccess?.POS_DASHBOARD?.may ? [...MAIN, { href: "/pos", label: "POS" }] : MAIN;
+  const bluePage = mainTabs.some((m) => isOn(pathname, m.href)) || isOn(pathname, "/notifications");
   const [secondOpen, setSecondOpen] = useState(false);
   const bell = usePanel();
   const user = usePanel();
@@ -296,7 +300,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="name">LEGPHEL PMS</span>
           </Link>
           <nav className="nav" aria-label="Main">
-            {MAIN.map((m) => (
+            {mainTabs.map((m) => (
               <Link key={m.href} href={m.href} aria-current={isOn(pathname, m.href) ? "page" : undefined}>
                 {m.label}
               </Link>

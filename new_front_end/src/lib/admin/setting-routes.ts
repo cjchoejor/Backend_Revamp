@@ -214,6 +214,13 @@ export function routeFor(session: Session, key: string): SettingRoute {
         invalidates: [["admin", "deficient-categories"]],
         save: (v, notes) => setDeficientCategories(session, v as Array<{ code: string; label: string; isActive?: boolean }>, notes ?? undefined),
       };
+    // Who sees the POS tab (2026-12-07): the desk's top bar reads it again at once.
+    case "access.posDashboard.roles":
+      return {
+        load: async () => ({ value: (await getConfiguration(session, key)).configValue }),
+        invalidates: [["lookups", "view-access"]],
+        save: (configValue, notes) => setConfiguration(session, key, { configValue, notes }),
+      };
     default:
       return {
         load: async () => ({ value: (await getConfiguration(session, key)).configValue }),

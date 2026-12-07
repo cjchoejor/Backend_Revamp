@@ -15,6 +15,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { AdmField } from "@/components/admin/field-title";
+import { SettingsList } from "@/components/admin/settings-list";
 import { Help } from "@/components/ds/help";
 import { PhoneField } from "@/components/ds/phone-field";
 import { useConfirm } from "@/components/providers/dialog-provider";
@@ -97,6 +98,11 @@ export default function AdminPosPage() {
             key: "app",
             label: behind ? `Till app · ${behind} behind` : "Till app",
             content: <TillAppTab releases={releaseList} tills={tillList} loading={releases.isLoading} error={releases.error} />,
+          },
+          {
+            key: "access",
+            label: "Who sees POS",
+            content: <SettingsList groups={[{ title: "The POS tab on the desk", keys: ["access.posDashboard.roles"] }]} />,
           },
         ]}
       />
