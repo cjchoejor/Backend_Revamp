@@ -5,7 +5,7 @@ import { NotFoundError } from "../../lib/errors.js";
 import { requireActorLevel } from "../../middleware/auth.js";
 import { validateBody } from "../../middleware/validate-body.js";
 import { readMenuImage, readOutletMenu } from "../../services/domain/pos-menu-service.js";
-import { posDashboard } from "../../services/domain/pos-dashboard-service.js";
+import { listDashboardBills, posDashboard, readDashboardBill } from "../../services/domain/pos-dashboard-service.js";
 import { enforceMayView } from "../../lib/view-access.js";
 import {
   listChitsForEntry,
@@ -37,6 +37,38 @@ posDeskRouter.get("/pos/dashboard", requireActorLevel("L1"), async (req, res, ne
     const q = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
     res.set("Cache-Control", "no-store");
     res.json(await posDashboard(prisma, { from: q(req.query.from), to: q(req.query.to), outletId: q(req.query.outlet) }));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** The POS tab's Bills (2026-12-07): the bills of a day or a range, one outlet or all; and one in full. */
+posDeskRouter.get("/pos/bills", requireActorLevel("L1"), async (req, res, next) => {
+  try {
+    await enforceMayView(prisma, "POS_DASHBOARD", req.actor?.level);
+    const q = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+    res.set("Cache-Control", "no-store");
+    res.json(
+      await listDashboardBills(prisma, {
+        from: q(req.query.from),
+        to: q(req.query.to),
+        outletId: q(req.query.outlet),
+        kind: q(req.query.kind),
+        mode: q(req.query.mode),
+        find: q(req.query.find),
+        take: Number(q(req.query.take)) || null,
+      }),
+    );
+  } catch (e) {
+    next(e);
+  }
+});
+
+posDeskRouter.get("/pos/bills/:id", requireActorLevel("L1"), async (req, res, next) => {
+  try {
+    await enforceMayView(prisma, "POS_DASHBOARD", req.actor?.level);
+    res.set("Cache-Control", "no-store");
+    res.json(await readDashboardBill(prisma, req.params.id));
   } catch (e) {
     next(e);
   }
