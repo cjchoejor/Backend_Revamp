@@ -1,8 +1,8 @@
-Legphel POS 3.6.0 (30600)
+Legphel POS 3.6.1 (30601)
 File: app-release.apk, 28.2 MB
-SHA-256: eacde80783bb94c021becb2a5505cad5f7281e09716168def9528b051546a628
-Built from POS commit: 0ed29ac 3.6.0: Fetch menu takes an outlet's menu from the PMS, photos too
-Copied: 2026-12-05T13:50:28.686Z
+SHA-256: 017760b6efddccb998a09acec8e0789e59a167acaa606e83a68e10c0c88a5652
+Built from POS commit: d888bcd 3.6.1: a paired till takes its menu and updates from the PMS with bill sending off
+Copied: 2026-12-07T11:21:44.233Z
 
 Publish it in the PMS: Admin › Outlets and tills › Till app › Choose the app file › Publish.
 A tablet that has no App update in its Settings (before 3.5) needs it once by cable: tools\install_update.ps1 in the POS folder.
