@@ -67,7 +67,8 @@ export function rolesInWords(levels: Level[]): string {
   return `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
 }
 
-function levelsFrom(value: unknown, defaults: Level[]): Level[] {
+/** The levels a stored `{ L1, L2, L3 }` lets in, an admin always (also read by lib/view-access.ts). */
+export function levelsFrom(value: unknown, defaults: Level[]): Level[] {
   const stored = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
   const picked = (["L1", "L2", "L3"] as Level[]).filter((l) => (stored && typeof stored[l] === "boolean" ? stored[l] === true : defaults.includes(l)));
   return [...picked, "L4"];

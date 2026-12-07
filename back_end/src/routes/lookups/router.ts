@@ -125,6 +125,15 @@ lookupsRouter.get("/lookups/approvals", L1, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+/** Who may see what (2026-12-07, lib/view-access.ts): the desk shows the POS tab only when `may`. */
+lookupsRouter.get("/lookups/view-access", L1, async (req, res, next) => {
+  try {
+    res.setHeader("Cache-Control", "no-store");
+    const { listViewAccess } = await import("../../lib/view-access.js");
+    res.json({ areas: await listViewAccess(prisma, String(req.actor?.level ?? "L1")) });
+  } catch (e) { next(e); }
+});
+
 /**
  * The fault categories a room or space can be reported under (2026-09-18) — the admin's active
  * list (`deficientCondition.categories`), limited to what the report accepts. The desk carried its

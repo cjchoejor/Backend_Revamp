@@ -1,4 +1,5 @@
 import { APPROVAL_KEYS, approvalRolesProblem } from "../approval-roles.js";
+import { VIEW_ACCESS_KEYS } from "../view-access.js";
 /**
  * ACIG §6.2.25 / §9 — typed validator + ownership registry for keyed configuration.
  *
@@ -149,6 +150,10 @@ export const CONFIG_KEY_REGISTRY: Record<string, ConfigKeyMeta> = {
   // Who may approve what (2026-11-26; lib/approval-roles.ts) — { L1, L2, L3 } true or false, an admin always may.
   ...Object.fromEntries(
     APPROVAL_KEYS.map((k) => [k, own("ConfigurationService", approvalRolesProblem)]),
+  ),
+  // Who may see what (2026-12-07; lib/view-access.ts) — the same { L1, L2, L3 } toggles.
+  ...Object.fromEntries(
+    VIEW_ACCESS_KEYS.map((k) => [k, own("ConfigurationService", approvalRolesProblem)]),
   ),
   // The banks a card, QR, transfer or remittance can go through (2026-11-12; lib/payment-bank.ts).
   "payment.banks": own("FinancialConfigurationService", (value) =>

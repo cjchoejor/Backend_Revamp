@@ -5,6 +5,8 @@ import { NotFoundError } from "../../lib/errors.js";
 import { requireActorLevel } from "../../middleware/auth.js";
 import { validateBody } from "../../middleware/validate-body.js";
 import { readMenuImage, readOutletMenu } from "../../services/domain/pos-menu-service.js";
+import { posDashboard } from "../../services/domain/pos-dashboard-service.js";
+import { enforceMayView } from "../../lib/view-access.js";
 import {
   listChitsForEntry,
   listChitsNeedingTheDesk,
@@ -23,6 +25,21 @@ export const posDeskRouter = Router();
 const actorOf = (req: { actor?: { actorId: string; level: string } }) => ({
   actorId: req.actor!.actorId,
   actorLevel: req.actor!.level as "L1" | "L2" | "L3" | "L4",
+});
+
+/**
+ * The POS tab's dashboard (2026-12-07): sales, how it was paid, the dishes and the tills for a day or a
+ * range, one outlet or all. Only for those Admin › Outlets and tills › Who sees POS lets in.
+ */
+posDeskRouter.get("/pos/dashboard", requireActorLevel("L1"), async (req, res, next) => {
+  try {
+    await enforceMayView(prisma, "POS_DASHBOARD", req.actor?.level);
+    const q = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+    res.set("Cache-Control", "no-store");
+    res.json(await posDashboard(prisma, { from: q(req.query.from), to: q(req.query.to), outletId: q(req.query.outlet) }));
+  } catch (e) {
+    next(e);
+  }
 });
 
 /** A booking's restaurant bills: waiting, posted, refused, voided at the till. */
