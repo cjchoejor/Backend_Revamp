@@ -265,24 +265,20 @@ export type PosDashboard = {
   today: string;
   outletId: string | null;
   outlets: Array<{ id: string; code: string; name: string }>;
-  totals: {
-    bills: number;
-    gross: string;
-    discount: string;
-    /** Sales: after discount, before service charge and GST. */
-    net: string;
-    serviceCharge: string;
-    gst: string;
-    total: string;
-    averageBill: string;
-    creditOwed: string;
-    freeBills: number;
-    freeTotal: string;
-    voidedBills: number;
-    voidedTotal: string;
+  totals: PosDashTotals;
+  /** The same figures for the period before, and which way each moved (the server's, Decimal-exact). */
+  compare: {
+    from: string;
+    to: string;
+    /** "This month" against the same days of last month. */
+    sameDaysOfMonth: boolean;
+    /** A range ending today is set against its period before only up to this moment of its last day. */
+    cutAt: string | null;
+    totals: PosDashTotals;
+    changes: Record<"net" | "total" | "bills" | "averageBill" | "serviceCharge" | "gst" | "discount" | "creditOwed" | "freeTotal" | "voidedTotal", PosChange>;
   };
   byMode: Array<{ mode: string; words: string; bills: number; total: string; share: string }>;
-  series: { step: "hour" | "day" | "month"; points: Array<{ key: string; label: string; bills: number; net: string }> };
+  series: { step: "hour" | "day" | "month"; points: Array<{ key: string; label: string; bills: number; net: string; dir: PosDirection; diff: string; pct: string | null }> };
   items: {
     mostOrdered: PosDashItem[];
     topBySales: PosDashItem[];
@@ -305,12 +301,128 @@ export type PosDashboard = {
   }>;
 };
 
-export type PosDashItem = { name: string; category: string | null; quantity: number; bills: number; sales: string; salesShare: string };
+export type PosDirection = "UP" | "DOWN" | "SAME";
+/** One figure against the period before: `diff` and `pct` unsigned, `dir` which way; `pct` null from nothing. */
+export type PosChange = { previous: string; diff: string; pct: string | null; dir: PosDirection };
+
+export type PosDashTotals = {
+  bills: number;
+  gross: string;
+  discount: string;
+  /** Sales: after discount, before service charge and GST. */
+  net: string;
+  serviceCharge: string;
+  gst: string;
+  total: string;
+  averageBill: string;
+  creditOwed: string;
+  freeBills: number;
+  freeTotal: string;
+  voidedBills: number;
+  voidedTotal: string;
+};
+
+export type PosDashItem = { name: string; category: string | null; quantity: number; bills: number; sales: string; salesShare: string; quantityChange: PosChange; salesChange: PosChange };
 
 export function getPosDashboard(session: Session, q: { from: string; to: string; outlet?: string | null }) {
   const p = new URLSearchParams({ from: q.from, to: q.to });
   if (q.outlet) p.set("outlet", q.outlet);
   return apiRequest<PosDashboard>(`/api/pos/dashboard?${p.toString()}`, { session });
+}
+
+/** The POS tab's Bills: a day's or a range's bills, newest first. Every figure is the bill's own. */
+export type PosBillKind = "SOLD" | "FREE" | "VOIDED";
+export type PosBillRow = {
+  id: string;
+  kind: PosBillKind;
+  kindWords: string;
+  serviceType: string;
+  tableNo: string | null;
+  roomNo: string | null;
+  customerName: string | null;
+  servedBy: string;
+  paymentMode: string | null;
+  paymentWords: string | null;
+  net: string;
+  total: string;
+  amountDue: string;
+  openedAt: string;
+  closedAt: string | null;
+  billDay: string;
+  tillName: string;
+  outletName: string;
+  lines: number;
+  /** The first three dishes: "MOMO (VEG) ×2, Mineral water ×1". */
+  firstLines: string | null;
+  roomChargeState: string | null;
+};
+export type PosBillList = { from: string; to: string; count: number; soldBills: number; soldTotal: string; take: number; bills: PosBillRow[] };
+
+export function listPosBills(
+  session: Session,
+  q: { from: string; to: string; outlet?: string | null; kind?: string | null; mode?: string | null; find?: string | null; take?: number },
+) {
+  const p = new URLSearchParams({ from: q.from, to: q.to });
+  if (q.outlet) p.set("outlet", q.outlet);
+  if (q.kind) p.set("kind", q.kind);
+  if (q.mode) p.set("mode", q.mode);
+  if (q.find) p.set("find", q.find);
+  if (q.take) p.set("take", String(q.take));
+  return apiRequest<PosBillList>(`/api/pos/bills?${p.toString()}`, { session });
+}
+
+export type PosBillFull = {
+  id: string;
+  kind: PosBillKind;
+  kindWords: string;
+  tillName: string;
+  outletName: string;
+  branchName: string | null;
+  serviceType: string;
+  tableNo: string | null;
+  roomNo: string | null;
+  customerName: string | null;
+  customerPhone: string | null;
+  servedBy: string;
+  openedAt: string;
+  settledAt: string | null;
+  paidAt: string | null;
+  voidedAt: string | null;
+  voidReason: string | null;
+  billDay: string;
+  paymentMode: string | null;
+  paymentWords: string | null;
+  figures: {
+    gross: string;
+    discount: string;
+    discountPercent: string | null;
+    net: string;
+    serviceCharge: string;
+    serviceChargePercent: string;
+    gst: string;
+    gstPercent: string;
+    total: string;
+    amountSettled: string;
+    amountDue: string;
+  };
+  lines: Array<{ id: string; name: string; category: string | null; quantity: number; unitPrice: string; amount: string }>;
+  payments: Array<{ id: string; mode: string; words: string; amount: string; at: string }>;
+  roomCharge: {
+    state: string;
+    words: string;
+    waitingWords: string | null;
+    roomNumber: string | null;
+    guestName: string | null;
+    entryId: string | null;
+    postedAt: string | null;
+    note: string | null;
+  } | null;
+  /** The till's own record of what was done to the bill. */
+  record: Array<{ id: string; action: string; words: string; at: string; by: string; reason: string | null }>;
+};
+
+export function getPosBill(session: Session, billId: string) {
+  return apiRequest<PosBillFull>(`/api/pos/bills/${encodeURIComponent(billId)}`, { session });
 }
 
 /** Who may see what (Admin › Outlets and tills › Who sees POS): this person's answer per area. */

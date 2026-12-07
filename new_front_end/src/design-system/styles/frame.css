@@ -3565,21 +3565,62 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 @keyframes nights-missing-in { from { background: rgba(201, 55, 44, 0.12); } to { background: var(--surface, #fff); } }
 
 /* ---- POS tab (2026-12-07): the outlets' sales and tills; charts in pos-charts.tsx ---------------- */
-/* One series per chart, one colour: slot 1 of the validated chart palette (passes contrast on the card). */
-.ds .pos-page { --chart-1: #257de0; --chart-1-on: #1b64ba; --chart-grid: #e7e7e7; }
-.ds .pos-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin: var(--s2) 0 var(--s4); }
-.ds .pos-dates { display: inline-flex; align-items: center; gap: var(--s2); color: var(--ink-2); }
-.ds .pos-dates .date-input { width: 150px; }
+/* Colour carries a meaning, as on a trading screen: green up, red down, grey no change (the status
+   palette's good and critical — always with ▲/▼ and words, so colour is never the only cue); each way of
+   paying keeps one colour, the chart palette's first five slots in a fixed order (validated adjacent). */
+.ds .pos-page {
+  --chart-1: #257de0; --chart-1-on: #1b64ba; --chart-grid: #e7e7e7;
+  --pos-up: #0aac23; --pos-up-on: #078a1c; --pos-down: #dc3c3d; --pos-down-on: #b52f30; --pos-same: #b5b5b5;
+  --m1: #257de0; --m2: #f47230; --m3: #00b894; --m4: #f2a600; --m5: #ee7fac; --m0: #9e9e9e; --m6: #6a4ce2;
+}
+.ds .pos-page .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* The filters: the outlet and the dates are two boxes of their own, each with its name. */
+.ds .pos-filters { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s3); margin: var(--s2) 0 var(--s4); }
+.ds .pos-filters .pf-group { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3) var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+.ds .pos-filters .pf-dates { flex: 1 1 520px; }
+.ds .pos-page .pf-label { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.ds .pos-filters .pf-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.ds .pos-filters .pf-pick { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 var(--s4) 0 var(--s3); border: 1px solid var(--accent); border-bottom-width: 2px; border-radius: 4px; background: var(--surface); color: var(--accent-ink); font: inherit; font-size: var(--t-base); font-weight: 700; cursor: pointer; transition: background-color .12s ease; }
+.ds .pos-filters .pf-pick svg { width: 18px; height: 18px; flex: none; }
+.ds .pos-filters .pf-pick:hover { background: var(--accent-soft); }
+.ds .pos-filters .pf-pick:active { transform: translateY(1px); }
+.ds .pos-filters .pf-pick.on { background: var(--accent); border-color: var(--accent-ink); color: #fff; cursor: default; }
+.ds .pos-filters .pf-range { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s3); padding: var(--s3); background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 6px; }
+.ds .pos-filters .pf-range label { display: flex; flex-direction: column; gap: 4px; font-size: var(--t-sm); font-weight: 700; color: var(--accent-ink); }
+.ds .pos-filters .pf-range .date-input { width: 180px; }
+.ds .pos-filters .pf-range .date-input input { height: 40px; font-size: var(--t-base); font-weight: 600; color: var(--ink); background: var(--surface); border: 1px solid var(--accent); }
+.ds .pos-filters .pf-range .date-input button { color: var(--accent-ink) !important; }
+.ds .pos-filters .pf-days { align-self: center; font-size: var(--t-base); color: var(--accent-ink); }
+
 .ds .pos-body { transition: opacity .15s; }
 .ds .pos-body.refetching { opacity: .6; }
 .ds .pos-sales { display: grid; gap: var(--s4); }
-.ds .pos-hero { display: flex; flex-direction: column; gap: 4px; }
-.ds .pos-hero .ph-value { font-size: 48px; font-weight: 600; line-height: 1.1; color: var(--ink); }
 .ds .pos-page .pt-label { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ink-2); font-size: var(--t-sm); }
 .ds .pos-page .pt-sub { color: var(--ink-3); font-size: var(--t-sm); }
-.ds .pos-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--s3); }
+
+/* The headline: the figure, and beside it which way it went — the card's edge in the same colour. */
+.ds .pos-hero { display: flex; flex-direction: column; gap: 4px; border-left: 4px solid var(--pos-same); }
+.ds .pos-hero.good { border-left-color: var(--pos-up); }
+.ds .pos-hero.bad { border-left-color: var(--pos-down); }
+.ds .pos-hero .ph-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+.ds .pos-hero .ph-value { font-size: 48px; font-weight: 600; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* A move: ▲/▼ and its figure, green when good for the hotel, red when not. */
+.ds .pos-move { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 3px; font-size: 12px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ds .pos-move.good { color: var(--success); background: var(--success-soft); }
+.ds .pos-move.bad { color: var(--danger); background: var(--danger-soft); }
+.ds .pos-move.same { color: var(--ink-2); background: var(--surface-3); font-weight: 600; }
+.ds .pos-move.lg { padding: 4px 10px; font-size: 18px; border-radius: 4px; }
+.ds .pos-move .pm-diff { font-weight: 600; }
+.ds .pos-move-cell.good { color: var(--success); font-weight: 700; }
+.ds .pos-move-cell.bad { color: var(--danger); font-weight: 700; }
+.ds .pos-move-cell.same { color: var(--ink-3); }
+
+.ds .pos-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s3); }
 .ds .pos-tile { display: flex; flex-direction: column; gap: 2px; }
-.ds .pos-tile .pt-value { font-size: 20px; font-weight: 600; color: var(--ink); }
+.ds .pos-tile .pt-value { font-size: 20px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ds .pos-tile .pt-move { display: flex; margin-top: 2px; }
 .ds .pos-tile.warn .pt-value { color: var(--warning); }
 .ds .pos-card .pc-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s3); margin-bottom: var(--s3); }
 .ds .pos-card .pc-head h4 { margin: 0; }
@@ -3588,7 +3629,8 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .ds .pos-more { display: flex; justify-content: center; margin-top: var(--s3); }
 .ds .pos-table .num { font-variant-numeric: tabular-nums; }
 
-/* Columns over time: 24px at most, rounded at the top, square on the baseline, 2px apart. */
+/* Columns over time: 24px at most, rounded at the top, square on the baseline, 2px apart; green when
+   up on the column before, red when down. */
 .ds .pos-chart { margin: 0; }
 .ds .pos-chart .pc-area { display: flex; gap: var(--s2); }
 .ds .pos-chart .pc-ticks { position: relative; width: 48px; flex: none; }
@@ -3599,20 +3641,50 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .ds .pos-chart .pc-cols { position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 2px; }
 .ds .pos-chart .pc-col { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; outline: none; }
 .ds .pos-chart .pc-col:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 4px; }
-.ds .pos-chart .pc-bar { width: 100%; max-width: 24px; background: var(--chart-1); border-radius: 4px 4px 0 0; }
-.ds .pos-chart .pc-col.on .pc-bar { background: var(--chart-1-on); }
+.ds .pos-chart .pc-bar { width: 100%; max-width: 24px; background: var(--pos-same); border-radius: 4px 4px 0 0; transition: background-color .1s; }
+.ds .pos-chart .pc-col.up .pc-bar { background: var(--pos-up); }
+.ds .pos-chart .pc-col.down .pc-bar { background: var(--pos-down); }
+.ds .pos-chart .pc-col.up.on .pc-bar { background: var(--pos-up-on); }
+.ds .pos-chart .pc-col.down.on .pc-bar { background: var(--pos-down-on); }
+.ds .pos-chart .pc-col.same.on .pc-bar { background: #8f8f8f; }
+.ds .pos-chart .pc-col.on { background: rgba(0, 0, 0, .035); border-radius: 4px 4px 0 0; }
 .ds .pos-chart .pc-cap { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 11px; font-weight: 600; color: var(--ink-2); pointer-events: none; }
 .ds .pos-chart .pc-tip { position: absolute; z-index: 3; display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; white-space: nowrap; font-size: 12px; color: var(--ink-2); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, .12); pointer-events: none; }
 .ds .pos-chart .pc-tip b { font-size: 13px; color: var(--ink); }
+.ds .pos-chart .pc-tip .pc-move { font-weight: 700; }
+.ds .pos-chart .pc-tip .pc-move.up { color: var(--success); }
+.ds .pos-chart .pc-tip .pc-move.down { color: var(--danger); }
 .ds .pos-chart .pc-tip.mid { left: 50%; transform: translateX(-50%); }
 .ds .pos-chart .pc-tip.left { left: 0; }
 .ds .pos-chart .pc-tip.right { right: 0; }
 .ds .pos-chart .pc-x { display: flex; gap: 2px; margin-top: 6px; }
 .ds .pos-chart .pc-x span { flex: 1; min-width: 0; text-align: center; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.ds .pos-chart .pc-legend { display: flex; flex-wrap: wrap; gap: var(--s4); margin: var(--s3) 0 0 56px; font-size: var(--t-sm); color: var(--ink-2); }
+.ds .pos-chart .pc-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.ds .pos-page .sw { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 3px; background: var(--pos-same); }
+.ds .pos-page .sw.up { background: var(--pos-up); }
+.ds .pos-page .sw.down { background: var(--pos-down); }
 
-/* Ranked bars: 16px, rounded at the end, the figure at the tip. */
+/* How it was paid: one bar of parts, each way of paying its own colour, then each part named. */
+.ds .pos-share .ps-bar { display: flex; gap: 2px; height: 28px; margin-bottom: var(--s3); }
+.ds .pos-share .ps-part { min-width: 4px; background: var(--m0); transition: opacity .12s; }
+.ds .pos-share .ps-part:first-child { border-radius: 4px 0 0 4px; }
+.ds .pos-share .ps-part:last-child { border-radius: 0 4px 4px 0; }
+.ds .pos-share .ps-part:only-child { border-radius: 4px; }
+.ds .pos-share .ps-part.dim { opacity: .35; }
+.ds .pos-share .ps-legend { display: grid; gap: 2px; }
+.ds .pos-share .ps-row { display: grid; grid-template-columns: 12px 1fr auto 56px; align-items: center; gap: var(--s2); padding: 4px 6px; border-radius: 4px; }
+.ds .pos-share .ps-row.on { background: var(--surface-3); }
+.ds .pos-share .ps-name { min-width: 0; font-size: var(--t-sm); color: var(--ink); font-weight: 600; }
+.ds .pos-share .ps-name small { margin-left: 6px; font-weight: 400; color: var(--ink-3); }
+.ds .pos-share .ps-val { font-size: var(--t-sm); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ds .pos-share .ps-pct { text-align: right; font-size: var(--t-sm); font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.ds .pos-page .m1 { background: var(--m1); } .ds .pos-page .m2 { background: var(--m2); } .ds .pos-page .m3 { background: var(--m3); }
+.ds .pos-page .m4 { background: var(--m4); } .ds .pos-page .m5 { background: var(--m5); } .ds .pos-page .m0 { background: var(--m0); } .ds .pos-page .m6 { background: var(--m6); }
+
+/* Ranked bars: 16px, rounded at the end, the figure at the tip and its move beside it. */
 .ds .pos-bars { display: grid; gap: 6px; }
-.ds .pos-bars .pb-row { display: grid; grid-template-columns: minmax(110px, 36%) 1fr; align-items: center; gap: var(--s2); border-radius: 4px; outline: none; }
+.ds .pos-bars .pb-row { display: grid; grid-template-columns: minmax(110px, 34%) 1fr; align-items: center; gap: var(--s2); border-radius: 4px; outline: none; }
 .ds .pos-bars .pb-row:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 .ds .pos-bars .pb-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-sm); color: var(--ink); }
 .ds .pos-bars .pb-name small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--ink-3); }
@@ -3620,3 +3692,42 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .ds .pos-bars .pb-bar { flex: none; height: 16px; background: var(--chart-1); border-radius: 0 4px 4px 0; }
 .ds .pos-bars .pb-row:hover .pb-bar, .ds .pos-bars .pb-row:focus-visible .pb-bar { background: var(--chart-1-on); }
 .ds .pos-bars .pb-val { white-space: nowrap; font-size: var(--t-sm); font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.ds .pos-bars .pos-move { padding: 0 4px; font-size: 11px; }
+
+/* Bills: the list (a row opens the bill) and the bill itself, in a pop-up at the desk's root. */
+.ds .pos-bill-filters { align-items: flex-end; }
+.ds .pos-bill-filters .pbf-group { display: flex; flex-direction: column; gap: 4px; }
+.ds .pos-bill-filters > .meta { align-self: center; font-weight: 600; color: var(--ink-2); }
+.ds .pos-bills-table { transition: opacity .15s; }
+.ds .pos-bills-table.refetching { opacity: .6; }
+.ds .pos-bills-table .pos-bill-row { cursor: pointer; outline: none; }
+.ds .pos-bills-table .pos-bill-row:hover td { background: var(--surface-3); }
+.ds .pos-bills-table .pos-bill-row:focus-visible td { box-shadow: inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
+.ds .pos-bills-table .pos-bill-no { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ds .pos-bills-table .pos-bill-dishes { max-width: 300px; font-size: var(--t-sm); }
+.ds .pos-bills-table .struck { color: var(--ink-3); text-decoration: line-through; }
+.ds .pos-owed { font-size: var(--t-sm); font-weight: 700; color: var(--warning); }
+.ds .pos-bill { display: grid; gap: var(--s3); }
+.ds .pos-bill .pb-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ds .pos-bill .pb-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2) var(--s4); margin: 0; }
+.ds .pos-bill .pb-facts dt { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); }
+.ds .pos-bill .pb-facts dd { margin: 0; color: var(--ink); }
+.ds .pos-bill .pb-facts .pb-void dd { color: var(--danger); font-weight: 600; }
+.ds .pos-bill .pb-lines .num { font-variant-numeric: tabular-nums; }
+.ds .pos-bill .pb-sums { display: grid; gap: 4px; margin: 0 0 0 auto; width: min(100%, 320px); }
+.ds .pos-bill .pb-sums > div { display: flex; justify-content: space-between; gap: var(--s3); font-variant-numeric: tabular-nums; }
+.ds .pos-bill .pb-sums dt { color: var(--ink-2); }
+.ds .pos-bill .pb-sums dd { margin: 0; color: var(--ink); }
+.ds .pos-bill .pb-sums .pb-total { padding-top: 6px; border-top: 1px solid var(--line); font-size: 17px; font-weight: 700; }
+.ds .pos-bill .pb-sums .pb-total dt { color: var(--ink); }
+.ds .pos-bill .pb-sums .pb-owed dt, .ds .pos-bill .pb-sums .pb-owed dd { color: var(--warning); font-weight: 700; }
+.ds .pos-bill .pb-part { display: grid; gap: 6px; padding-top: var(--s3); border-top: 1px solid var(--line); }
+.ds .pos-bill .pb-part h5 { margin: 0; font-size: var(--t-sm); }
+.ds .pos-bill .pb-state { font-weight: 700; color: var(--ink-2); }
+.ds .pos-bill .pb-state.posted, .ds .pos-bill .pb-state.settled_at_outlet { color: var(--success); }
+.ds .pos-bill .pb-state.waiting { color: var(--warning); }
+.ds .pos-bill .pb-state.refused, .ds .pos-bill .pb-state.withdrawn { color: var(--danger); }
+.ds .pos-bill .pb-row { display: flex; align-items: center; gap: var(--s3); }
+.ds .pos-bill .pb-row > :last-child { margin-left: auto; }
+.ds .pos-bill .pb-record { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: var(--t-sm); }
+.ds .pos-bill .pb-record li { display: grid; grid-template-columns: 150px 1fr; gap: var(--s2); }
