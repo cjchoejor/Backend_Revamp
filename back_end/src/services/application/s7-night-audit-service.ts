@@ -878,6 +878,13 @@ export async function runNightAudit(prisma: PrismaClient, actorId: string, input
   // below is idempotent, the real nightly run then posted nothing for everyone else that night.
   enforceNightAuditOperatingDateEnded({ operatingDate, hotelToday: hotelTodayUtc() });
 
+  // The events on (Stay) put their ended days on their bills first (2026-12-10): a day's halls and
+  // its meals and refreshments, each once (event-posting-service). One that fails is left for the desk.
+  {
+    const { postEndedEventDays } = await import("../domain/event-posting-service.js");
+    await postEndedEventDays(prisma, operatingDate).catch(() => []);
+  }
+
   const existing = await prisma.nightAuditRecord.findUnique({ where: { operatingDate } });
   if (existing) {
     // A rerun posts nothing new for anyone the run already covered (the per-room lookup keeps it

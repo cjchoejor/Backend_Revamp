@@ -14,6 +14,7 @@ import { validateBody } from "../../middleware/validate-body.js";
 import * as ev from "../../services/domain/event-booking-service.js";
 import * as papers from "../../services/domain/event-papers-service.js";
 import { eventPriceListForEntry } from "../../lib/event-price-list.js";
+import { postEventDay } from "../../services/domain/event-posting-service.js";
 
 export const eventsRouter = Router();
 const L1 = requireActorLevel("L1");
@@ -264,3 +265,8 @@ eventsRouter.post(
     } catch (e) { next(e); }
   },
 );
+
+/** A day of the event on the bill — from the day itself on (the night audit does it once the day has ended). */
+eventsRouter.post("/entries/:id/event/post-day", L1, validateBody(z.object({ day: ymd })), async (req, res, next) => {
+  try { res.json(await postEventDay(prisma, actorOf(req), String(req.params.id), req.body.day, "DESK")); } catch (e) { next(e); }
+});

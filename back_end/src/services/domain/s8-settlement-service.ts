@@ -674,7 +674,8 @@ export async function initiateSettlement(
     // shortfall, a direct bill) — what it still owes is then S9's to collect, not a reason to keep
     // the guest's room. Without this, settling the agency's voucher short left the room OCCUPIED
     // and Closed unreachable.
-    if (guestLeaves) {
+    // An event booking (2026-12-10) has no rooms to leave: settling its bill is the whole of it.
+    if (guestLeaves && entry.kind !== "EVENT") {
       await s8CheckoutService.completeCheckoutPhysicalDeparture(tx as unknown as PrismaClient, folio.entryId, actorId);
     }
 

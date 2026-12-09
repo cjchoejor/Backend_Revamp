@@ -38,6 +38,9 @@
  *   F. Cross-links: credit-extension records and interim-linked payments pointing at real rows
  *   G. Billing-summary reconciliation for ACTIVE entries (billed = Σ lines; base+SC+GST = total;
  *      per-room buckets + unassigned = whole)
+ *   A24 (2026-12-10): an event day's hall and programme lines marked posted are on the bill once, at
+ *      their own numbers (rate × units; max(promised, served) × rate), with their SC and GST; an
+ *      event past Stay has every hall day on the bill
  *   H. Global tallies (printed at the end)
  */
 import { evaluateAdvancePaymentCondition } from "../src/services/domain/s3-payment-service.js";
@@ -955,6 +958,52 @@ async function main() {
         if (!left.eq(0)) add("CRITICAL", "A23_TILL_BILL", p.billId, `voided at the till and taken off, yet ${money(left)} of it is still charged`);
       }
     }
+  }
+
+  // A24 (2026-12-10, events and catering): every part of an event day marked posted is on its bill
+  // once, at the figure its own numbers give — a hall at its rate × its units, a programme line at
+  // max(number promised, number served) × its rate — with its service charge and GST; and an event
+  // past Stay has every day of its halls on the bill. Tests the facts, not the posting code.
+  {
+    const allocs = await prisma.spaceAllocation.findMany({
+      where: { postedAt: { not: null }, entry: { kind: "EVENT" } },
+      include: { space: { select: { name: true } }, entry: { select: { id: true, eventProgrammeLines: { select: { eventDate: true, kind: true, cateringItem: { select: { includesHall: true } } } } } } },
+    });
+    const lines = await prisma.eventProgrammeLine.findMany({ where: { postedAt: { not: null } } });
+    const checkPosted = async (tag: string, folioLineId: string | null, expected: Prisma.Decimal) => {
+      if (!folioLineId) {
+        if (expected.gt(0)) add("CRITICAL", "A24_EVENT_POSTING", tag, `marked posted with nothing on the bill, but it comes to ${money(expected)}`);
+        return;
+      }
+      const l = await prisma.folioLine.findUnique({ where: { id: folioLineId } });
+      if (!l) return add("CRITICAL", "A24_EVENT_POSTING", tag, `names bill line ${folioLineId}, which is not on any bill`);
+      if (!D(l.amount).eq(expected)) add("CRITICAL", "A24_EVENT_POSTING", tag, `on the bill at ${money(D(l.amount))} (${l.id}); its numbers give ${money(expected)}`);
+      const comps = await prisma.folioLine.findMany({
+        where: { folioId: l.folioId, chargeDate: l.chargeDate, roomId: null, description: { endsWith: `) on: ${l.description}` } },
+        select: { amount: true, description: true },
+      });
+      const sc = sumMoney(comps.filter((c) => c.description.startsWith(SERVICE_CHARGE_DESCRIPTION_PREFIX)).map((c) => c.amount));
+      const gst = sumMoney(comps.filter((c) => c.description.startsWith(GST_DESCRIPTION_PREFIX)).map((c) => c.amount));
+      const wantSc = D(l.amount).mul(scRate).toDecimalPlaces(2);
+      const wantGst = D(l.amount).add(wantSc).mul(gstRate).toDecimalPlaces(2);
+      if (!sc.eq(wantSc) || !gst.eq(wantGst)) add("CRITICAL", "A24_EVENT_POSTING", tag, `service charge ${money(sc)} and GST ${money(gst)} on the bill; ${money(wantSc)} and ${money(wantGst)} due on ${money(D(l.amount))}`);
+    };
+    for (const a of allocs) {
+      const day = a.eventDate ? a.eventDate.toISOString().slice(0, 10) : "?";
+      const inPackage = a.entry.eventProgrammeLines.some((x) => x.eventDate.getTime() === a.eventDate?.getTime() && x.kind === "DAY_PACKAGE" && x.cateringItem?.includesHall);
+      const units = a.hireKind === "HOURLY" ? D(a.hours ?? 0) : D(1);
+      const expected = inPackage ? D(0) : D(a.rate ?? 0).mul(units).toDecimalPlaces(2);
+      await checkPosted(`${a.entryId} ${a.space.name} ${day}`, a.postedFolioLineId, expected);
+    }
+    for (const l of lines) {
+      const qty = Math.max(l.finalCount ?? l.expected, l.served ?? 0);
+      await checkPosted(`${l.entryId} ${l.name} ${l.eventDate.toISOString().slice(0, 10)}`, l.postedFolioLineId, D(l.rate).mul(qty).toDecimalPlaces(2));
+    }
+    const pastStay = await prisma.spaceAllocation.findMany({
+      where: { postedAt: null, state: { not: "RELEASED" }, entry: { kind: "EVENT", currentStage: { in: ["S8", "S9"] }, status: { notIn: ["CANCELLED", "EXPIRED"] } } },
+      select: { entryId: true, eventDate: true, space: { select: { name: true } } },
+    });
+    for (const a of pastStay) add("CRITICAL", "A24_EVENT_POSTING", `${a.entryId} ${a.space.name}`, `${a.eventDate?.toISOString().slice(0, 10)} is not on the bill, and the event is past Stay`);
   }
 
   const bySeverity: Record<Severity, Finding[]> = { CRITICAL: [], WARN: [], INFO: [] };
