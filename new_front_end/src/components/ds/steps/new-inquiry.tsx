@@ -568,7 +568,11 @@ export function NewInquiryCanvas() {
 
   /* ---------------------------------------------------------------- what stops the save */
   const corpComplete = !needsCorp || (corpRef.trim() !== "" && !!partyContact?.name?.trim());
-  const partyOk = adultsN >= 1 && agesComplete && !exceedsHotel && bedsOk && (allowedRooms.length === 0 || allowedRooms.includes(roomsN));
+  // An event (a hall, 2026-12-10) has no rooms: only how many people, and the day.
+  const isEvent = useType === "EVENT";
+  const partyOk = isEvent
+    ? adultsN >= 1
+    : adultsN >= 1 && agesComplete && !exceedsHotel && bedsOk && (allowedRooms.length === 0 || allowedRooms.includes(roomsN));
   const partyHow =
     adultsN < 1
       ? "at least one adult"
@@ -591,7 +595,7 @@ export function NewInquiryCanvas() {
   const aptCounts = useApartmentCounts(isApartment ? adultsN + childN : 0);
   const aptCountProblem = isApartment && adultsN > 0 ? apartmentCountProblem(aptCount, aptCounts.data ?? null) : null;
   // An apartment's rooms are its apartments', picked on the booking (2026-11-25); how many is asked here.
-  const roomsGuestsSet = partyOk && (isApartment ? !aptProblem && !!aptCount && !aptCountProblem : roomsN >= 1);
+  const roomsGuestsSet = partyOk && (isEvent ? true : isApartment ? !aptProblem && !!aptCount && !aptCountProblem : roomsN >= 1);
 
   const saveBlockers: string[] = [];
   // "What kind of stay" opens unanswered, and the backend refuses a booking without one — so the
@@ -1131,7 +1135,7 @@ export function NewInquiryCanvas() {
                           }}
                         />
                       </>
-                    ) : (
+                    ) : isEvent ? null : (
                     <div className="field">
                       <label>
                         Rooms{roomsN < 1 ? <ReqMark /> : null}
@@ -1226,7 +1230,7 @@ export function NewInquiryCanvas() {
                         childMealPercent={policy?.mealPricing.childPercent ?? null}
                       />
                     </div>
-                    {bedOptions.length && !isApartment ? (
+                    {bedOptions.length && !isApartment && !isEvent ? (
                       <div className="wide field">
                         <label>
                           Beds asked for · optional
@@ -1274,18 +1278,19 @@ export function NewInquiryCanvas() {
                   </div>
                   <div className="field" style={{ marginTop: 12 }}>
                     <label>
-                      The guest&rsquo;s preference · optional
-                      <Help label="About the preference">Kept on the booking, under Guest requests. Notes and to-dos go in its Notes tab.</Help>
+                      {isEvent ? "What the event is" : <>The guest&rsquo;s preference · optional</>}
+                      {isEvent ? null : <Help label="About the preference">Kept on the booking, under Guest requests. Notes and to-dos go in its Notes tab.</Help>}
                     </label>
                     <textarea
                       className="input"
                       rows={2}
                       maxLength={2000}
                       value={notes}
-                      placeholder="e.g. high floor, quiet room, honeymoon — allergic to nuts"
+                      placeholder={isEvent ? "Engagement lunch, board meeting, workshop" : "e.g. high floor, quiet room, honeymoon — allergic to nuts"}
                       onChange={(e) => setNotes(e.target.value)}
                     />
                   </div>
+                  {isEvent ? null : (
                   <div className="row-acts" style={{ marginTop: 10 }}>
                     <Button
                       kind="quiet"
@@ -1311,6 +1316,7 @@ export function NewInquiryCanvas() {
                       Add a return stay
                     </Button>
                   </div>
+                  )}
                 </StepCard>
 
               {/* ------------------------------------------------ the house */}
