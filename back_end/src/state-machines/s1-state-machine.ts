@@ -134,10 +134,15 @@ export async function progressS1ToS2(prisma: PrismaClient, entryId: string, acto
 
   await enforceApartmentForS1Exit(prisma, entry, preferred.optionSelected);
 
-  enforceConferenceSpaceAllocationForS1Exit({
-    useType: String(entry.useType),
-    spaceAllocations: (entry.spaceAllocations as any[]) ?? [],
-  });
+  // A conference's hall is its own event booking now (2026-12-10): a booking of rooms for a
+  // conference no longer waits for a hall at Inquiry — the hall is added with Add an event. An event
+  // booking never comes this way (it moves on its own steps), so the gate is kept for it alone.
+  if (entry.kind === "EVENT") {
+    enforceConferenceSpaceAllocationForS1Exit({
+      useType: String(entry.useType),
+      spaceAllocations: (entry.spaceAllocations as any[]) ?? [],
+    });
+  }
 
   const updated = await prisma.$transaction(async (tx) => {
     const now = new Date();

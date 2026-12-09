@@ -650,6 +650,17 @@ export async function buildEntryBillingSummary(prisma: Db, entryId: string): Pro
     };
   }
 
+  // An event booking (2026-12-10): its total is its own figures (halls and programme, the numbers
+  // billed), never a quotation's figure read as a night's; what is on its bill is that event, not
+  // something added to it.
+  if (entry.kind === "EVENT") {
+    const { eventFigures } = await import("./event-booking-service.js");
+    stayTotalDec = toDecimal((await eventFigures(prisma, entry.id)).totals.total);
+    basis = "COMPOSITION_STAY_TOTAL";
+    perNightAmount = null;
+    addedTotalDec = toDecimal(0);
+  }
+
   // Early departure (2026-08-22): the quotation still prices every booked night, but the guest
   // left early — the stay total the header shows is the basis total LESS the unstayed nights'
   // frozen room totals (the same figures the night audit would have posted), never below zero;
@@ -740,7 +751,7 @@ export async function buildEntryBillingSummary(prisma: Db, entryId: string): Pro
       quotationId: basisQuote?.id ?? null,
       quotationState: basisQuote?.state ?? null,
       segmentNumber: basisQuote?.segmentId ? segmentNumberById.get(basisQuote.segmentId) ?? null : null,
-      nights: earlyDepartureBlock ? earlyDepartureBlock.sleptNights : nights,
+      nights: entry.kind === "EVENT" ? null : earlyDepartureBlock ? earlyDepartureBlock.sleptNights : nights,
       perNightAmount,
       earlyDeparture: earlyDepartureBlock,
       roomsLeaving,
