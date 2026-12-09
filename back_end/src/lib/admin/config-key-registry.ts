@@ -175,6 +175,14 @@ export const CONFIG_KEY_REGISTRY: Record<string, ConfigKeyMeta> = {
   "nightAudit.expectedChargesRules": own("OperationalScheduleService"),
   "checkout.cutoffTime": own("OperationalScheduleService"),
   "checkIn.standardTime": own("OperationalScheduleService", timeOfDay),
+  // Events and catering (2026-12-10): when an event's final numbers are due.
+  "events.finalNumbersDue": own("ConfigurationService", (value: unknown) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return "Open the form and save it again";
+    const v = value as { daysBefore?: unknown; time?: unknown };
+    if (!Number.isInteger(v.daysBefore) || (v.daysBefore as number) < 0 || (v.daysBefore as number) > 60) return "The days before the first day are a whole number from 0 to 60";
+    if (typeof v.time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v.time)) return "The time is not a time — type it as 17:00";
+    return null;
+  }),
   "room_assignment_priority_rules": own("OperationalScheduleService"),
 
   // OTA (OTAConfigurationService)
