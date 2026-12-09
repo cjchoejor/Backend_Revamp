@@ -842,6 +842,14 @@ export function CorrectionDialog({
           <input className="input" value={reason} placeholder="charged twice at the bar" onChange={(e) => setReason(e.target.value)} />
         </div>
       </div>
+      {/* A room charge raised stays a room charge (2026-12-09, the hotel's ENT-20261122-0003: Nu 48,320 of
+          "food" went on a room night and the tax invoice showed it as room). */}
+      {picked && picked.lineType === "ROOM_CHARGE" && Number.isFinite(num) && (mode === "adjust" ? num > 0 : num > Number(picked.amount)) ? (
+        <p className="warn-ink" role="status" data-room-raise style={{ marginTop: 10 }}>
+          <b>This raises a room charge, and it stays a room charge on the bill and the tax invoice.</b> To charge food or anything else, post it
+          as its own charge.
+        </p>
+      ) : null}
     </WideDialog>
     <RefundDialog
       entry={entry}

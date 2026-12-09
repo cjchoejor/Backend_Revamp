@@ -217,6 +217,7 @@ const WORDS: Record<string, string> = {
   "ENTRY.S5.CANCELLED": "Cancelled",
   "ENTRY.S6.CANCELLED": "Cancelled at check-in",
   "HOUSEKEEPING.ROOM_CLEANED": "Room cleaned",
+  "FOLIO.CHARGE_CORRECTED": "A charge corrected",
   "FOLIO.CHARGE_CORRECTED_AFTER_SETTLEMENT": "A charge corrected after the bill was settled",
   "INVOICE.REPLACED": "Tax invoice replaced by a new one",
   "INVOICE.ROOM_INVOICE_ISSUED": "A room's own tax invoice issued",
