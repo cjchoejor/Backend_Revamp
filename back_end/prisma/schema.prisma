@@ -1178,6 +1178,9 @@ model Entry {
   guestProfileId                 String?
   segmentNumber                  Int               @default(1)
   useType                        EntryUseType      @default(LEISURE)
+  /// ROOMS for every stay; EVENT for a hall and its meals and refreshments, its own booking
+  /// under the same enquiry as the rooms (2026-12-10, docs/claude-notes/events-and-catering.md).
+  kind                           EntryKind         @default(ROOMS)
   status                         EntryStatus       @default(ACTIVE)
   currentStage                   Stage             @default(S1)
   /// SIG-S6 — walk-in compressed flow indicator (no prior reservations/H1).
@@ -1392,6 +1395,8 @@ model Entry {
   communications               CommunicationRecord[]
   equipmentAllocations         EquipmentAllocation[]
   commissionDueRecords         CommissionDueRecord[]
+  eventBooking                 EventBooking?
+  eventProgrammeLines          EventProgrammeLine[]
 
   @@index([inquiryId])
   @@index([currentStage, status])
@@ -1617,6 +1622,17 @@ model Space {
   expansionLinks        Json?
   isAvailable           Boolean  @default(true)
   isEventInProgress     Boolean  @default(false)
+  /// The hotel's own rates for this hall (2026-12-10). Null is "not offered that way": a hire
+  /// by the full day, the half day or the hour needs its rate here, or one agreed on the party's
+  /// package, or a price typed on the booking.
+  fullDayRate           Decimal? @db.Decimal(10, 2)
+  halfDayRate           Decimal? @db.Decimal(10, 2)
+  hourlyRate            Decimal? @db.Decimal(10, 2)
+  /// Kept free between two events in this hall (setting up, clearing).
+  turnaroundMinutes     Int      @default(60)
+  /// What comes with the hall, in words: "Projector, sound, 2 microphones, WiFi".
+  comesWith             String?
+  sortOrder             Int      @default(0)
   createdAt             DateTime @default(now())
   updatedAt             DateTime @default(now()) @updatedAt
 
@@ -1658,10 +1674,31 @@ model SpaceAllocation {
   createdAt  DateTime             @default(now())
   createdBy  String
 
+  // === One hall on one day of an event booking (2026-12-10) ===
+  /// The day, at UTC midnight like every stay date; the times are on the hotel's clock.
+  eventDate         DateTime?
+  startTime         String?
+  endTime           String?
+  hireKind          HallHireKind?
+  /// HOURLY: the hours charged (end − start). A day hire is one unit.
+  hours             Decimal?      @db.Decimal(5, 2)
+  people            Int?
+  setupStyle        String?
+  /// The price per unit (day, half day or hour) — from the party's package, the hotel's rate, or
+  /// typed on the booking (rateTyped). A day covered by a day package with the hall in it is 0.
+  rate              Decimal?      @db.Decimal(10, 2)
+  rateTyped         Boolean       @default(false)
+  /// Set once the hire is on the bill (the night audit or the desk's post for that day).
+  postedFolioLineId String?       @unique
+  postedAt          DateTime?
+  releasedAt        DateTime?
+  updatedAt         DateTime      @default(now()) @updatedAt
+
   space Space @relation(fields: [spaceId], references: [id])
-  entry Entry @relation(fields: [entryId], references: [id])
+  entry Entry @relation(fields: [entryId], references: [id], onUpdate: Cascade)
 
   @@index([spaceId, state])
+  @@index([spaceId, eventDate])
   @@map("space_allocations")
   @@schema("public")
 }
@@ -4060,10 +4097,26 @@ model RatePackage {
   createdAt      DateTime  @default(now())
   createdBy      String
 
+  // === Events and catering (2026-12-10, docs/claude-notes/events-and-catering.md) ===
+  /// What this party pays for a hall, per day / half day / hour, on every hall. Null is the
+  /// hotel's own rate (Space.fullDayRate …); 0 is free, as agreed (MoAL: "Conference hall 0").
+  hallFullDayRate Decimal? @db.Decimal(10, 2)
+  hallHalfDayRate Decimal? @db.Decimal(10, 2)
+  hallHourlyRate  Decimal? @db.Decimal(10, 2)
+  /// How this party's event papers print a price: "RATE" (the rate only), "WITH_SC" (the rate and
+  /// with service charge, NCHM) or "WITH_SC_GST" (the rate, with service charge, with GST, MoAL).
+  /// Null prints all three.
+  paperShows      String?
+  /// The period the party's price list was agreed for ("2027 price list"). Informational: the
+  /// desk warns when an event falls outside it; nothing is refused.
+  listValidFrom   DateTime?
+  listValidTo     DateTime?
+
   travelAgent      TravelAgent?              @relation(fields: [travelAgentId], references: [id], onUpdate: Cascade)
   corporateAccount CorporateAccount?         @relation(fields: [corporateAccountId], references: [id], onUpdate: Cascade)
   overrides        RoomTypePackageOverride[]
   inquiries        Inquiry[]
+  cateringItems    CateringItem[]
 
   @@index([scope, effectiveTo])
   @@index([travelAgentId, effectiveTo])
@@ -4830,4 +4883,132 @@ model PosRoomCharge {
   @@index([entryId])
   @@map("room_charges")
   @@schema("pos")
+}
+
+// =====================================================================================
+// Events and catering (2026-12-10) — docs/claude-notes/events-and-catering.md
+// =====================================================================================
+
+enum EntryKind {
+  ROOMS
+  EVENT
+  @@schema("public")
+}
+
+enum CateringItemKind {
+  BREAKFAST
+  LUNCH
+  DINNER
+  REFRESHMENT
+  EXTRA
+  DAY_PACKAGE
+  @@schema("public")
+}
+
+enum CateringUnit {
+  PER_HEAD
+  PER_PIECE
+  @@schema("public")
+}
+
+enum HallHireKind {
+  FULL_DAY
+  HALF_DAY
+  HOURLY
+  @@schema("public")
+}
+
+/// An item on a price list for events: a tea break, a lunch, a bottle of water, a day package.
+/// On a party's package (ratePackageId) it is that party's price and travels with the package's
+/// versions (a save copies the items onto the new version). With ratePackageId null it is the
+/// hotel's own list, which prices everyone without a list of their own. Rates are before service
+/// charge and GST, to the chhertum, as every rate is.
+model CateringItem {
+  id            String           @id @default(uuid())
+  ratePackageId String?
+  kind          CateringItemKind
+  name          String
+  /// What is on it: "Tea and coffee with momo, samosa …". Printed on the event order too.
+  description   String?
+  unit          CateringUnit     @default(PER_HEAD)
+  rate          Decimal          @db.Decimal(10, 2)
+  /// DAY_PACKAGE only: what one price a head covers, in words, and whether the hall is in it.
+  covers        String[]         @default([])
+  includesHall  Boolean          @default(false)
+  sortOrder     Int              @default(0)
+  isActive      Boolean          @default(true)
+  createdAt     DateTime         @default(now())
+  createdBy     String
+  updatedAt     DateTime         @updatedAt
+
+  ratePackage    RatePackage?         @relation(fields: [ratePackageId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  programmeLines EventProgrammeLine[]
+
+  @@index([ratePackageId, isActive])
+  @@map("catering_items")
+  @@schema("public")
+}
+
+/// The event part of an EVENT booking: what it is, how many, what the team must know.
+model EventBooking {
+  entryId             String    @id
+  title               String
+  people              Int
+  /// Equipment and set-up asked for ("Projector and screen, 2 microphones").
+  needs               String?
+  /// For the kitchen and the hall team ("6 vegetarian, banner on the back wall").
+  teamNotes           String?
+  /// This booking's own time for the final numbers; null is the hotel's setting
+  /// (events.finalNumbersDue).
+  finalNumbersDueAt   DateTime?
+  finalNumbersGivenAt DateTime?
+  finalNumbersGivenBy String?
+  startedAt           DateTime?
+  /// The event order's newest version (0 = none made yet).
+  orderVersion        Int       @default(0)
+  createdAt           DateTime  @default(now())
+  createdBy           String
+  updatedAt           DateTime  @updatedAt
+
+  entry Entry @relation(fields: [entryId], references: [id], onUpdate: Cascade)
+
+  @@map("event_bookings")
+  @@schema("public")
+}
+
+/// One item of an event's programme on one day: "10:30 Morning refreshments × 40 at 220.00".
+/// Billed at the number promised (the final number, else the number expected), more if more
+/// were served — max(promised, served) × rate — posted once, the night the day ends.
+model EventProgrammeLine {
+  id                String           @id @default(uuid())
+  entryId           String
+  eventDate         DateTime
+  time              String?
+  cateringItemId    String?
+  kind              CateringItemKind
+  name              String
+  unit              CateringUnit     @default(PER_HEAD)
+  /// "Everyone", "Guests staying", "2 bottles each".
+  forWhom           String?
+  expected          Int
+  finalCount        Int?
+  served            Int?
+  rate              Decimal          @db.Decimal(10, 2)
+  /// A rate typed on the booking keeps its price; otherwise it follows the price list until the
+  /// event is quoted.
+  rateTyped         Boolean          @default(false)
+  notes             String?
+  sortOrder         Int              @default(0)
+  postedFolioLineId String?          @unique
+  postedAt          DateTime?
+  createdAt         DateTime         @default(now())
+  createdBy         String
+  updatedAt         DateTime         @updatedAt
+
+  entry        Entry         @relation(fields: [entryId], references: [id], onUpdate: Cascade)
+  cateringItem CateringItem? @relation(fields: [cateringItemId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([entryId, eventDate])
+  @@map("event_programme_lines")
+  @@schema("public")
 }

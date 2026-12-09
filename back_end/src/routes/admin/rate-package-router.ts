@@ -34,6 +34,13 @@ const savePackageSchema = z.object({
   rateIsTaxInclusive: z.boolean().optional(),
   isDefault: z.boolean().optional(),
   notes: z.string().trim().max(1000).optional().nullable(),
+  // Events and catering (2026-12-10): absent keeps the prior version's value.
+  hallFullDayRate: rate,
+  hallHalfDayRate: rate,
+  hallHourlyRate: rate,
+  paperShows: z.enum(["RATE", "WITH_SC", "WITH_SC_GST"]).optional().nullable(),
+  listValidFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Valid from is not a date").optional().nullable(),
+  listValidTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Valid to is not a date").optional().nullable(),
 });
 
 const overrideSchema = z.object({

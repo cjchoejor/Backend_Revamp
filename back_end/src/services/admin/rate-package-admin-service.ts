@@ -36,7 +36,28 @@ export type RatePackageInput = {
   rateIsTaxInclusive?: boolean;
   isDefault?: boolean;
   notes?: string | null;
+  // === Events and catering (2026-12-10). Absent (undefined) keeps the prior version's value. ===
+  /** What the party pays for a hall: null = the hotel's own rate, 0 = free, else the agreed rate. */
+  hallFullDayRate?: DecimalInput | null;
+  hallHalfDayRate?: DecimalInput | null;
+  hallHourlyRate?: DecimalInput | null;
+  /** How the party's event papers print a price (PAPER_SHOWS). */
+  paperShows?: string | null;
+  /** The period the price list was agreed for, YYYY-MM-DD. */
+  listValidFrom?: string | null;
+  listValidTo?: string | null;
 };
+
+/** How a party's event papers print a price: the rate only; with service charge; with SC and GST. */
+export const PAPER_SHOWS = ["RATE", "WITH_SC", "WITH_SC_GST"] as const;
+
+const HALL_FIELDS = ["hallFullDayRate", "hallHalfDayRate", "hallHourlyRate"] as const;
+
+function ymdDate(v: string | null | undefined, what: string): Date | null {
+  if (v == null || v === "") return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new ValidationError(`${what} is not a date`);
+  return new Date(`${v}T00:00:00.000Z`);
+}
 
 /** Exactly one of these, or neither for the house COMMON package. */
 export type PackageOwner = { travelAgentId?: string | null; corporateAccountId?: string | null };
@@ -80,7 +101,10 @@ export async function listPackages(prisma: PrismaClient, owner: PackageOwner) {
       OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }],
     },
     orderBy: [{ isDefault: "desc" }, { name: "asc" }],
-    include: { overrides: { include: { roomType: { select: { code: true, name: true } } } } },
+    include: {
+      overrides: { include: { roomType: { select: { code: true, name: true } } } },
+      cateringItems: { where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
+    },
   });
   return rows.map((p) => ({ ...p, planCheck: plansAgainstMeals(p) }));
 }
@@ -90,7 +114,7 @@ export async function listPackageHistory(prisma: PrismaClient, owner: PackageOwn
   return prisma.ratePackage.findMany({
     where: ownerWhere(owner),
     orderBy: [{ name: "asc" }, { effectiveFrom: "desc" }],
-    include: { overrides: true },
+    include: { overrides: true, cateringItems: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] } },
   });
 }
 
@@ -128,14 +152,20 @@ export async function savePackage(
     Prisma.Decimal | null
   >;
   if (rates.roomBaseRate == null) throw new ValidationError("Type the room rate");
+  if (input.paperShows != null && !(PAPER_SHOWS as readonly string[]).includes(input.paperShows)) {
+    throw new ValidationError("Say how their papers show a price: the rate, with service charge, or with service charge and GST");
+  }
+  const validFrom = input.listValidFrom === undefined ? undefined : ymdDate(input.listValidFrom, "Valid from");
+  const validTo = input.listValidTo === undefined ? undefined : ymdDate(input.listValidTo, "Valid to");
+  if (validFrom && validTo && validTo < validFrom) throw new ValidationError("The price list's end date is before its start date");
 
   return prisma.$transaction(async (tx) => {
     const now = new Date();
     const prior = input.packageId
-      ? await tx.ratePackage.findFirst({ where: { ...ownerWhere(owner), id: input.packageId }, include: { overrides: true } })
+      ? await tx.ratePackage.findFirst({ where: { ...ownerWhere(owner), id: input.packageId }, include: { overrides: true, cateringItems: { where: { isActive: true } } } })
       : await tx.ratePackage.findFirst({
           where: { ...ownerWhere(owner), name, effectiveTo: null },
-          include: { overrides: true },
+          include: { overrides: true, cateringItems: { where: { isActive: true } } },
           orderBy: { effectiveFrom: "desc" },
         });
     if (input.packageId && !prior) throw new NotFoundError("RatePackage");
@@ -171,6 +201,12 @@ export async function savePackage(
         apRate: rates.apRate,
         currency: input.currency?.trim() || prior?.currency || "BTN",
         rateIsTaxInclusive: input.rateIsTaxInclusive ?? prior?.rateIsTaxInclusive ?? false,
+        hallFullDayRate: input.hallFullDayRate === undefined ? prior?.hallFullDayRate ?? null : dec(input.hallFullDayRate),
+        hallHalfDayRate: input.hallHalfDayRate === undefined ? prior?.hallHalfDayRate ?? null : dec(input.hallHalfDayRate),
+        hallHourlyRate: input.hallHourlyRate === undefined ? prior?.hallHourlyRate ?? null : dec(input.hallHourlyRate),
+        paperShows: input.paperShows === undefined ? prior?.paperShows ?? null : input.paperShows,
+        listValidFrom: validFrom === undefined ? prior?.listValidFrom ?? null : validFrom,
+        listValidTo: validTo === undefined ? prior?.listValidTo ?? null : validTo,
         effectiveFrom: now,
         notes: input.notes?.trim() || null,
         createdBy: actorId,
@@ -185,6 +221,28 @@ export async function savePackage(
       await tx.roomTypePackageOverride.create({
         data: { ratePackageId: created.id, roomTypeId: o.roomTypeId, roomBaseRate: o.roomBaseRate, notes: o.notes, createdBy: actorId },
       });
+    }
+
+    // The price list's event items travel with the version too (2026-12-10). An event not yet
+    // quoted follows the new version's items; a quoted one keeps its lines' prices.
+    const itemMoved = new Map<string, string>();
+    for (const it of prior?.cateringItems ?? []) {
+      const copy = await tx.cateringItem.create({
+        data: {
+          ratePackageId: created.id, kind: it.kind, name: it.name, description: it.description, unit: it.unit,
+          rate: it.rate, covers: it.covers, includesHall: it.includesHall, sortOrder: it.sortOrder, createdBy: actorId,
+        },
+      });
+      itemMoved.set(it.id, copy.id);
+    }
+    if (itemMoved.size) {
+      const lines = await tx.eventProgrammeLine.findMany({
+        where: { cateringItemId: { in: [...itemMoved.keys()] }, postedFolioLineId: null, entry: { quotations: { none: {} } } },
+        select: { id: true, cateringItemId: true },
+      });
+      for (const l of lines) {
+        await tx.eventProgrammeLine.update({ where: { id: l.id }, data: { cateringItemId: itemMoved.get(l.cateringItemId!)! } });
+      }
     }
 
     /**
@@ -234,7 +292,11 @@ export async function savePackage(
       });
     }
 
-    const changed = RATE_FIELDS.filter((f) => String(prior?.[f] ?? "") !== String(rates[f] ?? ""));
+    const changed: string[] = RATE_FIELDS.filter((f) => String(prior?.[f] ?? "") !== String(rates[f] ?? ""));
+    for (const f of HALL_FIELDS) if (String(prior?.[f] ?? "") !== String(created[f] ?? "")) changed.push(f);
+    if ((prior?.paperShows ?? null) !== created.paperShows) changed.push("paperShows");
+    if (String(prior?.listValidFrom ?? "") !== String(created.listValidFrom ?? "")) changed.push("listValidFrom");
+    if (String(prior?.listValidTo ?? "") !== String(created.listValidTo ?? "")) changed.push("listValidTo");
     await writeAdminAuditEvent(tx, {
       actorId,
       eventType: prior ? "ADMIN.RATE_PACKAGE_VERSION_CREATED" : "ADMIN.RATE_PACKAGE_CREATED",
@@ -249,12 +311,14 @@ export async function savePackage(
         renamedFrom,
         changedFields: changed,
         overridesCarriedForward: prior?.overrides.length ?? 0,
+        eventItemsCarriedForward: itemMoved.size,
+        hallRates: { from: prior ? HALL_FIELDS.map((f) => prior[f]?.toString() ?? null) : null, to: HALL_FIELDS.map((f) => created[f]?.toString() ?? null) },
         bookingsFollowing,
         bookingsKept,
       },
     });
 
-    const saved = await tx.ratePackage.findUniqueOrThrow({ where: { id: created.id }, include: { overrides: true } });
+    const saved = await tx.ratePackage.findUniqueOrThrow({ where: { id: created.id }, include: { overrides: true, cateringItems: { where: { isActive: true } } } });
     return { ...saved, planCheck: plansAgainstMeals(saved), bookingsFollowing, bookingsKept, renamedFrom };
   });
 }

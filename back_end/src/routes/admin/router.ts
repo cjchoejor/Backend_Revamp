@@ -35,6 +35,7 @@ import { adminHouseTariffRouter } from "./house-tariff-router.js";
 import { adminApartmentRouter } from "./apartment-router.js";
 import { adminTimerHealthRouter } from "./timer-health-router.js";
 import { adminPosRouter } from "./pos-router.js";
+import { adminCateringRouter } from "./catering-router.js";
 
 export const adminRouter = Router();
 
@@ -67,6 +68,8 @@ adminRouter.use(adminTravelAgentRouter);
 adminRouter.use(adminCorporateAccountRouter);
 adminRouter.use(adminRatePackageRouter);
 adminRouter.use(adminHouseTariffRouter);
+// Events and catering: price-list items (2026-12-10).
+adminRouter.use(adminCateringRouter);
 adminRouter.use(adminApartmentRouter);
 adminRouter.use(adminTimerHealthRouter);
 // Outlets & tills: the restaurant tills (2026-12-04).
