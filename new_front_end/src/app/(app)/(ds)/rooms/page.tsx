@@ -16,6 +16,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { Button, Dialog, EmptyState, ROOM_STANDING_WORD, RoomSwatch, RoomTile, Tabs, type RoomPhysical, type RoomStanding } from "@/design-system";
 import { RoomChartView } from "@/components/ds/rooms/room-chart";
 import { ChartGuideButton } from "@/components/ds/rooms/chart-guide";
+import { HallsDiaryView } from "@/components/ds/rooms/halls-diary";
 import { LoadFailed, LoadingBlock } from "@/components/ds/ui";
 import { DeficiencyPanel } from "@/components/deficiency/deficiency-panel";
 import { useDeskBookings, useRoomsList } from "@/hooks/use-desk-data";
@@ -99,7 +100,7 @@ const BED_WORD: Record<string, string> = { KING: "King", TWIN: "Twin", QUEEN: "Q
 
 type Target = { kind: "room"; id: string; label: string } | { kind: "space"; id: string; label: string };
 
-type RoomsView = "tonight" | "chart";
+type RoomsView = "tonight" | "chart" | "halls";
 const VIEW_KEY = "desk:rooms-view";
 
 // The view lives in the address, so the page reads search params — Next wants that under Suspense.
@@ -131,15 +132,15 @@ function RoomsPageBody() {
   useEffect(() => {
     try {
       const v = localStorage.getItem(VIEW_KEY);
-      if (v === "chart" || v === "tonight") setRemembered(v);
+      if (v === "chart" || v === "tonight" || v === "halls") setRemembered(v);
     } catch {
       /* private mode — the address decides */
     }
   }, []);
   const asked = params.get("view");
-  const view: RoomsView = asked === "chart" || asked === "tonight" ? asked : (remembered ?? "tonight");
+  const view: RoomsView = asked === "chart" || asked === "tonight" || asked === "halls" ? asked : (remembered ?? "tonight");
   const pickView = (v: string) => {
-    const next = v === "chart" ? "chart" : "tonight";
+    const next: RoomsView = v === "chart" ? "chart" : v === "halls" ? "halls" : "tonight";
     try {
       localStorage.setItem(VIEW_KEY, next);
     } catch {
@@ -244,6 +245,7 @@ function RoomsPageBody() {
           items={[
             { id: "tonight", label: "Room cards" },
             { id: "chart", label: "Chart" },
+            { id: "halls", label: "Halls" },
           ]}
           selected={view}
           onSelect={pickView}
@@ -258,6 +260,8 @@ function RoomsPageBody() {
 
       {view === "chart" ? (
         <RoomChartView onOpenRoom={(r) => setTarget({ kind: "room", id: r.id, label: `Room ${r.roomNumber}` })} />
+      ) : view === "halls" ? (
+        <HallsDiaryView onReport={(h) => setTarget({ kind: "space", id: h.id, label: h.name })} />
       ) : rooms.error && !rooms.data ? (
         <LoadFailed what="the rooms" onRetry={() => void rooms.refetch()} />
       ) : rooms.isLoading ? (

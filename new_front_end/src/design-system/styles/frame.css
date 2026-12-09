@@ -3745,3 +3745,27 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .ds .pkg-total { font-size: var(--t-lead); }
 .ds .pkg-foot { display: grid; gap: var(--s2); justify-items: end; width: 100%; }
 .ds .pkg-foot-acts { display: flex; gap: var(--s2); justify-content: flex-end; }
+
+/* ===== Rooms › Halls — which hall is taken when (2026-12-10, docs/claude-notes/events-and-catering.md) ===== */
+.ds .hall-diary { display: grid; gap: var(--s2); margin-top: var(--s3); min-width: 0; }
+.ds .hall-diary-bar { display: flex; gap: var(--s1); align-items: center; flex-wrap: wrap; }
+.ds .hall-diary-bar .date-input { width: 150px; }
+.ds .hall-diary-grid { display: grid; border: 1px solid var(--rs-line); border-radius: 6px; overflow-x: auto; background: #fff; }
+.ds .hall-diary-grid > div { border-right: 1px solid var(--rs-line); border-bottom: 1px solid var(--rs-line); padding: 6px; min-height: 64px; }
+.ds .hd-corner, .ds .hd-day { background: var(--rs-head); min-height: 0 !important; font-weight: 600; font-size: 13px; text-align: center; }
+.ds .hd-day.today, .ds .hd-cell.today { background: var(--rs-today-col); }
+.ds .hd-hall { background: var(--rs-head); display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.ds .hd-flag.bad { color: var(--rs-bad); font-weight: 600; font-size: 12px; }
+.ds .hd-cell { display: flex; flex-direction: column; gap: 4px; }
+.ds .hd-bk { display: grid; gap: 1px; border-radius: 4px; padding: 4px 6px; font-size: 12px; text-decoration: none; color: inherit; border: 1px solid transparent; }
+.ds .hd-bk:hover { filter: brightness(0.97); }
+.ds .hd-bk .hd-time { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ds .hd-bk .hd-who { opacity: 0.8; }
+.ds .hd-bk.conf { background: var(--rs-res-bg); color: var(--rs-res-tx); box-shadow: inset 3px 0 0 var(--rs-res-tx); }
+.ds .hd-bk.held { background: var(--rs-held-bg); color: var(--rs-held-tx); box-shadow: inset 3px 0 0 var(--rs-held-line); }
+.ds .hd-bk.asked { background: #fff; color: var(--rs-pick-tx); border: 1px dashed var(--rs-pick-line); }
+.ds .hall-legend { display: flex; gap: var(--s3); flex-wrap: wrap; font-size: 13px; }
+.ds .hall-legend .lg { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
+.ds .hall-legend .lg.conf { background: var(--rs-res-bg); box-shadow: inset 3px 0 0 var(--rs-res-tx); }
+.ds .hall-legend .lg.held { background: var(--rs-held-bg); box-shadow: inset 3px 0 0 var(--rs-held-line); }
+.ds .hall-legend .lg.asked { background: #fff; border: 1px dashed var(--rs-pick-line); }

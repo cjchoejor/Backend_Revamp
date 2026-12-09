@@ -486,18 +486,27 @@ export async function updateAdminRoom(
   return apiRequest(`/api/admin/rooms/${id}`, { method: "PATCH", session, body });
 }
 
+export type SpaceAdmin = {
+  id: string; code: string; name: string; spaceType: string; capacity: number; isAvailable: boolean; isDeficient?: boolean;
+  /** The hotel's own rates for the hall (2026-12-10); null = not offered that way. */
+  fullDayRate?: string | null; halfDayRate?: string | null; hourlyRate?: string | null;
+  turnaroundMinutes?: number; comesWith?: string | null; sortOrder?: number;
+};
+export type SpaceTermsInput = Partial<{
+  name: string; capacity: number; isAvailable: boolean;
+  fullDayRate: number | string | null; halfDayRate: number | string | null; hourlyRate: number | string | null;
+  turnaroundMinutes: number; comesWith: string | null; sortOrder: number;
+}>;
+
 export async function listSpaces(session: Session) {
-  return apiRequest<{
-    items: Array<{ id: string; code: string; name: string; spaceType: string; capacity: number; isAvailable: boolean; isDeficient?: boolean }>;
-    count: number;
-  }>("/api/admin/spaces", { session });
+  return apiRequest<{ items: SpaceAdmin[]; count: number }>("/api/admin/spaces", { session });
 }
 
 export async function createSpace(session: Session, body: { code: string; name: string; spaceType?: string; capacity?: number }) {
   return apiRequest("/api/admin/spaces", { method: "POST", session, body });
 }
 
-export async function updateSpace(session: Session, id: string, body: Partial<{ name: string; capacity: number; isAvailable: boolean }>) {
+export async function updateSpace(session: Session, id: string, body: SpaceTermsInput) {
   return apiRequest(`/api/admin/spaces/${id}`, { method: "PATCH", session, body });
 }
 

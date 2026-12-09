@@ -5,6 +5,7 @@ import { Help } from "@/components/ds/help";
 import { SubTabs } from "@/components/ds/steps/kit";
 import { useSession } from "@/hooks/use-session";
 import { EventItemsEditor } from "@/components/admin/event-items-editor";
+import { HallsEditor } from "@/components/admin/halls-editor";
 
 /**
  * Events and catering (2026-12-10, docs/claude-notes/events-and-catering.md): the hotel's own list
@@ -33,6 +34,7 @@ export default function AdminEventsPage() {
           param="tab"
           tabs={[
             { key: "list", label: "Hotel's list", content: <EventItemsEditor ratePackageId={null} whose="the hotel's list" /> },
+            { key: "halls", label: "Halls", content: <HallsEditor /> },
           ]}
         />
       </Suspense>
