@@ -30,6 +30,7 @@ import { adminRouter } from "./admin/router.js";
 import { incidentsAndLostFoundRouter } from "./incidents-and-lost-found/router.js";
 import { deficientConditionsRouter } from "./deficient-conditions/router.js";
 import { lookupsRouter } from "./lookups/router.js";
+import { eventsRouter } from "./events/router.js";
 import { backflowsRouter } from "./backflows/router.js";
 import { documentsRouter } from "./documents/router.js";
 import { communicationsRouter } from "./communications/router.js";
@@ -113,6 +114,8 @@ apiRouter.use(bookingNotesRouter);
 apiRouter.use(roomMovesRouter);
 apiRouter.use(guestBookingsRouter);
 apiRouter.use(housekeepingRouter);
+// Halls, event bookings, and their meals and refreshments (2026-12-10).
+apiRouter.use(eventsRouter);
 apiRouter.use("/desk", deskRouter);
 // Phone notifications for the asks waiting for a person (2026-12-01).
 apiRouter.use(pushRouter);

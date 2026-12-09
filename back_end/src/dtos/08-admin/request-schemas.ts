@@ -204,12 +204,24 @@ export const updateRoomRequestSchema = z.object({
   blockedReason: z.string().optional().nullable(),
 });
 
+/** A hall's own rates and terms (2026-12-10): a rate left null is not offered that way. */
+const hallRate = z.union([z.number().nonnegative(), z.string().regex(/^\d+(\.\d{1,2})?$/, "The rate is not an amount")]).optional().nullable();
+const hallTerms = {
+  fullDayRate: hallRate,
+  halfDayRate: hallRate,
+  hourlyRate: hallRate,
+  turnaroundMinutes: z.coerce.number().int().min(0).max(24 * 60).optional(),
+  comesWith: z.string().trim().max(300).optional().nullable(),
+  sortOrder: z.coerce.number().int().min(0).max(1000).optional(),
+};
+
 export const createSpaceRequestSchema = z.object({
   code: z.string().min(1),
   name: z.string().min(1),
   spaceType: z.string().optional(),
   capacity: z.coerce.number().int().nonnegative().optional(),
   defaultCapacity: z.coerce.number().int().nonnegative().optional(),
+  ...hallTerms,
 });
 
 export const updateSpaceRequestSchema = z.object({
@@ -217,6 +229,7 @@ export const updateSpaceRequestSchema = z.object({
   spaceType: z.string().optional(),
   capacity: z.coerce.number().int().nonnegative().optional(),
   isAvailable: z.boolean().optional(),
+  ...hallTerms,
 });
 
 // --- Commercial / workflow / templates -----------------------------------

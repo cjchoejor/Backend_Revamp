@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import { InventoryClaimState, RoomPhysicalState, SpaceAllocationState } from "@prisma/client";
+import { InventoryClaimState, Prisma, RoomPhysicalState, SpaceAllocationState } from "@prisma/client";
 import { NotFoundError, ValidationError } from "../../lib/errors.js";
 import { getActiveConfigEntry } from "../../lib/config-store.js";
 import { getRegistryPolicy } from "../../lib/policy-registry-runtime.js";
@@ -548,12 +548,52 @@ export async function updateRoom(
 }
 
 export async function listSpaces(prisma: PrismaClient) {
-  return prisma.space.findMany({ orderBy: { code: "asc" } });
+  return prisma.space.findMany({ orderBy: [{ sortOrder: "asc" }, { code: "asc" }] });
 }
+
+/** A hall's own rates and terms (2026-12-10): null rate = not offered that way. */
+export type SpaceRatesInput = Partial<{
+  fullDayRate: number | string | null;
+  halfDayRate: number | string | null;
+  hourlyRate: number | string | null;
+  turnaroundMinutes: number;
+  comesWith: string | null;
+  sortOrder: number;
+}>;
+
+function hallMoney(v: number | string | null | undefined, what: string): Prisma.Decimal | null | undefined {
+  if (v === undefined) return undefined;
+  if (v === null || v === "") return null;
+  const d = new Prisma.Decimal(v);
+  if (d.isNegative()) throw new ValidationError(`${what} cannot be below zero`);
+  if (!d.toDecimalPlaces(2).equals(d)) throw new ValidationError(`${what} has more than two decimals — the smallest amount is Nu 0.01`);
+  return d;
+}
+
+function hallTerms(input: SpaceRatesInput) {
+  return {
+    fullDayRate: hallMoney(input.fullDayRate, "The full-day rate"),
+    halfDayRate: hallMoney(input.halfDayRate, "The half-day rate"),
+    hourlyRate: hallMoney(input.hourlyRate, "The hourly rate"),
+    turnaroundMinutes: input.turnaroundMinutes,
+    comesWith: input.comesWith === undefined ? undefined : input.comesWith?.trim() || null,
+    sortOrder: input.sortOrder,
+  };
+}
+
+/** What an audit line keeps of a hall: the fields an admin changes, as words and figures. */
+const hallSnapshot = (s: {
+  name: string; capacity: number; isAvailable: boolean; fullDayRate: Prisma.Decimal | null; halfDayRate: Prisma.Decimal | null;
+  hourlyRate: Prisma.Decimal | null; turnaroundMinutes: number; comesWith: string | null;
+}) => ({
+  name: s.name, capacity: s.capacity, isAvailable: s.isAvailable,
+  fullDayRate: s.fullDayRate?.toFixed(2) ?? null, halfDayRate: s.halfDayRate?.toFixed(2) ?? null, hourlyRate: s.hourlyRate?.toFixed(2) ?? null,
+  turnaroundMinutes: s.turnaroundMinutes, comesWith: s.comesWith,
+});
 
 export async function createSpace(
   prisma: PrismaClient,
-  input: { code: string; name: string; spaceType?: string; capacity?: number; defaultCapacity?: number },
+  input: { code: string; name: string; spaceType?: string; capacity?: number; defaultCapacity?: number } & SpaceRatesInput,
   actorId: string,
 ) {
   const code = input.code.trim();
@@ -570,6 +610,7 @@ export async function createSpace(
         defaultCapacity: input.defaultCapacity ?? input.capacity ?? 0,
         seatingConfigurations: [],
         isAvailable: true,
+        ...Object.fromEntries(Object.entries(hallTerms(input)).filter(([, v]) => v !== undefined)),
       },
     });
     await writeAdminAuditEvent(tx, {
@@ -578,7 +619,7 @@ export async function createSpace(
       entityType: "Space",
       entityId: created.id,
       operation: "CREATE",
-      payload: { code, name },
+      payload: { code, ...hallSnapshot(created) },
     });
     return created;
   });
@@ -617,11 +658,12 @@ export async function deleteSpace(prisma: PrismaClient, id: string, actorId: str
 export async function updateSpace(
   prisma: PrismaClient,
   id: string,
-  input: Partial<{ name: string; spaceType: string; capacity: number; isAvailable: boolean }>,
+  input: Partial<{ name: string; spaceType: string; capacity: number; isAvailable: boolean }> & SpaceRatesInput,
   actorId: string,
 ) {
   const existing = await prisma.space.findUnique({ where: { id } });
   if (!existing) throw new NotFoundError("Space");
+  const terms = hallTerms(input);
 
   return prisma.$transaction(async (tx) => {
     const updated = await tx.space.update({
@@ -631,6 +673,7 @@ export async function updateSpace(
         spaceType: input.spaceType?.trim(),
         capacity: input.capacity,
         isAvailable: input.isAvailable,
+        ...terms,
       },
     });
     await writeAdminAuditEvent(tx, {
@@ -639,7 +682,11 @@ export async function updateSpace(
       entityType: "Space",
       entityId: id,
       operation: "UPDATE",
-      payload: { fieldsChanged: Object.keys(input).filter((k) => (input as Record<string, unknown>)[k] !== undefined) },
+      payload: {
+        fieldsChanged: Object.keys(input).filter((k) => (input as Record<string, unknown>)[k] !== undefined),
+        from: hallSnapshot(existing),
+        to: hallSnapshot(updated),
+      },
     });
     return updated;
   });
