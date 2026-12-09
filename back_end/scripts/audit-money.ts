@@ -254,7 +254,16 @@ async function main() {
       }
       const corrOfOrig = corrections.filter((ch) => ch.description.startsWith(`${CORRECTION_LINE_PREFIX}${origId}:`));
       const famNet = D(orig.amount).add(sumMoney(corrOfOrig.map((c) => c.amount)));
-      const taxLines = companions.filter((c) => companionBaseDescription(c.description) === orig.description && (c.roomId ?? null) === (orig.roomId ?? null));
+      // Each tax line tied to its own night (2026-12-09): every night of a stay is worded alike ("Night audit
+      // room charge · Room 5051"), so matching on the wording alone summed every night's taxes against one
+      // corrected night and warned on a correct bill. The charge's own taxes share its date; a correction's
+      // share the correction's date and are posted with it.
+      const taxLines = companions.filter((c) => {
+        if (companionBaseDescription(c.description) !== orig.description || (c.roomId ?? null) !== (orig.roomId ?? null)) return false;
+        if (!isCorrectionCompanionDescription(c.description)) return ymd(c.chargeDate) === ymd(orig.chargeDate);
+        // Posted in the correction's own transaction, a few milliseconds after it.
+        return corrOfOrig.some((k) => ymd(k.chargeDate) === ymd(c.chargeDate) && c.postedAt.getTime() >= k.postedAt.getTime() && c.postedAt.getTime() - k.postedAt.getTime() < 5000);
+      });
       const scSum = sumMoney(taxLines.filter((c) => classifyFolioLine(c) === "SERVICE_CHARGE").map((c) => c.amount));
       const gstSum = sumMoney(taxLines.filter((c) => classifyFolioLine(c) === "GST").map((c) => c.amount));
       // Rate: what the original's own companion states; families with no tax lines are exempt.

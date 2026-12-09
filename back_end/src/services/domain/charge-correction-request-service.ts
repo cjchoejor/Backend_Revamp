@@ -274,6 +274,7 @@ export async function decideChargeCorrection(
   };
   const posted = await correctCharge(prisma, entry.folio!.id, actor.actorId, body, {
     actorLevel: actor.actorLevel,
+    cause: "FOM_ASK",
     onPostedTx: async (tx, line, outcome) => {
       const done = await tx.chargeCorrectionRequest.updateMany({
         where: { id: row.id, status: "REQUESTED" },

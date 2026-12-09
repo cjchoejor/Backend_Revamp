@@ -565,13 +565,19 @@ export async function reconcileTonightPostedAhead(
     const cand = candidates.find((c) => c.lineType === line.lineType && c.description === line.description);
     const target = round2(toDecimal(cand ? cand.amount : 0));
     if (net.equals(target)) continue;
-    await correctCharge(prisma, folioId, input.actorId, {
-      entryId: entry.id,
-      originalFolioLineId: line.id,
-      reason: input.reason,
-      correctToAmount: Number(target),
-      correctionDate: ymd,
-    });
+    await correctCharge(
+      prisma,
+      folioId,
+      input.actorId,
+      {
+        entryId: entry.id,
+        originalFolioLineId: line.id,
+        reason: input.reason,
+        correctToAmount: Number(target),
+        correctionDate: ymd,
+      },
+      { cause: "NIGHT_PUT_RIGHT" },
+    );
     corrected.push({ lineId: line.id, from: Number(net), to: Number(target) });
   }
 

@@ -700,7 +700,7 @@ export async function takeOffVoidedChit(prisma: Db, actor: { actorId: string; ac
       line.folioId,
       actor.actorId,
       { entryId: c.entryId, originalFolioLineId: line.id, reason, correctToAmount: 0, correctionDate: ymdUtc(hotelTodayUtc()) },
-      { actorLevel: actor.actorLevel, onPostedTx: async (tx, correction) => record(tx, { correctionLineId: correction.id }) },
+      { actorLevel: actor.actorLevel, cause: "TILL_VOID", onPostedTx: async (tx, correction) => record(tx, { correctionLineId: correction.id }) },
     );
   } else {
     await askChargeCorrection(prisma, actor, { entryId: c.entryId, originalLineId: line.id, mode: "SET_NET", value: 0, reason });

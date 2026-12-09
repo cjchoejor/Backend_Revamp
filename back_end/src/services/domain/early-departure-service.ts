@@ -798,13 +798,19 @@ export async function recordEarlyDeparture(
           rentErrors.push(`Room ${r.roomNumber ?? ""}: the rent from ${c.periodFrom} is not on the bill to put right`);
           continue;
         }
-        const out = await correctCharge(prisma, folioId, actor.actorId, {
-          entryId,
-          originalFolioLineId: line.id,
-          reason: `Left early — the rent for the nights stayed${c.owedWords ? `: ${c.owedWords}` : ""}`,
-          correctToAmount: c.owedNet,
-          correctionDate: figures.departureDate,
-        });
+        const out = await correctCharge(
+          prisma,
+          folioId,
+          actor.actorId,
+          {
+            entryId,
+            originalFolioLineId: line.id,
+            reason: `Left early — the rent for the nights stayed${c.owedWords ? `: ${c.owedWords}` : ""}`,
+            correctToAmount: c.owedNet,
+            correctionDate: figures.departureDate,
+          },
+          { actorLevel: actor.actorLevel, cause: "EARLY_DEPARTURE" },
+        );
         rentCorrected.push({ roomNumber: r.roomNumber, periodFrom: c.periodFrom, from: c.postedNet, to: c.owedNet, lineId: (out as { id?: string } | null)?.id ?? null });
       } catch (e) {
         rentErrors.push(e instanceof Error ? e.message : String(e));

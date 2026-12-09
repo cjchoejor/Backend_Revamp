@@ -281,6 +281,43 @@ export async function buildHistoryFacts(
     if (keep.length) facts[id] = keep;
   };
 
+  // A correction's own words (2026-12-09) — from its History record, or read off the bill's lines for a
+  // correction made before corrections had one.
+  const KIND: Record<string, string> = { ROOM_CHARGE: "a room charge", F_AND_B: "food and beverage", SERVICE: "a service", OTHER: "other", CREDIT_NOTE: "a credit note" };
+  const CAUSE: Record<string, string> = {
+    FOM_ASK: "Asked at the desk, made by the FOM",
+    NIGHT_PUT_RIGHT: "Put right after the stay was changed that day",
+    EARLY_DEPARTURE: "From the early departure",
+    TILL_VOID: "A restaurant till voided its bill",
+  };
+  const lineShort = (id: unknown) => (typeof id === "string" ? /-(L\d+)$/.exec(id)?.[1] ?? id : null);
+  const signed = (v: unknown) => {
+    const n = Number(v);
+    if (!Number.isFinite(n) || Math.abs(n) < 0.005) return null;
+    return `${n < 0 ? "−" : "+"}${money(Math.abs(n))}`;
+  };
+  const correctionWords = (c: {
+    charge: unknown; originalLineId: unknown; chargeDate: unknown; lineType: unknown; roomId: unknown;
+    before: unknown; delta: unknown; after: unknown; serviceCharge: unknown; gst: unknown; reason: unknown; cause: unknown;
+  }) => {
+    const d = Number(c.delta);
+    const sc = signed(c.serviceCharge);
+    const gst = signed(c.gst);
+    return [
+      [typeof c.charge === "string" ? c.charge : "A charge", [lineShort(c.originalLineId), day(c.chargeDate)].filter(Boolean).join(", ")].filter(Boolean).join(" · "),
+      c.before != null && c.after != null && Number.isFinite(d)
+        ? `${money(c.before)} → ${money(c.after)} (${d < 0 ? "down" : "up"} ${money(Math.abs(d))}), before service charge and GST`
+        : null,
+      sc || gst ? [sc ? `Service charge ${sc}` : null, gst ? `GST ${gst}` : null].filter(Boolean).join(" · ") : null,
+      typeof c.lineType === "string" && KIND[c.lineType] ? `On the bill as ${KIND[c.lineType]}${roomList([c.roomId]) ? ` for ${roomList([c.roomId])}` : ""}` : null,
+      c.reason ? `Why: "${String(c.reason)}"` : null,
+      typeof c.cause === "string" && CAUSE[c.cause] ? CAUSE[c.cause] : null,
+    ];
+  };
+  const correctionsRecorded = new Set(
+    events.filter((e) => e.eventType === "FOLIO.CHARGE_CORRECTED").map((e) => String((e.payload as { correctionLineId?: unknown } | null)?.correctionLineId ?? "")),
+  );
+
   // Oldest first, so an intake change can say what it changed from.
   const ordered = [...events].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
   const stayChangers = new Set(["ENTRY.INTAKE_UPDATED", "ENTRY.STAY_DATES_CHANGED", "ENTRY.NEGOTIATION_CONFIGURATION_AMENDED", "ENTRY.EARLY_DEPARTURE_RECORDED", "ENTRY.ROOM_CHANGED"]);
@@ -633,13 +670,18 @@ export async function buildHistoryFacts(
         ]);
         break;
       // A charge corrected after the bill was settled (2026-11-26).
+      // Every correction (2026-12-09): which charge, before → after, its taxes, why, and what made it.
+      case "FOLIO.CHARGE_CORRECTED":
+        put(ev.id, correctionWords(p as never));
+        break;
       case "FOLIO.CHARGE_CORRECTED_AFTER_SETTLEMENT": {
         const vr = Array.isArray(p.voucherReduced) ? (p.voucherReduced as Array<{ amount: number }>) : [];
         const rd = p.refundDue as { amount?: number; payerName?: string } | null;
         const ir = Array.isArray(p.invoicesReplaced) ? (p.invoicesReplaced as Array<{ oldRef: string; newId: string }>) : [];
+        const ownRecord = correctionsRecorded.has(String(p.correctionLineId ?? ""));
         put(ev.id, [
-          p.delta != null ? `Net ${Number(p.delta) < 0 ? "down" : "up"} by ${money(Math.abs(Number(p.delta)))}, its service charge and GST with it` : null,
-          p.reason ? `Why: "${String(p.reason)}"` : null,
+          !ownRecord && p.delta != null ? `Net ${Number(p.delta) < 0 ? "down" : "up"} by ${money(Math.abs(Number(p.delta)))}, its service charge and GST with it` : null,
+          !ownRecord && p.reason ? `Why: "${String(p.reason)}"` : null,
           p.payer ? `On ${String(p.payer)}'s share` : null,
           ...vr.map((v) => `The agency's voucher reduced by ${money(v.amount)}`),
           rd?.amount ? `To refund: ${money(rd.amount)} to ${rd.payerName ?? "the payer"}` : null,
@@ -749,8 +791,14 @@ export async function buildHistoryFacts(
   // ---- acts with no record of their own ----
   const extra: HistoryExtra[] = [];
   const staffIds = new Set<string>();
-  const lines = (entry.folio?.lines ?? []).filter(
+  const allLines = entry.folio?.lines ?? [];
+  const isCorrection = (l: { description: string }) => l.description.startsWith("Correction for ");
+  // A correction made before corrections had a History record (2026-12-09): read off the bill's lines —
+  // a room night's correction included, which the charges below leave out.
+  const oldCorrections = allLines.filter((l) => isCorrection(l) && !correctionsRecorded.has(l.id));
+  const lines = allLines.filter(
     (l) =>
+      !isCorrection(l) &&
       !l.nightAuditRecordId &&
       // A restaurant till's bill has its own record (POS.ROOM_CHARGE_POSTED), worded above.
       !l.posBillId &&
@@ -760,6 +808,7 @@ export async function buildHistoryFacts(
       l.lineType !== "ROOM_CHARGE",
   );
   for (const l of lines) staffIds.add(l.postedBy);
+  for (const l of oldCorrections) staffIds.add(l.postedBy);
   const transitions = entry.folio
     ? await prisma.billingModelTransitionRecord.findMany({
         where: { folioId: entry.folio.id, folioLineId: null },
@@ -808,6 +857,34 @@ export async function buildHistoryFacts(
       l.roomId ? `For ${roomList([l.roomId])}` : null,
       l.billingModel ? `Goes to: ${l.billingModel === "GUEST_PAY" ? "the guest" : partyName ?? "the account"}` : null,
     ]);
+  }
+  for (const l of oldCorrections) {
+    const id = `line-${l.id}`;
+    const originalId = /^Correction for (\S+):/.exec(l.description)?.[1] ?? null;
+    const original = originalId ? allLines.find((x) => x.id === originalId) ?? null : null;
+    const reason = l.description.replace(/^Correction for \S+:\s*/, "");
+    const earlier = allLines.filter((x) => x.description.startsWith(`Correction for ${originalId}:`) && x.postedAt.getTime() < l.postedAt.getTime());
+    const before = original ? earlier.reduce((a, x) => a + Number(x.amount), Number(original.amount)) : null;
+    const sameAct = (prefix: string) =>
+      original ? allLines.filter((x) => x.postedAt.getTime() === l.postedAt.getTime() && x.description === `${prefix} ${original.description}`).reduce((a, x) => a + Number(x.amount), 0) : 0;
+    extra.push(base(id, "FOLIO.CHARGE_CORRECTED", l.postedAt, l.postedBy, l.stage, { correctionLineId: l.id }));
+    put(
+      id,
+      correctionWords({
+        charge: original?.description ?? null,
+        originalLineId: originalId,
+        chargeDate: original?.chargeDate ?? null,
+        lineType: l.lineType,
+        roomId: l.roomId,
+        before: before != null ? before.toFixed(2) : null,
+        delta: Number(l.amount).toFixed(2),
+        after: before != null ? (before + Number(l.amount)).toFixed(2) : null,
+        serviceCharge: sameAct("Service charge correction on:"),
+        gst: sameAct("Sales tax correction on:"),
+        reason,
+        cause: null,
+      }),
+    );
   }
   for (const t of transitions) {
     const id = `payer-${t.id}`;

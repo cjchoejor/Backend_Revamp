@@ -313,8 +313,15 @@ export async function initiateSettlement(
 
   const folioLines = await prisma.folioLine.findMany({
     where: { folioId },
-    select: { chargeDate: true, lineType: true, amount: true },
+    select: { id: true, chargeDate: true, lineType: true, amount: true },
   });
+  // The desk's own corrections (and the FOM's on the desk's ask), from their History records (2026-12-09).
+  const deskCorrectionIds = new Set(
+    (await prisma.traceEvent.findMany({ where: { entryId: folio.entryId, eventType: "FOLIO.CHARGE_CORRECTED" }, select: { payload: true } }))
+      .map((e) => e.payload as { correctionLineId?: unknown; cause?: unknown } | null)
+      .filter((p) => p && (p.cause === "DESK" || p.cause === "FOM_ASK") && typeof p.correctionLineId === "string")
+      .map((p) => p!.correctionLineId as string),
+  );
   if (entry.reservation && settlementCheckOut) {
     const stayNights = listStayNightOperatingDatesUtc(entry.reservation.frozenCheckInDate, settlementCheckOut);
     // Per-room composition basis (2026-08-17): when the assignments carry frozen composition
@@ -361,6 +368,13 @@ export async function initiateSettlement(
         entry.reservation.frozenCheckInDate,
         settlementCheckOut,
       ),
+      totalRoomChargesBeforeDeskCorrections: deskCorrectionIds.size
+        ? sumRoomChargesInStayWindowUtc(
+            folioLines.filter((l) => !deskCorrectionIds.has(l.id)),
+            entry.reservation.frozenCheckInDate,
+            settlementCheckOut,
+          )
+        : undefined,
       skipNumericReconciliation: amendments.length > 0,
       relativeTolerance: 0.02,
       compositionExpectedTotal,

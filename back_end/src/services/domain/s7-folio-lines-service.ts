@@ -532,6 +532,13 @@ export async function postCreditNote(
   });
 }
 
+/** What made a correction — read by its History line (2026-12-09). */
+export type CorrectionCause = "DESK" | "FOM_ASK" | "NIGHT_PUT_RIGHT" | "EARLY_DEPARTURE" | "TILL_VOID";
+
+function moneyWords(v: Prisma.Decimal | number): string {
+  return `Nu ${Number(round2(toDecimal(v)).toString()).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
 export async function correctCharge(
   prisma: PrismaClient,
   folioId: string,
@@ -550,6 +557,11 @@ export async function correctCharge(
     /** Run in the correction's own transaction once it is posted (2026-11-26): the FOM approving a
      *  desk's request marks it approved in the same transaction, so the two can never disagree. */
     onPostedTx?: (tx: Prisma.TransactionClient, line: { id: string }, outcome: unknown) => Promise<void>;
+    /**
+     * What made the correction, for its History line (2026-12-09): the desk (default), the FOM answering
+     * the desk's ask, the night put right after a change that day, an early departure, a till bill voided.
+     */
+    cause?: CorrectionCause;
   },
 ) {
   if (!input.originalFolioLineId?.trim()) throw new ValidationError("Pick the charge to correct");
@@ -616,16 +628,23 @@ export async function correctCharge(
   // "Set net to" measures against what the charge stands at NOW — the original plus every
   // earlier correction of it (2026-08-21; it used to read the original alone, so a 200 charge
   // corrected −50 and then "set to 100" posted −100 and landed on 50).
-  const priorCorrections = hasTarget
-    ? await prisma.folioLine.findMany({
-        where: { folioId, description: { startsWith: `Correction for ${original.id}:` } },
-        select: { amount: true },
-      })
-    : [];
-  const currentNet = originalAmount + priorCorrections.reduce((acc, l) => acc + num(l.amount), 0);
+  // Read for every correction since 2026-12-09: the History line says what the charge stood at.
+  const priorCorrections = await prisma.folioLine.findMany({
+    where: { folioId, description: { startsWith: `Correction for ${original.id}:` } },
+    select: { amount: true },
+  });
+  const currentNetDec = priorCorrections.reduce((acc, l) => acc.add(toDecimal(l.amount)), toDecimal(original.amount));
+  const currentNet = Number(round2(currentNetDec).toString());
   const delta = hasTarget ? input.correctToAmount! - currentNet : input.correctionAmount!;
   if (!Number.isFinite(delta) || delta === 0) {
     throw new ValidationError("That is the charge as it stands — there is nothing to correct");
+  }
+  // "Adjust by" may not take a charge below zero either (2026-12-09, the hotel's ENT-20261122-0003: −9,710
+  // on a room night of Nu 1,800 left it at −Nu 7,910 — money given back without a credit note or a refund).
+  if (!hasTarget && originalAmount > 0 && currentNetDec.add(toDecimal(delta.toFixed(2))).lt(0)) {
+    throw new ValidationError(
+      `This charge stands at ${moneyWords(currentNetDec)} — taking ${moneyWords(Math.abs(delta))} off would put it below zero. Take off at most ${moneyWords(currentNetDec)}; to give back more, post a credit note`,
+    );
   }
 
   await ensureChargeDateNotSealed(prisma, correctionDate);
@@ -677,6 +696,7 @@ export async function correctCharge(
       },
     });
 
+    const correctionTaxes: { serviceCharge: string; gst: string } = { serviceCharge: "0.00", gst: "0.00" };
     if (original.lineType !== FolioLineType.CREDIT_NOTE) {
       // ── The charge's service charge and GST move WITH it (2026-08-21, operator: "I applied −50,
       // what about service charge and GST — it should also change, no?") ─────────────────────
@@ -725,6 +745,8 @@ export async function correctCharge(
         gstDelta = gstApplies && gstRate > 0 ? round2(mulMoney(deltaDec.add(scDelta), gstRate)) : ZERO;
       }
 
+      correctionTaxes.serviceCharge = round2(scDelta).toFixed(2);
+      correctionTaxes.gst = round2(gstDelta).toFixed(2);
       if (scDelta.abs().gte(toDecimal("0.005"))) {
         await tx.folioLine.create({
           data: {
@@ -764,6 +786,41 @@ export async function correctCharge(
     }
 
     await recomputeFolioOutstandingBalance(tx, folioId);
+    // Every correction is in History (2026-12-09): a room night corrected at the desk left no trace at all
+    // (the hotel's ENT-20261122-0003: Nu 118,971.93 with tax on three room nights, nothing in History).
+    await tx.traceEvent.create({
+      data: {
+        eventType: "FOLIO.CHARGE_CORRECTED",
+        actorId,
+        actorLevel: (opts?.actorLevel ?? "L2") as never,
+        entityType: "Folio",
+        entityId: folioId,
+        operation: "CREATE",
+        timestamp: new Date(),
+        stageContext: entry.currentStage as never,
+        inquiryId: entry.inquiryId,
+        entryId: entry.id,
+        payload: {
+          folioId,
+          correctionLineId: correctionLine.id,
+          originalLineId: original.id,
+          charge: original.description,
+          chargeDate: original.chargeDate.toISOString().slice(0, 10),
+          lineType: original.lineType,
+          roomId: original.roomId,
+          before: currentNetDec.toFixed(2),
+          delta: toDecimal(delta.toFixed(2)).toFixed(2),
+          after: currentNetDec.add(toDecimal(delta.toFixed(2))).toFixed(2),
+          serviceCharge: correctionTaxes.serviceCharge,
+          gst: correctionTaxes.gst,
+          way: hasTarget ? "SET_NET" : "ADJUST",
+          reason: input.reason.trim(),
+          cause: opts?.cause ?? "DESK",
+          afterSettlement,
+        } as Prisma.InputJsonValue,
+        createdBy: actorId,
+      },
+    });
     if (!afterSettlement) {
       if (opts?.onPostedTx) await opts.onPostedTx(tx, correctionLine, null);
       return correctionLine;

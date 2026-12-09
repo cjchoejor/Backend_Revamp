@@ -93,6 +93,14 @@ export function enforceRoomChargeSumMatchesFrozenRateBasis(input: {
    * to rate × nights, which catches a room whose figures were never filled in.
    */
   compositionFreeOfCharge?: boolean;
+  /**
+   * The room charges with the desk's own corrections left out (2026-12-09): a correction made at the desk or
+   * by the FOM is deliberate, has its reason and its History record, and a night corrected during the stay
+   * left the bill impossible to settle — the refusal told the desk to correct the night it had just
+   * corrected. The bill passes when the nights as they stand OR the nights as the run posted them (and the
+   * system put right) match what was reserved; a night the run posted at another rate still refuses.
+   */
+  totalRoomChargesBeforeDeskCorrections?: number;
 }) {
   if (input.skipNumericReconciliation) return;
   const composition =
@@ -107,8 +115,12 @@ export function enforceRoomChargeSumMatchesFrozenRateBasis(input: {
   const expected = composition
     ? (input.compositionExpectedTotal as number)
     : input.frozenRatePerNight * input.stayNightCount;
+  const totals = [input.totalRoomChargesInStayWindow];
+  if (input.totalRoomChargesBeforeDeskCorrections != null && Number.isFinite(input.totalRoomChargesBeforeDeskCorrections)) {
+    totals.push(input.totalRoomChargesBeforeDeskCorrections);
+  }
   const within = (target: number) =>
-    Math.abs(input.totalRoomChargesInStayWindow - target) <= Math.max(0.01, Math.abs(target) * input.relativeTolerance);
+    totals.some((total) => Math.abs(total - target) <= Math.max(0.01, Math.abs(target) * input.relativeTolerance));
   if (within(expected)) return;
   // The accommodation-only basis — a folio whose meals are their own F&B line.
   const accommodation = input.compositionAccommodationTotal;
