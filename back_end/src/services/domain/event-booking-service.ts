@@ -841,7 +841,10 @@ export async function cancelEvent(prisma: PrismaClient, actor: Actor, entryId: s
     if (e.folio) {
       const pays = await tx.paymentRecord.findMany({ where: { folioId: e.folio.id }, select: { amount: true, paymentDirection: true } });
       const held = pays.reduce((s, p) => (p.paymentDirection === "IN" ? s.add(p.amount) : s.sub(p.amount)), ZERO);
-      if (held.gt(0)) throw new ValidationError(`Nu ${held.toFixed(2)} was paid on this event — refund it first (Charges & payments), then cancel`);
+      if (held.gt(0)) {
+        const words = Number(held.toFixed(2)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        throw new ValidationError(`Nu ${words} was paid on this event — refund it first (Charges & payments), then cancel`);
+      }
     }
     const released = await tx.spaceAllocation.updateMany({ where: { entryId, state: { not: SpaceAllocationState.RELEASED } }, data: { state: SpaceAllocationState.RELEASED, releasedAt: new Date() } });
     await tx.entry.update({
