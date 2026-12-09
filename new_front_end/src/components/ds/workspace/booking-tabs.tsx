@@ -64,6 +64,7 @@ import { PickBill, TripPickBill } from "@/components/ds/steps/s1-bill";
 import type { EntryDetail } from "@/types/api";
 import { Help, HelpHere } from "@/components/ds/help";
 import { DateInput, TimeInput } from "@/components/ds/date-input";
+import { BillWayCard } from "@/components/ds/steps/bill-way-card";
 
 export type BookingTab = "money" | "requests" | "notes" | "docs" | "history";
 
@@ -306,6 +307,8 @@ export function ChargesView({
                 </>,
               content: (
                 <>
+                  {/* Rooms and an event on one enquiry: how their bills go (2026-12-10). */}
+                  <BillWayCard entry={entry} />
         <StepCard title="The bill" status={entry.folio?.billingModel ? payerChoiceWord(entry.folio.billingModel, payerPartyOf(entry)) : "who pays: not chosen yet"}>
           {!fo ? (
             <p className="meta">

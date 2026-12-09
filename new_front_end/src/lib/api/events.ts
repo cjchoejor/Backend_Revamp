@@ -145,3 +145,21 @@ export async function openEventPdf(s: Session, path: string) {
   const url = URL.createObjectURL(await r.blob());
   window.open(url, "_blank", "noopener");
 }
+
+// ---------------------------------------------------------------------------------------------
+// How the enquiry's bills go (2026-12-10)
+// ---------------------------------------------------------------------------------------------
+export type BillWay = "ONE_BILL" | "ROOMS_AND_FOOD" | "EACH_GUEST";
+export type WayBill = { key: string; title: string; to: string; parts: Array<{ what: string; total: string }>; net: string; serviceCharge: string; gst: string; total: string };
+export type BillWays = {
+  enquiryId: string;
+  way: BillWay | null;
+  wayWords: string | null;
+  setAt: string | null;
+  bookings: Array<{ entryId: string; kind: "ROOMS" | "EVENT"; label: string; stage: string; status: string; payer: string | null; priced: string | null; billed: { net: string; serviceCharge: string; gst: string; total: string } }>;
+  ways: Record<BillWay, WayBill[]>;
+  billedTotal: string;
+  agree: boolean;
+};
+export const getBillWays = (s: Session, entryId: string) => apiRequest<BillWays>(`/api/entries/${entryId}/bill-way`, { session: s });
+export const setBillWay = (s: Session, entryId: string, way: BillWay) => apiRequest(`/api/entries/${entryId}/bill-way`, { method: "POST", session: s, body: { way } });
