@@ -37,6 +37,7 @@ const REASON_WORD: Record<string, string> = {
   SETUP_CHANGE: "after the setup change",
   SEATING_REPAIR: "after the guests were seated again",
   REPRICE: "after the re-price",
+  PACKAGE_CHANGE: "after the package changed",
   ROOM_MOVE: "after the room switch",
   DATE_MOVE: "after the dates were moved",
   ROOM_SPLIT: "after the rooms were split off",
@@ -199,17 +200,22 @@ export function HeldPaperRow({
 export function HeldPapersCard({
   entryId,
   onlyIds,
+  onlyDocumentIds,
   tz,
   title,
 }: {
   entryId: string;
   onlyIds?: string[];
+  /** Only these papers, by their own numbers (a change's result names the papers it made). */
+  onlyDocumentIds?: string[];
   tz?: string;
   title?: string;
 }) {
   const q = useHeldDocuments(entryId);
   const [paper, setPaper] = useState<PaperRef | null>(null);
-  const open = (q.data ?? []).filter((h) => h.decision == null && (!onlyIds || onlyIds.includes(h.id)));
+  const open = (q.data ?? []).filter(
+    (h) => h.decision == null && (!onlyIds || onlyIds.includes(h.id)) && (!onlyDocumentIds || onlyDocumentIds.includes(h.documentId)),
+  );
   if (open.length === 0) return null;
   return (
     <section className="heldp" aria-label="Papers not sent yet">

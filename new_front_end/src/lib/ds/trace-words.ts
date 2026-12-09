@@ -291,6 +291,11 @@ function readable(code: string): string {
 export function traceWords(ev: TraceEvent): string {
   // A room change says which room became which (2026-10-13, operator: "changed room 201 to 302").
   if (ev.eventType === "ENTRY.ROOM_CHANGED") return roomChangeWords((ev.payload ?? {}) as RoomChangedPayload);
+  // The package changed (2026-12-09): from which to which.
+  if (ev.eventType === "ENTRY.PACKAGE_CHANGED") {
+    const pk = (ev.payload ?? {}) as { from?: { name?: string }; to?: { name?: string } };
+    return pk.from?.name && pk.to?.name ? `Package changed — ${pk.from.name} → ${pk.to.name}` : "Package changed";
+  }
   const known = WORDS[ev.eventType];
   if (known) return known;
   const p = (ev.payload ?? {}) as Record<string, unknown>;
@@ -309,7 +314,9 @@ export function traceWords(ev: TraceEvent): string {
 }
 
 type RoomChangedPayload = {
-  kind?: "ROOM" | "SETUP" | "EXTENSION" | "DATES" | "SPLIT" | "ADD";
+  kind?: "ROOM" | "SETUP" | "EXTENSION" | "DATES" | "SPLIT" | "ADD" | "PACKAGE";
+  /** The package changed (2026-12-09). */
+  packages?: { from?: string | null; to?: string | null } | null;
   /** Rooms split off to their own booking (2026-10-14). */
   split?: { roomNumbers?: string[] | null; toLabel?: string | null } | null;
   /** A date move (2026-10-13): the stay before and after, the rooms that changed row, the price choice per room. */
@@ -343,6 +350,7 @@ function roomChangeWords(p: RoomChangedPayload): string {
   const from = p.fromRoom?.roomNumber ?? null;
   const tos = (p.toRooms ?? []).map((r) => r.roomNumber).filter((n): n is string => !!n);
   if (p.kind === "EXTENSION") return "Stay extended";
+  if (p.kind === "PACKAGE") return p.packages?.to ? `Priced again on ${p.packages.to}` : "Priced again on the new package";
   if (p.kind === "ADD") {
     const nos = (p as { added?: { roomNumbers?: string[] } | null }).added?.roomNumbers ?? [];
     return nos.length ? `${nos.length > 1 ? "Rooms" : "Room"} ${nos.join(" + ")} added to the booking` : "Rooms added to the booking";
@@ -377,7 +385,7 @@ function roomChangeDetail(p: RoomChangedPayload): string[] {
     if (moved.length) bits.push(`rooms ${moved.map((r) => `${r.fromRoomNumber} → ${r.toRoomNumber}`).join(" · ")}`);
     const fresh = Object.entries(d?.priceModes ?? {}).filter(([, m]) => m === "NEW_DATES").map(([no]) => no);
     if (fresh.length) bits.push(`priced at the new dates: Room ${fresh.join(", ")}`);
-  } else if (tos.length > 1 || (p.keptNights?.length ?? 0) > 0) {
+  } else if (p.kind !== "PACKAGE" && (tos.length > 1 || (p.keptNights?.length ?? 0) > 0)) {
     for (const r of tos) if (r.roomNumber) bits.push(`Room ${r.roomNumber} for ${nightsWord(r.nights?.length ?? 0)}`);
     if (p.keptNights?.length && p.fromRoom?.roomNumber) bits.push(`kept Room ${p.fromRoom.roomNumber} for ${nightsWord(p.keptNights.length)}`);
   }
@@ -743,7 +751,7 @@ export function traceDetail(ev: TraceEvent, names?: Partial<HistoryNames>): stri
   // A walk files its reason with the kind of walk in front ("ROOM_MOVE: …") — the act's own words
   // already say which walk it was.
   const reason = (str("reason") ?? str("decisionReason"))?.replace(
-    /^(ROOM_MOVE|ROOM_CHANGE|STAY_EXTENSION|PARTY_SEATING_REPAIR|BOOKING_REPRICE|ROOM_SETUP_CHANGE): /,
+    /^(ROOM_MOVE|ROOM_CHANGE|STAY_EXTENSION|PARTY_SEATING_REPAIR|BOOKING_REPRICE|ROOM_SETUP_CHANGE|PACKAGE_CHANGE): /,
     "",
   ) ?? null;
   if (reason && !/^[A-Z_]+$/.test(reason)) bits.push(reason);

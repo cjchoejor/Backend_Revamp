@@ -3731,3 +3731,17 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .ds .pos-bill .pb-row > :last-child { margin-left: auto; }
 .ds .pos-bill .pb-record { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: var(--t-sm); }
 .ds .pos-bill .pb-record li { display: grid; grid-template-columns: 150px 1fr; gap: var(--s2); }
+
+/* Change the package (2026-12-09): each room type's figures on the two packages, the moved ones marked. */
+.ds .pkg-figures { display: grid; gap: var(--s3); }
+.ds .pkg-tbl { width: 100%; }
+.ds .pkg-tbl th.num, .ds .pkg-tbl td.num { text-align: right; white-space: nowrap; }
+.ds .pkg-tbl tr.pkg-moved td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.ds .pkg-stays { margin: 0; padding-left: var(--s4); display: grid; gap: var(--s1); }
+.ds .pkg-result { display: grid; gap: var(--s4); }
+.ds .pkg-stay { display: grid; gap: var(--s2); padding-bottom: var(--s3); border-bottom: 1px solid var(--line); }
+.ds .pkg-stay:last-child { border-bottom: 0; }
+.ds .pkg-stay p { margin: 0; }
+.ds .pkg-total { font-size: var(--t-lead); }
+.ds .pkg-foot { display: grid; gap: var(--s2); justify-items: end; width: 100%; }
+.ds .pkg-foot-acts { display: flex; gap: var(--s2); justify-content: flex-end; }

@@ -48,6 +48,7 @@ import { optionSelectedRoomIds, type EntryDetail, type InvoiceSummary, type Paym
 import { renegotiateTrip, replySettled } from "@/lib/api/entries";
 import { EarlierAdvanceQuestion } from "./s3-earlier-advance";
 import { AnswerLine, useReplyAsked, Choice, DsDialog, Fact, Facts, Live, OnRecord, PaperDrawer, ReasonDialog, SeeRow, SendPaperPanel, StepCanvas, StepCard, atLeast, currentPassStart, toastRefusal, useCommunications, useRefreshEntry, useStepMode, words, type PaperRef, type ChangeBookingItem, ChangeBookingMenu, StageActs, useFlowUnsaved, useFinishWhenDone, useStepFlow, goToStepCard, revealCard, useOpenAlsoWay, useStepPane, OtherWaysTabs, InlineWay, ShutWay, parkTab, NightsChoice, NotSentChip, RoomTypesChoice, useSendRoomTypes } from "./kit";
+import { usePackageChange } from "./package-change";
 import { TripProformaCard, useTripProforma } from "./s3-trip-proforma";
 import { useStaysTogether } from "./s2-together";
 import { TripCancelWay, tripCancelApplies } from "./s3-trip-cancel";
@@ -258,6 +259,7 @@ export function S3SetUp({
   const openAlsoWay = useOpenAlsoWay();
   const stepPane = useStepPane();
   const notNow = entry.status === "PARKED" ? "Resume the booking first" : "Not possible on this booking now";
+  const pkg = usePackageChange(entry);
   const changeItems: ChangeBookingItem[] = past
     ? []
     : [
@@ -285,6 +287,7 @@ export function S3SetUp({
           onSelect: editable && elevated && onChangeStay ? onChangeStay : undefined,
           reason: !editable ? notNow : elevated ? undefined : "The FOM's call",
         },
+        ...(pkg.item ? [pkg.item] : []),
         {
           key: "cancel",
           label: "Cancel booking",
@@ -299,6 +302,7 @@ export function S3SetUp({
     <StepCanvas past={past}>
       <StageActs>
         <ChangeBookingMenu items={changeItems} />
+        {pkg.dialog}
       </StageActs>
       {together.deciding ? (
         <span className="meta">Reading the stays…</span>

@@ -68,6 +68,9 @@ export function groupWalks(events: TraceEvent[], names: HistoryNames): HistoryIt
 
 /** The walk's summary line — its own `ENTRY.ROOM_CHANGED` when there is one, else pieced together. */
 function headOf(steps: TraceEvent[], names: HistoryNames): TraceEvent {
+  // The package changed (2026-12-09): that is the act the desk did; the walk and the nights put right follow it.
+  const pkg = steps.find((e) => e.eventType === "ENTRY.PACKAGE_CHANGED");
+  if (pkg) return pkg;
   const summaries = steps.filter((e) => e.eventType === "ENTRY.ROOM_CHANGED");
   if (summaries.length === 1) return summaries[0]!;
 

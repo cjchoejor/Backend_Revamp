@@ -42,7 +42,7 @@ const LENS_TEST: Record<Exclude<Lens, "all" | "passes">, RegExp> = {
   changes:
     /TRANSITION|BACKFLOW|REENTRY|AMEND|ROOM_CHANGE|ROOM_MOVE|STAY_DATES|BED_TYPE|EXTENSION|EARLY_DEPARTURE|BILLING_MODEL|WHO_PAYS|INTAKE|CONFIGURATION_SELECTED|PICKED_BY_TYPE|HOLD|PARK|CANCELLED|EXPIRED|CLOSED|ROOM_KEY|CHECK_IN|ACTIVATION|ASSIGN|CALLER|SOURCE_CHANGED|GUEST_NAMED|GUEST_REQUEST|PREFERENCE|DECLINED/,
   money:
-    /PAYMENT|CHARGE|CORRECTION|CREDIT_NOTE|WRITE_OFF|WRITEOFF|SETTLE|REFUND|INTERIM|ADVANCE|NIGHT_AUDIT\.|RECONCIL|PENALT|DISCOUNT|REPRICE|QUOTATION\.(CREATED|SUPERSEDED|ACCEPTED)|INVOICE\.(CREATED|ISSUED)/,
+    /PAYMENT|CHARGE|CORRECTION|CREDIT_NOTE|WRITE_OFF|WRITEOFF|SETTLE|REFUND|INTERIM|ADVANCE|NIGHT_AUDIT\.|RECONCIL|PENALT|DISCOUNT|REPRICE|PACKAGE_CHANGED|QUOTATION\.(CREATED|SUPERSEDED|ACCEPTED)|INVOICE\.(CREATED|ISSUED)/,
   approvals: /APPROV|OVERRIDE|AUTHORITY|WAIV|CREDIT_EXTENSION|VERIFIED|ESCALAT|ACCEPTED|CONFIRMED|DETERMIN/,
   notes: /^BOOKING_NOTE\./,
 };
@@ -262,7 +262,8 @@ export function HistoryView({
                               <ActLine key={it.ev.id} ev={it.ev} tz={tz} names={names} facts={facts[it.ev.id]} />
                             ) : (
                               <div key={it.head.id} className="hist-walk">
-                                <ActLine ev={it.head} at={it.at} tz={tz} names={names} strong />
+                                {/* A head that is an act of its own (the package changed) shows its facts; a summary pieced together has none. */}
+                                <ActLine ev={it.head} at={it.at} tz={tz} names={names} strong facts={it.headIsAct ? facts[it.head.id] : undefined} />
                                 <div style={{ paddingLeft: 82 }}>
                                   <button
                                     type="button"

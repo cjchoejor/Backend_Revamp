@@ -15,7 +15,9 @@ export type ApprovalAct =
   | "LEAVING_EARLY"
   | "WAIVE_EARLY_FEE"
   | "CHECKIN_WITHOUT_ID"
-  | "CHECKOUT_WITHOUT_ID";
+  | "CHECKOUT_WITHOUT_ID"
+  | "PACKAGE_CHANGE"
+  | "PACKAGE_CHANGE_IN_HOUSE";
 
 export type ApprovalRule = { levels: string[]; words: string; what: string; may: boolean };
 

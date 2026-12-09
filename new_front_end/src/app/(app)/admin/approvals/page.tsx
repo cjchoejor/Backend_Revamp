@@ -15,6 +15,7 @@ export default function AdminApprovalsPage() {
         { title: "ID documents", keys: ["approvals.checkInWithoutId.roles", "approvals.checkOutWithoutId.roles"] },
         { title: "Money", keys: ["approvals.leaveOwing.roles", "approvals.checkInPayLater.roles", "approvals.chargeCorrection.roles"] },
         { title: "Negotiation", keys: ["approvals.negotiationChange.roles"] },
+        { title: "Package", keys: ["approvals.packageChange.roles", "approvals.packageChangeInHouse.roles"] },
       ]}
     />
   );
