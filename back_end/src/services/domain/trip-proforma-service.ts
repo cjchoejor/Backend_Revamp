@@ -58,7 +58,7 @@ const d2 = (n: number | Prisma.Decimal) => toDecimal(n).toFixed(2);
 /** Each live stay of the trip with its proforma of this pass and that proforma's own figures. */
 async function readStays(prisma: PrismaClient, inquiryId: string) {
   const entries = await prisma.entry.findMany({
-    where: { inquiryId, status: { in: ["ACTIVE", "PARKED"] } },
+    where: { inquiryId, status: { in: ["ACTIVE", "PARKED"] }, kind: "ROOMS" },
     orderBy: [{ checkInDate: "asc" }, { createdAt: "asc" }],
     select: {
       id: true,
@@ -477,7 +477,7 @@ const PAYABLE_STAGES: Stage[] = [Stage.S3, Stage.S4, Stage.S5, Stage.S6];
  */
 async function readPaymentStays(prisma: PrismaClient, inquiryId: string) {
   const entries = await prisma.entry.findMany({
-    where: { inquiryId, status: { in: ["ACTIVE", "PARKED"] } },
+    where: { inquiryId, status: { in: ["ACTIVE", "PARKED"] }, kind: "ROOMS" },
     orderBy: [{ checkInDate: "asc" }, { createdAt: "asc" }],
     select: {
       id: true,

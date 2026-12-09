@@ -23,7 +23,8 @@ export async function otherStaysAtInquiry(prisma: PrismaClient, entryId: string)
   const entry = await prisma.entry.findUnique({ where: { id: entryId }, select: { inquiryId: true } });
   if (!entry) throw new NotFoundError("Entry");
   return prisma.entry.findMany({
-    where: { inquiryId: entry.inquiryId, id: { not: entryId }, status: { in: ["ACTIVE", "PARKED"] }, currentStage: "S1" },
+    // An event booking (2026-12-10) moves on its own steps, never with the trip's stays.
+    where: { inquiryId: entry.inquiryId, id: { not: entryId }, status: { in: ["ACTIVE", "PARKED"] }, currentStage: "S1", kind: "ROOMS" },
     orderBy: [{ checkInDate: "asc" }, { createdAt: "asc" }],
     select: { id: true, status: true, guestProfileId: true },
   });
@@ -105,7 +106,7 @@ export async function staysTogether(prisma: PrismaClient, entryId: string): Prom
   if (entry.status !== "ACTIVE" && entry.status !== "PARKED") return [];
   if (entry.currentStage !== "S2" && entry.currentStage !== "S3" && entry.currentStage !== "S4") return [];
   const all = await prisma.entry.findMany({
-    where: { inquiryId: entry.inquiryId },
+    where: { inquiryId: entry.inquiryId, kind: "ROOMS" },
     orderBy: [{ checkInDate: "asc" }, { createdAt: "asc" }],
     select: { id: true, sameSetupAs: true, status: true, currentStage: true },
   });

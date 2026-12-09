@@ -224,7 +224,9 @@ export async function recordPaymentTx(
     // govern the pre-confirmation negotiation. From S4 the freeze already bound the terms and
     // the confirmation voucher is the guest's document, so remainder collection at S4–S6 must
     // not dead-end on a proforma that (legitimately, generate-vs-send) never went out.
-    if (stageAtPayment === Stage.S3) {
+    // An event booking (2026-12-10) has no proforma: its quotation, accepted at Negotiation, is the
+    // paper the money is asked against.
+    if (stageAtPayment === Stage.S3 && folio.entry.kind !== "EVENT") {
       enforceProformaDispatchedBeforeAdvancePayment({
         proformaInvoices: folio.invoices
           .filter((i) => i.invoiceType === InvoiceType.PROFORMA)

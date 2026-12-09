@@ -29,7 +29,10 @@ export type DocumentKind =
   | "room-invoice"
   /** A5 Cancellation Confirmation (docs/bills, series LH/CX/…). */
   | "cancellation-confirmation"
-  | "tax-invoice";
+  | "tax-invoice"
+  // An event's quotation and its event order (2026-12-10).
+  | "event-quotation"
+  | "event-order";
 
 const STORAGE_ROOT = resolve(process.env.STORAGE_ROOT_DIR ?? "./storage");
 

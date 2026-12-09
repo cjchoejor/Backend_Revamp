@@ -19,7 +19,7 @@ import {
   s6RoomChangeReEnterS1RequestSchema,
   schedulePaymentMilestonesRequestSchema,
 } from "../../dtos/06-reservations/request-schemas.js";
-import { AuthorizationError, NotFoundError, StageGateBlockedError, ValidationError } from "../../lib/errors.js";
+import { AuthorizationError, NotFoundError, PolicyGateBlockedError, StageGateBlockedError, ValidationError } from "../../lib/errors.js";
 import { notAtStepWords } from "../../lib/plain-words.js";
 import { arrivalSkipWords } from "../../workers/w4-pre-arrival-window-activation-worker.js";
 import { enforceEntryNotClosedForStageProgression } from "../../policies/01-availability/p01-entry-progression-stage-gates.js";
@@ -146,6 +146,11 @@ reservationsRouter.post("/entries/:id/progress-stage", requireActorLevel("L1"), 
 
     if (!current) {
       next(new NotFoundError("Entry"));
+      return;
+    }
+    // An event booking (2026-12-10) moves on its own steps, never through the rooms' gates.
+    if (current.kind === "EVENT") {
+      next(new PolicyGateBlockedError("EVENT_BOOKING", "This is an event — it moves on its own steps, from the event's page"));
       return;
     }
 

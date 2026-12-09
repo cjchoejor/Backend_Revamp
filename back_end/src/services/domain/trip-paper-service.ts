@@ -63,7 +63,8 @@ export async function tripOfEntry(prisma: PrismaClient, entryId: string) {
 /** Each live stay of the trip with its quotation in force, in the order the stays come. */
 async function readMembers(prisma: PrismaClient, inquiryId: string) {
   const entries = await prisma.entry.findMany({
-    where: { inquiryId, status: { in: ["ACTIVE", "PARKED"] } },
+    // An event booking has papers of its own (2026-12-10): a trip's papers are its stays'.
+    where: { inquiryId, status: { in: ["ACTIVE", "PARKED"] }, kind: "ROOMS" },
     orderBy: [{ checkInDate: "asc" }, { createdAt: "asc" }],
     select: {
       id: true,

@@ -50,6 +50,9 @@ export async function runPreArrivalWindowActivationWorker(
   const now = new Date();
   const entryId = typeof input.entryId === "string" ? input.entryId : undefined;
   if (!entryId) return { skipped: true, reason: "MISSING_ENTRY_ID" } as const;
+  // An event booking (2026-12-10) has no rooms to prepare: it moves to Arrival on its own step.
+  const kind = await prisma.entry.findUnique({ where: { id: entryId }, select: { kind: true } });
+  if (kind?.kind === "EVENT") return { skipped: true, reason: "EVENT_BOOKING" } as const;
   const result = await activate(prisma, engine, entryId, input, opts, now);
   // The countdown fired and could not open Arrival: its record is closed and says why, so the desk
   // does not show a clock "overdue" for good (2026-10-29). The desk moves the booking on once the

@@ -50,7 +50,7 @@ const ymd = (d: Date | null | undefined) => d?.toISOString().slice(0, 10) ?? nul
 /** Each live stay of the trip with the reservation of its current pass. */
 async function readStays(prisma: PrismaClient, inquiryId: string) {
   const entries = await prisma.entry.findMany({
-    where: { inquiryId, status: { in: ["ACTIVE", "PARKED"] } },
+    where: { inquiryId, status: { in: ["ACTIVE", "PARKED"] }, kind: "ROOMS" },
     orderBy: [{ checkInDate: "asc" }, { createdAt: "asc" }],
     select: {
       id: true,

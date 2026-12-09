@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import { prisma } from "../../db.js";
 import {
   cancelEarlyDepartureRequestSchema,
@@ -64,9 +64,19 @@ cancellationsRouter.post(
   },
 );
 
+/** An event booking (2026-12-10) is called off from its own page, with its halls given back. */
+const refuseEventBooking: RequestHandler<{ id: string }> = async (req, _res, next) => {
+  try {
+    const e = await prisma.entry.findUnique({ where: { id: String(req.params.id) }, select: { kind: true } });
+    if (e?.kind === "EVENT") return next(new ValidationError("This is an event — call it off with Cancel the event on its page"));
+    next();
+  } catch (err) { next(err); }
+};
+
 cancellationsRouter.post(
   "/entries/:id/cancel-at-s3",
   requireActorLevel("L1"),
+  refuseEventBooking,
   validateBody(cancelS3EntryRequestSchema),
   async (req, res, next) => {
     try {
@@ -89,6 +99,7 @@ cancellationsRouter.post(
 cancellationsRouter.post(
   "/entries/:id/cancel",
   requireActorLevel("L2"),
+  refuseEventBooking,
   validateBody(cancelS5EntryRequestSchema),
   async (req, res, next) => {
     try {
@@ -115,6 +126,7 @@ cancellationsRouter.post(
 cancellationsRouter.post(
   "/entries/:id/cancel-early-departure",
   requireActorLevel("L3"),
+  refuseEventBooking,
   validateBody(cancelEarlyDepartureRequestSchema),
   async (req, res, next) => {
     try {

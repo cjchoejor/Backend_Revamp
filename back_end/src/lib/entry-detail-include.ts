@@ -20,9 +20,11 @@ export const entryDetailInclude = {
   },
   /** The conference rooms / halls this booking holds — a charge can name one (PMS-237). */
   spaceAllocations: {
+    where: { state: { not: "RELEASED" as const } },
     include: { space: { select: { id: true, code: true, name: true, spaceType: true } } },
     orderBy: { createdAt: "asc" as const },
   },
+  eventBooking: true,
   disputes: { orderBy: { openedAt: "desc" as const }, take: 20 },
   cancellationDisclosure: true,
   guestProfile: true,
@@ -101,6 +103,9 @@ export const entryDetailInclude = {
           updatedAt: true,
           status: true,
           numberOfRooms: true,
+          // An event booking on the same enquiry (2026-12-10) is named by what it is.
+          kind: true,
+          eventBooking: { select: { title: true, people: true } },
         },
         orderBy: { checkInDate: "asc" as const },
       },

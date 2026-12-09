@@ -81,7 +81,9 @@ export async function addReturnStay(
       inquiry: {
         select: {
           id: true,
+          // Only stays: an event on the same days is no clash (2026-12-10).
           entries: {
+            where: { kind: "ROOMS" },
             select: { id: true, checkInDate: true, checkOutDate: true, status: true },
             orderBy: { checkInDate: "asc" },
           },

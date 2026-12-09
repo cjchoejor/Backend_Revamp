@@ -65,8 +65,8 @@ export async function switchStay(
 ): Promise<TripSwitchOutcome> {
   if (fromEntryId === toEntryId) throw new ValidationError("That is the stay already open.");
   const [from, to] = await Promise.all([
-    prisma.entry.findUnique({ where: { id: fromEntryId }, select: { id: true, inquiryId: true, status: true, currentStage: true } }),
-    prisma.entry.findUnique({ where: { id: toEntryId }, select: { id: true, inquiryId: true, status: true, currentStage: true } }),
+    prisma.entry.findUnique({ where: { id: fromEntryId }, select: { id: true, inquiryId: true, status: true, currentStage: true, kind: true } }),
+    prisma.entry.findUnique({ where: { id: toEntryId }, select: { id: true, inquiryId: true, status: true, currentStage: true, kind: true } }),
   ]);
   if (!from) throw new NotFoundError("Entry");
   if (!to) throw new NotFoundError("Entry");
@@ -84,7 +84,9 @@ export async function switchStay(
     resumeRefused: null,
   };
 
-  if (from.status === EntryStatus.ACTIVE && PARKS_ON_SWITCH.has(from.currentStage)) {
+  // An event and the rooms go on side by side (2026-12-10): going from one to the other parks nothing.
+  const eitherIsEvent = from.kind === "EVENT" || to.kind === "EVENT";
+  if (!eitherIsEvent && from.status === EntryStatus.ACTIVE && PARKS_ON_SWITCH.has(from.currentStage)) {
     try {
       await parkEntry(prisma, from.id, actorId, `${TRIP_SWITCH_PARK_REASON} — moved to ${to.id}`, {
         cause: TRIP_SWITCH_CAUSE,

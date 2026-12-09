@@ -126,6 +126,8 @@ export async function declineEntryBeforeSetup(
     // claim flags, the marked rooms' hold rows, the live offers, every clock on the booking.
     const rooms = await releaseEntryRoomsToFree(tx, { entryId, actorId, reason: "ENTRY_DECLINED", now });
     const lapsed = await lapseNegotiationRecordsTx(tx, engine, { entryId, now, cause: "DECLINED" });
+    // …and its halls (2026-12-10): an event the guest said no to holds none.
+    await tx.spaceAllocation.updateMany({ where: { entryId, state: { not: "RELEASED" } }, data: { state: "RELEASED", releasedAt: now } });
 
     await auditService.emit(tx as any, { actorId, actorLevel: (opts.actorLevel ?? "L1") as any }, {
       eventType: opts.combinedInto ? "ENTRY.COMBINED_INTO" : "ENTRY.DECLINED",
