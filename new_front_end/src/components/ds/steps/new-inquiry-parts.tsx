@@ -133,6 +133,8 @@ export const USE_TYPES = [
   ["GROUP", "Group"],
   ["CONFERENCE", "Conference"],
   ["APARTMENT", "Apartment"],
+  // A hall and its meals, no rooms (2026-12-10): its own event booking, opened on the event's page.
+  ["EVENT", "Event (a hall)"],
 ] as const;
 export type UseTypeKey = (typeof USE_TYPES)[number][0];
 

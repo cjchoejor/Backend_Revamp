@@ -1,4 +1,5 @@
 "use client";
+import { createEvent } from "@/lib/api/events";
 
 /**
  * New inquiry — `/bookings/new` (SS03 step 1, "looking is recording"; prototype `screens.new`,
@@ -680,6 +681,14 @@ export function NewInquiryCanvas() {
           corporateCoordinator: partyContact?.name?.trim() ?? "",
         });
       }
+      // An event of its own (2026-12-10): the enquiry, then the event booking; its hall, days and
+      // meals are worked on the event's page.
+      if (useType === "EVENT") {
+        const who = partyKind ? (party?.displayName ?? "") : name.trim();
+        const made = await createEvent(session, { inquiryId, title: notes.trim() ? notes.trim().slice(0, 120) : `Event${who ? ` for ${who}` : ""}`, people: a + c });
+        madeInquiry.current = null;
+        return getEntry(session, made.entryId);
+      }
       // The booking's contact: who is arriving when named; else the agency's person; else the
       // guest. The party's email only rides along with the party's own person.
       const overridden = arrivingName.trim() !== "";
@@ -716,7 +725,11 @@ export function NewInquiryCanvas() {
       setNavigating(true);
       if (returnStayNext.current) openReturnStayOnArrival(id);
       // The house is asked as the booking opens — no second press of Ask the house.
-      router.push(fromChart.room ? `${bookingHref(id, 1)}&room=${encodeURIComponent(fromChart.room)}&by=${fromChart.by}` : `${bookingHref(id, 1)}&ask=1`);
+      router.push(
+        entry.kind === "EVENT"
+          ? `/bookings/${id}`
+          : fromChart.room ? `${bookingHref(id, 1)}&room=${encodeURIComponent(fromChart.room)}&by=${fromChart.by}` : `${bookingHref(id, 1)}&ask=1`,
+      );
     },
     onError: (e) => {
       const body = e instanceof ApiError ? e.body : undefined;
@@ -1000,7 +1013,9 @@ export function NewInquiryCanvas() {
                       {useType === "APARTMENT" ? (
                         <Help label="About an apartment stay">Let by the month or the week, asked with the dates. The apartments themselves are chosen in The house, on the booking.</Help>
                       ) : useType === "CONFERENCE" ? (
-                        <Help label="About a conference">The hall and its seating are added on the booking.</Help>
+                        <Help label="About a conference">The rooms for a conference. Its hall is its own booking: on the booking, Change booking › Add an event.</Help>
+                      ) : useType === "EVENT" ? (
+                        <Help label="About an event">A hall and its meals and refreshments, no rooms: a meeting, a wedding lunch, a birthday dinner. The booking opens on the event&rsquo;s page, where its days, hall and programme are set. The note below becomes its name.</Help>
                       ) : null}
                     </div>
                   </div>

@@ -674,6 +674,9 @@ export type EntryCarryOver = {
 };
 
 export type EntryDetail = EntryListItem & {
+  /** ROOMS for a stay; EVENT for a hall and its meals and refreshments (2026-12-10). */
+  kind?: "ROOMS" | "EVENT";
+  eventBooking?: { entryId: string; title: string; people: number; needs: string | null; teamNotes: string | null; orderVersion: number } | null;
   /** The booking these rooms were split off (2026-10-14) — a soft link. */
   splitFromEntryId?: string | null;
   carryOver?: EntryCarryOver | null;
@@ -822,6 +825,9 @@ export type TripStaySummary = {
   currentStage?: string | null;
   status?: string | null;
   numberOfRooms?: number | null;
+  /** ROOMS for a stay; EVENT for an event booking on the same enquiry (2026-12-10). */
+  kind?: "ROOMS" | "EVENT";
+  eventBooking?: { title: string; people: number } | null;
 };
 
 /** The one record of a stay shortened at the desk (2026-08-22) — rides on the entry payload. */

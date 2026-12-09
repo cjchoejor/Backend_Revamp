@@ -3769,3 +3769,56 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .ds .hall-legend .lg.conf { background: var(--rs-res-bg); box-shadow: inset 3px 0 0 var(--rs-res-tx); }
 .ds .hall-legend .lg.held { background: var(--rs-held-bg); box-shadow: inset 3px 0 0 var(--rs-held-line); }
 .ds .hall-legend .lg.asked { background: #fff; border: 1px dashed var(--rs-pick-line); }
+
+/* ===== An event booking's page (2026-12-10, docs/claude-notes/events-and-catering.md) ===== */
+.ds .ev-page { display: grid; gap: var(--s3); }
+.ds .ev-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s3); }
+.ds .ev-head h2 { margin: 0 0 var(--s1); }
+.ds .ev-chips, .ds .ev-trip { display: flex; flex-wrap: wrap; gap: var(--s1); align-items: center; }
+.ds .ev-trip { margin-top: var(--s2); }
+.ds .ev-chips .ev-kind { background: var(--accent-soft, #e3ecf7); border-color: var(--accent); color: var(--accent-ink, #1d4f91); font-weight: 600; }
+.ds .ev-trip .chip.link { text-decoration: none; color: inherit; }
+.ds .ev-trip .chip.link:hover { background: var(--surface-2); }
+.ds .chip.stop { color: var(--danger); border-color: var(--danger); }
+.ds .chip.ok { color: var(--success); border-color: var(--success); }
+.ds .ev-steps { display: flex; list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; font-size: var(--t-sm); background: var(--surface); }
+.ds .ev-steps li { padding: 6px 10px; border-right: 1px solid var(--line); color: var(--ink-2); }
+.ds .ev-steps li:last-child { border-right: 0; }
+.ds .ev-steps li.done { color: var(--success); }
+.ds .ev-steps li.on { background: var(--accent); color: #fff; font-weight: 700; }
+.ds .ev-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); gap: var(--s3); align-items: start; }
+@media (max-width: 1200px) { .ds .ev-cols { grid-template-columns: 1fr; } }
+.ds .ev-main { display: grid; gap: var(--s3); min-width: 0; }
+.ds .ev-file { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); position: sticky; top: var(--s3); max-height: calc(100vh - 120px); overflow: auto; }
+.ds .ev-file .ftabs { display: flex; flex-wrap: wrap; gap: 2px var(--s1); padding: var(--s2) var(--s3) 0; border-bottom: 1px solid var(--line); }
+.ds .ev-file .ftab { padding: 6px 10px; border: 0; border-bottom: 3px solid transparent; background: none; font: inherit; font-size: var(--t-sm); font-weight: 500; color: var(--ink-2); cursor: pointer; }
+.ds .ev-file .ftab:hover { color: var(--ink); background: var(--surface-2); }
+.ds .ev-file .ftab[aria-selected="true"] { color: var(--accent-ink); font-weight: 700; border-bottom-color: var(--accent); }
+.ds .ev-file .fbody { padding: var(--s3); }
+.ds .ev-table { width: 100%; border-collapse: collapse; font-size: var(--t-sm); }
+.ds .ev-table th { text-align: left; font-weight: 600; color: var(--ink-2); padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.ds .ev-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.ds .ev-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ds .ev-table td.acts { text-align: right; white-space: nowrap; }
+.ds .ev-num { width: 70px; text-align: right; }
+.ds .ev-day { margin-bottom: var(--s3); }
+.ds .ev-day-head { display: flex; gap: var(--s2); align-items: center; padding: 4px 0; }
+.ds .ev-day-head .num { margin-left: auto; font-variant-numeric: tabular-nums; }
+.ds .ev-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2) var(--s3); align-items: end; margin-top: var(--s2); }
+.ds .ev-form .field > span { font-size: var(--t-sm); font-weight: 600; color: var(--ink-2); }
+.ds .ev-form .wide { grid-column: span 4; }
+.ds .ev-form .field.wide { grid-column: span 2; }
+.ds .ev-form .field.narrow { grid-column: span 1; }
+.ds .ev-form-acts { grid-column: span 4; display: flex; justify-content: flex-end; gap: var(--s2); }
+.ds .ev-check { grid-column: span 4; min-height: 20px; }
+@media (max-width: 900px) { .ds .ev-form { grid-template-columns: 1fr 1fr; } .ds .ev-form .wide, .ds .ev-form .field.wide, .ds .ev-form-acts, .ds .ev-check { grid-column: span 2; } }
+.ds .ev-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px var(--s3); margin: 0; }
+.ds .ev-facts dt { color: var(--ink-2); }
+.ds .ev-facts dd { margin: 0; }
+.ds .ev-totals { grid-template-columns: 1fr max-content; max-width: 360px; margin-left: auto; }
+.ds .big-ink { font-size: var(--t-lg, 18px); }
+.ds .ev-move { display: flex; justify-content: flex-end; align-items: center; gap: var(--s3); padding: var(--s2) 0; position: sticky; bottom: 0; background: var(--canvas, #f2f3f0); border-top: 1px solid var(--line); }
+.ds .ev-unmet { margin: 0; padding-left: 18px; color: var(--danger); font-weight: 600; font-size: var(--t-sm); }
+.ds .ev-days-bill { list-style: none; margin: 0 0 var(--s2); padding: 0; display: grid; gap: var(--s1); }
+.ds .ev-days-bill li { display: flex; gap: var(--s3); align-items: center; }
+.ds .ev-days-bill li .num { margin-left: auto; font-variant-numeric: tabular-nums; }

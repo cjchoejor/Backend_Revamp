@@ -40,6 +40,7 @@ import {
   type OtherWayTab,
 } from "./kit";
 import { usePackageChange } from "./package-change";
+import { useAddEvent } from "./add-event";
 import { Help } from "@/components/ds/help";
 
 
@@ -143,6 +144,7 @@ export function BookingOtherWays({
   const notNow = entry.status === "PARKED" ? "Resume the booking first" : "Not possible on this booking now";
   const shown = here || entry.status === "PARKED";
   const pkg = usePackageChange(entry);
+  const addEv = useAddEvent(entry);
   const changeItems: ChangeBookingItem[] = !shown
     ? []
     : [
@@ -161,6 +163,7 @@ export function BookingOtherWays({
           reason: !here ? notNow : !fom ? "The FOM's call" : onChangeStay ? undefined : notNow,
         },
         ...(pkg.item ? [here ? pkg.item : { ...pkg.item, onSelect: undefined, reason: notNow }] : []),
+        ...(addEv.item ? [addEv.item] : []),
         ...(stage === "S5"
           ? [
               {
@@ -190,6 +193,7 @@ export function BookingOtherWays({
         <StageActs>
           <ChangeBookingMenu items={changeItems} />
           {pkg.dialog}
+          {addEv.dialog}
         </StageActs>
       ) : null}
       <OtherWaysTabs tabs={[cancel, noShow, active ? parkTab(parkNow, parking) : null]} />

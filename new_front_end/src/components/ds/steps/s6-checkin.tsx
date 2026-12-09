@@ -54,6 +54,7 @@ import {
   type StepPane,
 } from "./kit";
 import { usePackageChange } from "./package-change";
+import { useAddEvent } from "./add-event";
 import { RoomsTableCard } from "./rooms-table";
 import { CheckInBalance, payLaterWords } from "./s6-balance";
 import { IdWaiverAtCheckIn, useIdStanding } from "./id-waiver";
@@ -210,6 +211,7 @@ function CheckInChangeBooking({ entry, onOpen }: { entry: EntryDetail; onOpen: (
   const fom = atLeast(session?.actorLevel, "L2");
   const active = entry.status === "ACTIVE";
   const pkg = usePackageChange(entry);
+  const addEv = useAddEvent(entry);
   const items: ChangeBookingItem[] = [
     {
       key: "rooms",
@@ -232,6 +234,7 @@ function CheckInChangeBooking({ entry, onOpen }: { entry: EntryDetail; onOpen: (
       reason: "Not at Check-in — the dates change at Stay",
     },
     ...(pkg.item ? [pkg.item] : []),
+    ...(addEv.item ? [addEv.item] : []),
     {
       key: "cancel",
       label: "Cancel booking",
@@ -246,6 +249,7 @@ function CheckInChangeBooking({ entry, onOpen }: { entry: EntryDetail; onOpen: (
       <StageActs>
         <ChangeBookingMenu items={items} />
         {pkg.dialog}
+        {addEv.dialog}
       </StageActs>
       <OtherWaysTabs
         tabs={

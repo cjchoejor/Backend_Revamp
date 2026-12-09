@@ -1,0 +1,1189 @@
+"use client";
+
+/**
+ * An event booking on the desk (2026-12-10, docs/claude-notes/events-and-catering.md): a workshop, a
+ * meeting, a wedding lunch, a birthday dinner — its own booking under the enquiry, with the hall in
+ * place of rooms. The same nine steps, worked on this page:
+ *
+ *   Inquiry      the halls and the days            Negotiation  the programme, the quotation
+ *   Set up       who pays, any advance             Reserve      the event order
+ *   Arrival      the final numbers                 Stay         what was served, each day on the bill
+ *   Check-out    the bill settled                  Closed
+ *
+ * Every figure is the server's (GET /api/entries/:id/event); nothing is added up here.
+ */
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Button } from "@/design-system";
+import { useSession } from "@/hooks/use-session";
+import { useHotelDay } from "@/hooks/use-hotel-day";
+import { ApiError } from "@/lib/api/client";
+import { listSpaces } from "@/lib/api/rooms";
+import * as api from "@/lib/api/events";
+import type { EventDay, EventLineRow, HallHireKind, PriceListItem } from "@/lib/api/events";
+import { money, fmtDay, plural } from "@/lib/ds/format";
+import { STEP_NAMES, stepNoOfStage } from "@/lib/ds/steps";
+import { DateInput, DateTimeInput, TimeInput } from "@/components/ds/date-input";
+import { Choice, DsDialog, StepCard } from "@/components/ds/steps/kit";
+import { BankFields, useBankEntry } from "@/components/ds/bank-fields";
+import { ChargesView, NotesView } from "@/components/ds/workspace/booking-tabs";
+import { HistoryView } from "@/components/ds/workspace/history-view";
+import type { EntryDetail } from "@/types/api";
+import type { EntryBillingSummary } from "@/lib/api/entries";
+
+const HIRE_WORDS: Array<readonly [HallHireKind, string]> = [
+  ["FULL_DAY", "Full day"],
+  ["HALF_DAY", "Half day"],
+  ["HOURLY", "By the hour"],
+] as const;
+const HIRE_ONE: Record<HallHireKind, string> = { FULL_DAY: "full day", HALF_DAY: "half day", HOURLY: "by the hour" };
+const HALL_STATE: Record<string, string> = { QUOTED: "picked", HELD: "held", CONFIRMED: "confirmed" };
+const KIND_GROUP: Record<string, string> = {
+  BREAKFAST: "Breakfast", LUNCH: "Lunch", DINNER: "Dinner", REFRESHMENT: "Refreshments", DAY_PACKAGE: "Day packages", EXTRA: "Extras",
+};
+const METHODS = [
+  ["CASH", "Cash"],
+  ["BANK_TRANSFER", "Bank transfer"],
+  ["CARD", "Card"],
+  ["MOBILE_PAYMENT", "Online payment"],
+] as const;
+const NEXT_STAGE: Record<string, string> = { S1: "S2", S2: "S3", S3: "S4", S4: "S5", S5: "S7", S7: "S8", S8: "S9" };
+const MOVE_WORD: Record<string, string> = {
+  S1: "Move to Negotiation",
+  S2: "Move to Set up",
+  S3: "Move to Reserve",
+  S4: "Move to Arrival",
+  S5: "The event starts",
+  S7: "Move to Check-out",
+  S8: "Close the event",
+};
+const dayLong = (ymd: string) =>
+  new Date(`${ymd}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const errWords = (e: unknown) => (e instanceof ApiError ? e.message : e instanceof Error ? e.message : "That did not go through");
+
+function useEventActs(entryId: string) {
+  const qc = useQueryClient();
+  const refresh = () =>
+    qc.invalidateQueries({ predicate: (q) => JSON.stringify(q.queryKey).includes(entryId) || q.queryKey[0] === "halls" });
+  return { refresh };
+}
+
+// ---------------------------------------------------------------------------------------------
+
+export function EventWorkspace({ entry, billing, tz }: { entry: EntryDetail; billing: EntryBillingSummary | null; tz: string }) {
+  const { session } = useSession();
+  const day = useHotelDay();
+  const today = day?.today ?? null;
+  const q = useQuery({ queryKey: ["event", entry.id], queryFn: () => api.getEvent(session!, entry.id), enabled: !!session, refetchInterval: 30_000 });
+  const pl = useQuery({ queryKey: ["event-price-list", entry.id], queryFn: () => api.getEventPriceList(session!, entry.id), enabled: !!session });
+  const spaces = useQuery({ queryKey: ["spaces"], queryFn: () => listSpaces(session!), enabled: !!session });
+  const halls = (spaces.data?.items ?? []).filter((s) => s.spaceType === "HALL" && s.isAvailable);
+  const { refresh } = useEventActs(entry.id);
+  const [fileTab, setFileTab] = useState<"money" | "history" | "notes">("money");
+  const [cancelOpen, setCancelOpen] = useState(false);
+
+  const ev = q.data;
+  const stage = entry.currentStage ?? "S1";
+  const stepNo = stepNoOfStage(stage);
+  const sealed = entry.status !== "ACTIVE" && entry.status !== "PARKED";
+  const unmet = ev?.readiness.items.filter((i) => !i.met) ?? [];
+  const next = NEXT_STAGE[stage];
+  const party = entry.inquiry?.corporateAccount?.displayName ?? entry.inquiry?.travelAgent?.displayName ?? null;
+  const others = (entry.inquiry?.entries ?? []).filter((x) => x.id !== entry.id);
+
+  const move = useMutation({
+    mutationFn: () => api.moveEvent(session!, entry.id, next, entry.version),
+    onSuccess: () => {
+      toast.success(stage === "S8" ? "The event is closed" : `Moved to ${STEP_NAMES[stepNoOfStage(next) - 1]}`);
+      void refresh();
+    },
+    onError: (e) => toast.error(errWords(e)),
+  });
+
+  if (q.isLoading || !ev) {
+    return (
+      <div className="page">
+        <p className="meta">{q.error ? errWords(q.error) : "Reading the event…"}</p>
+      </div>
+    );
+  }
+  const f = ev.figures;
+  const editable = !sealed && stepNo <= 7;
+
+  return (
+    <div className="page ev-page">
+      <div className="ev-head">
+        <div>
+          <h2>{ev.booking.title}</h2>
+          <div className="ev-chips">
+            <span className="chip ev-kind">Event</span>
+            <span className="chip">{entry.id}</span>
+            <span className="chip">Enquiry {entry.inquiryId}</span>
+            {party ? <span className="chip">{party}</span> : null}
+            <span className="chip">{plural(ev.booking.people, "person", "people")}</span>
+            {sealed ? <span className="chip stop">{entry.status === "CANCELLED" ? "Cancelled" : "Closed"}</span> : null}
+          </div>
+          {others.length ? (
+            <div className="ev-trip">
+              <span className="meta">This enquiry:</span>
+              {others.map((o) => (
+                <Link key={o.id} href={`/bookings/${o.id}`} className="chip link">
+                  {o.kind === "EVENT" ? `Event · ${o.eventBooking?.title ?? o.id}` : `Rooms · ${o.id}`} · {STEP_NAMES[stepNoOfStage(o.currentStage ?? "S1") - 1]}
+                </Link>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        {!sealed && stepNo <= 5 ? (
+          <Button kind="quiet" compact onClick={() => setCancelOpen(true)}>
+            Cancel the event
+          </Button>
+        ) : null}
+      </div>
+
+      <ol className="ev-steps" aria-label="Steps">
+        {STEP_NAMES.map((n, i) => {
+          const no = i + 1;
+          const cls = no < stepNo ? "done" : no === stepNo ? "on" : "";
+          return (
+            <li key={n} className={cls} aria-current={no === stepNo ? "step" : undefined}>
+              {n}
+            </li>
+          );
+        })}
+      </ol>
+
+      <div className="ev-cols">
+        <main className="ev-main">
+          {f.outsideValidity && f.package ? (
+            <div className="notice warn" role="status">
+              <b>
+                The event falls outside {f.package.name} ({fmtDay(f.package.validFrom)} to {fmtDay(f.package.validTo)}).
+              </b>{" "}
+              Check the prices with them before quoting.
+            </div>
+          ) : null}
+
+          <EventDetailsCard entry={entry} ev={ev} editable={!sealed && stepNo <= 8} />
+          <HallsCard entry={entry} ev={ev} halls={halls} editable={editable && stepNo <= 7} today={today} />
+          {stepNo >= 2 || f.days.some((d) => d.lines.length) ? (
+            <ProgrammeCard entry={entry} ev={ev} items={pl.data} editable={editable} today={today} />
+          ) : null}
+          {stepNo === 2 ? <QuotationCard entry={entry} ev={ev} /> : null}
+          {stepNo >= 3 && !sealed && stepNo <= 8 ? <PayerCard entry={entry} ev={ev} /> : null}
+          {stepNo >= 4 && stepNo <= 7 ? <OrderCard entry={entry} ev={ev} /> : null}
+          {stepNo === 5 || (stepNo === 4 && ev.finalNumbers.dueAt) ? <FinalNumbersCard entry={entry} ev={ev} /> : null}
+          {stepNo === 7 ? <DaysOnBillCard entry={entry} ev={ev} today={today} /> : null}
+          {stepNo === 8 && !sealed ? <SettleCard entry={entry} ev={ev} /> : null}
+          <TotalsCard ev={ev} />
+
+          {!sealed && next ? (
+            <div className="ev-move">
+              {unmet.length ? (
+                <ul className="ev-unmet" role="status">
+                  {unmet.map((u) => (
+                    <li key={u.label}>{u.label}</li>
+                  ))}
+                </ul>
+              ) : null}
+              <Button className="go" kind="primary" state={unmet.length || move.isPending ? "inert" : "default"} onClick={() => !unmet.length && move.mutate()}>
+                {move.isPending ? "Moving…" : MOVE_WORD[stage]}
+              </Button>
+            </div>
+          ) : null}
+        </main>
+
+        <aside className="ev-file" aria-label="Booking file">
+          <div className="ftabs" role="tablist">
+            {(
+              [
+                ["money", "Charges & payments"],
+                ["history", "History"],
+                ["notes", "Notes"],
+              ] as const
+            ).map(([k, label]) => (
+              <button key={k} type="button" role="tab" className="ftab" aria-selected={fileTab === k} onClick={() => setFileTab(k)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="fbody">
+            <div hidden={fileTab !== "money"}>
+              {entry.folio ? (
+                <ChargesView entry={entry} billing={billing} tz={tz} onPaymentHistory={() => setFileTab("history")} forEvent />
+              ) : (
+                <p className="meta">The bill is made at Set up.</p>
+              )}
+            </div>
+            <div hidden={fileTab !== "history"}>{fileTab === "history" ? <HistoryView entry={entry} tz={tz} onOpenedPass={() => {}} /> : null}</div>
+            <div hidden={fileTab !== "notes"}>
+              <NotesView entry={entry} tz={tz} />
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <CancelDialog entry={entry} open={cancelOpen} onClose={() => setCancelOpen(false)} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The event: what it is
+// ---------------------------------------------------------------------------------------------
+
+function EventDetailsCard({ entry, ev, editable }: { entry: EntryDetail; ev: api.EventView; editable: boolean }) {
+  const { session } = useSession();
+  const { refresh } = useEventActs(entry.id);
+  const [open, setOpen] = useState(false);
+  const [d, setD] = useState({ title: ev.booking.title, people: String(ev.booking.people), needs: ev.booking.needs ?? "", teamNotes: ev.booking.teamNotes ?? "" });
+  useEffect(() => {
+    if (!open) setD({ title: ev.booking.title, people: String(ev.booking.people), needs: ev.booking.needs ?? "", teamNotes: ev.booking.teamNotes ?? "" });
+  }, [ev.booking, open]);
+  const save = useMutation({
+    mutationFn: () => {
+      const people = Number(d.people);
+      if (!d.title.trim()) throw new Error("Say what the event is");
+      if (!Number.isInteger(people) || people < 1) throw new Error("Say how many people");
+      return api.updateEventDetails(session!, entry.id, { title: d.title.trim(), people, needs: d.needs.trim() || null, teamNotes: d.teamNotes.trim() || null });
+    },
+    onSuccess: () => { toast.success("Saved"); setOpen(false); void refresh(); },
+    onError: (e) => toast.error(errWords(e)),
+  });
+  return (
+    <StepCard
+      title="The event"
+      status={`${ev.booking.title} · ${plural(ev.booking.people, "person", "people")}`}
+      acts={editable && !open ? <Button kind="secondary" compact onClick={() => setOpen(true)}>Edit</Button> : null}
+    >
+      {open ? (
+        <div className="ev-form">
+          <label className="field">
+            <span>What it is</span>
+            <input className="input" value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} />
+          </label>
+          <label className="field narrow">
+            <span>People</span>
+            <input className="input" type="number" min={1} value={d.people} onChange={(e) => setD({ ...d, people: e.target.value })} />
+          </label>
+          <label className="field wide">
+            <span>They need</span>
+            <input className="input" value={d.needs} placeholder="Projector and screen, 2 microphones, flip chart" onChange={(e) => setD({ ...d, needs: e.target.value })} />
+          </label>
+          <label className="field wide">
+            <span>Notes for the kitchen and the hall team</span>
+            <input className="input" value={d.teamNotes} placeholder="6 vegetarian, banner on the back wall" onChange={(e) => setD({ ...d, teamNotes: e.target.value })} />
+          </label>
+          <div className="ev-form-acts">
+            <Button kind="quiet" compact onClick={() => setOpen(false)}>Cancel</Button>
+            <Button kind="primary" compact className="go" onClick={() => save.mutate()} state={save.isPending ? "inert" : "default"}>
+              {save.isPending ? "Saving…" : "Save"}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <dl className="ev-facts">
+          <dt>They need</dt>
+          <dd>{ev.booking.needs ?? "—"}</dd>
+          <dt>For the team</dt>
+          <dd>{ev.booking.teamNotes ?? "—"}</dd>
+          {ev.figures.package ? (
+            <>
+              <dt>Priced from</dt>
+              <dd>{ev.figures.package.name}</dd>
+            </>
+          ) : (
+            <>
+              <dt>Priced from</dt>
+              <dd>The hotel&rsquo;s list</dd>
+            </>
+          )}
+        </dl>
+      )}
+    </StepCard>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Halls and days
+// ---------------------------------------------------------------------------------------------
+
+type HallDraft = { allocationId: string | null; date: string; spaceId: string; hireKind: HallHireKind; startTime: string; endTime: string; people: string; setupStyle: string; rate: string };
+
+function HallsCard({ entry, ev, halls, editable, today }: { entry: EntryDetail; ev: api.EventView; halls: Array<{ id: string; name: string; capacity: number }>; editable: boolean; today: string | null }) {
+  const { session } = useSession();
+  const { refresh } = useEventActs(entry.id);
+  const blank = (): HallDraft => ({
+    allocationId: null, date: ev.figures.days.length ? ev.figures.days[ev.figures.days.length - 1].date : today ?? "", spaceId: halls[0]?.id ?? "",
+    hireKind: "FULL_DAY", startTime: "", endTime: "", people: String(ev.booking.people), setupStyle: "", rate: "",
+  });
+  const [draft, setDraft] = useState<HallDraft | null>(null);
+  const [check, setCheck] = useState<api.HallCheck | null>(null);
+  const [checkErr, setCheckErr] = useState<string | null>(null);
+
+  // The hall's answer as it is typed: free or taken, does the party fit, what it costs this booking.
+  useEffect(() => {
+    if (!draft || !session || !draft.date || !draft.spaceId) return;
+    if (draft.hireKind === "HOURLY" && (!draft.startTime || !draft.endTime)) { setCheck(null); setCheckErr(null); return; }
+    let stale = false;
+    const t = window.setTimeout(async () => {
+      try {
+        const r = await api.checkHall(session, {
+          date: draft.date, spaceId: draft.spaceId, hireKind: draft.hireKind, startTime: draft.startTime || null, endTime: draft.endTime || null,
+          people: Number(draft.people) || null, entryId: entry.id,
+        });
+        if (!stale) { setCheck(r); setCheckErr(null); }
+      } catch (e) {
+        if (!stale) { setCheck(null); setCheckErr(errWords(e)); }
+      }
+    }, 300);
+    return () => { stale = true; window.clearTimeout(t); };
+  }, [draft, session, entry.id]);
+
+  const save = useMutation({
+    mutationFn: () => {
+      if (!draft) throw new Error("Nothing to save");
+      return api.setEventHall(session!, entry.id, {
+        allocationId: draft.allocationId, date: draft.date, spaceId: draft.spaceId, hireKind: draft.hireKind,
+        startTime: draft.startTime || null, endTime: draft.endTime || null, people: Number(draft.people) || null,
+        setupStyle: draft.setupStyle.trim() || null, rate: draft.rate.trim() === "" ? (draft.allocationId ? undefined : null) : draft.rate.trim(),
+      } as api.HallDayInput);
+    },
+    onSuccess: () => { toast.success(draft?.allocationId ? "Hall changed" : "Hall added"); setDraft(null); setCheck(null); void refresh(); },
+    onError: (e) => toast.error(errWords(e)),
+  });
+  const remove = useMutation({
+    mutationFn: (allocationId: string) => api.removeEventHall(session!, entry.id, allocationId),
+    onSuccess: () => { toast.success("Hall taken off"); void refresh(); },
+    onError: (e) => toast.error(errWords(e)),
+  });
+
+  const rows = ev.figures.days.flatMap((d) => d.halls.map((h) => ({ d, h })));
+  const capacity = halls.find((h) => h.id === draft?.spaceId)?.capacity ?? 0;
+  const people = Number(draft?.people ?? 0);
+  const tooMany = !!draft && capacity > 0 && people > capacity;
+
+  return (
+    <StepCard
+      title="Halls and days"
+      status={rows.length ? `${plural(ev.figures.days.length, "day")} · ${[...new Set(rows.map((r) => r.h.hall))].join(", ")}` : <b className="stop-ink">No hall yet</b>}
+      acts={editable && !draft ? <Button kind="secondary" compact onClick={() => setDraft(blank())}>Add a day</Button> : null}
+    >
+      {rows.length ? (
+        <table className="ev-table">
+          <thead>
+            <tr>
+              <th>Day</th><th>Hall</th><th>Hire</th><th>Time</th><th>Set up as</th><th className="num">People</th><th className="num">Hall hire</th><th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ d, h }) => (
+              <tr key={h.allocationId}>
+                <td>{dayLong(d.date)}</td>
+                <td>
+                  {h.hall} <span className="meta">· {HALL_STATE[h.state] ?? h.state}</span>
+                </td>
+                <td>{h.hireKind ? HIRE_ONE[h.hireKind] : "—"}{h.hireKind === "HOURLY" ? ` · ${Number(h.units)} h` : ""}</td>
+                <td>{h.startTime}–{h.endTime}</td>
+                <td>{h.setupStyle ?? "—"}</td>
+                <td className="num">{h.people ?? "—"}</td>
+                <td className="num">
+                  {h.inDayPackage ? <span className="ok-ink">In the day package</span> : Number(h.rate) === 0 ? <span className="ok-ink">Free</span> : money(h.net)}
+                  {h.rateTyped ? <span className="meta"> · typed</span> : null}
+                </td>
+                <td className="acts">
+                  {editable && !h.posted ? (
+                    <>
+                      <Button kind="quiet" compact onClick={() => setDraft({
+                        allocationId: h.allocationId, date: d.date, spaceId: h.spaceId, hireKind: h.hireKind ?? "FULL_DAY",
+                        startTime: h.startTime ?? "", endTime: h.endTime ?? "", people: String(h.people ?? ""), setupStyle: h.setupStyle ?? "", rate: h.rateTyped ? h.rate : "",
+                      })}>Change</Button>
+                      <Button kind="quiet" compact onClick={() => remove.mutate(h.allocationId)}>Remove</Button>
+                    </>
+                  ) : h.posted ? <span className="meta">on the bill</span> : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+
+      {draft ? (
+        <div className="ev-form">
+          <label className="field">
+            <span>Day</span>
+            <DateInput value={draft.date} min={today ?? undefined} onChange={(e) => setDraft({ ...draft, date: e.target.value })} />
+          </label>
+          <label className="field">
+            <span>Hall</span>
+            <select className="input" value={draft.spaceId} onChange={(e) => setDraft({ ...draft, spaceId: e.target.value })}>
+              {halls.map((h) => (
+                <option key={h.id} value={h.id}>{h.name} · {h.capacity} people</option>
+              ))}
+            </select>
+          </label>
+          <div className="field wide">
+            <span>Hire</span>
+            <Choice options={HIRE_WORDS} value={draft.hireKind} onChange={(k) => setDraft({ ...draft, hireKind: k, startTime: k === "FULL_DAY" ? "" : draft.startTime, endTime: k === "FULL_DAY" ? "" : draft.endTime })} />
+          </div>
+          {draft.hireKind !== "FULL_DAY" ? (
+            <>
+              {draft.hireKind === "HALF_DAY" ? (
+                <div className="field wide">
+                  <span>Which half</span>
+                  <Choice
+                    options={[["AM", "Morning 09:00–13:00"], ["PM", "Afternoon 14:00–18:00"], ["EVE", "Evening 18:00–22:00"]] as const}
+                    value={draft.startTime === "14:00" ? "PM" : draft.startTime === "18:00" ? "EVE" : draft.startTime === "09:00" || !draft.startTime ? "AM" : null}
+                    onChange={(k) => setDraft({ ...draft, startTime: k === "AM" ? "09:00" : k === "PM" ? "14:00" : "18:00", endTime: k === "AM" ? "13:00" : k === "PM" ? "18:00" : "22:00" })}
+                  />
+                </div>
+              ) : null}
+              <label className="field narrow">
+                <span>From</span>
+                <TimeInput value={draft.startTime} onChange={(e) => setDraft({ ...draft, startTime: e.target.value })} aria-label="From" />
+              </label>
+              <label className="field narrow">
+                <span>To</span>
+                <TimeInput value={draft.endTime} onChange={(e) => setDraft({ ...draft, endTime: e.target.value })} aria-label="To" />
+              </label>
+            </>
+          ) : null}
+          <label className="field narrow">
+            <span>People</span>
+            <input className="input" type="number" min={1} value={draft.people} onChange={(e) => setDraft({ ...draft, people: e.target.value })} />
+          </label>
+          <label className="field">
+            <span>Set up as</span>
+            <input className="input" value={draft.setupStyle} placeholder="Classroom, U-shape, round tables" onChange={(e) => setDraft({ ...draft, setupStyle: e.target.value })} />
+          </label>
+          <label className="field narrow">
+            <span>Price agreed</span>
+            <input className="input" inputMode="decimal" value={draft.rate} placeholder="from the list" onChange={(e) => setDraft({ ...draft, rate: e.target.value })} />
+          </label>
+          <div className="ev-check wide" role={check && !check.free ? "alert" : "status"}>
+            {tooMany ? (
+              <b className="stop-ink">The hall takes {capacity} people — {people} are asked</b>
+            ) : checkErr ? (
+              <b className="stop-ink">{checkErr}</b>
+            ) : check ? (
+              <b className={check.free ? "ok-ink" : "stop-ink"}>
+                {check.words}
+                {check.free && !draft.rate.trim()
+                  ? check.rate
+                    ? Number(check.rate.amount) === 0
+                      ? " · free"
+                      : ` · ${money(check.rate.amount)} (${check.rate.from === "PARTY" ? "their price" : "the hotel's rate"})`
+                    : " · no price set this way — type the price agreed"
+                  : ""}
+              </b>
+            ) : draft.hireKind === "HOURLY" ? (
+              <span className="meta">Pick the times</span>
+            ) : null}
+          </div>
+          <div className="ev-form-acts">
+            <Button kind="quiet" compact onClick={() => { setDraft(null); setCheck(null); }}>Cancel</Button>
+            <Button
+              kind="primary"
+              compact
+              className="go"
+              state={save.isPending || tooMany || (check != null && !check.free) ? "inert" : "default"}
+              onClick={() => save.mutate()}
+            >
+              {save.isPending ? "Saving…" : draft.allocationId ? "Save the change" : "Add the day"}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </StepCard>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Meals and refreshments
+// ---------------------------------------------------------------------------------------------
+
+type LineDraft = { eventDate: string; time: string; itemId: string; name: string; kind: string; unit: string; rate: string; forWhom: string; expected: string };
+
+function ProgrammeCard({ entry, ev, items, editable, today }: { entry: EntryDetail; ev: api.EventView; items: api.EventPriceList | undefined; editable: boolean; today: string | null }) {
+  const { session } = useSession();
+  const { refresh } = useEventActs(entry.id);
+  const days = ev.figures.days;
+  const [draft, setDraft] = useState<LineDraft | null>(null);
+  const [copy, setCopy] = useState<{ from: string; to: string } | null>(null);
+  const all = useMemo(() => [...(items?.own ?? []), ...(items?.hotel ?? [])], [items]);
+  const pick = (id: string): PriceListItem | undefined => all.find((i) => i.id === id);
+
+  const add = useMutation({
+    mutationFn: () => {
+      if (!draft) throw new Error("Nothing to add");
+      const expected = Number(draft.expected);
+      if (!Number.isInteger(expected) || expected < 1) throw new Error("Say how many");
+      if (draft.itemId === "OWN") {
+        if (!draft.name.trim()) throw new Error("Give the line a name");
+        if (!draft.rate.trim()) throw new Error("Type its price");
+      }
+      return api.addEventLine(session!, entry.id, {
+        eventDate: draft.eventDate, time: draft.time || null,
+        cateringItemId: draft.itemId && draft.itemId !== "OWN" ? draft.itemId : null,
+        name: draft.itemId === "OWN" ? draft.name.trim() : null,
+        kind: draft.itemId === "OWN" ? (draft.kind as api.CateringKind) : null,
+        unit: draft.itemId === "OWN" ? (draft.unit as api.CateringUnit) : null,
+        rate: draft.rate.trim() || null, forWhom: draft.forWhom.trim() || null, expected,
+      });
+    },
+    onSuccess: () => { toast.success("Added"); setDraft((d) => (d ? { ...d, itemId: "", name: "", rate: "", time: "" } : d)); void refresh(); },
+    onError: (e) => toast.error(errWords(e)),
+  });
+  const removeLine = useMutation({
+    mutationFn: (lineId: string) => api.removeEventLine(session!, entry.id, lineId),
+    onSuccess: () => { toast.success("Taken off"); void refresh(); },
+    onError: (e) => toast.error(errWords(e)),
+  });
+  const patch = useMutation({
+    mutationFn: (p: { lineId: string; body: Parameters<typeof api.updateEventLine>[3] }) => api.updateEventLine(session!, entry.id, p.lineId, p.body),
+    onSuccess: () => void refresh(),
+    onError: (e) => toast.error(errWords(e)),
+  });
+  const copyM = useMutation({
+    mutationFn: () => api.copyEventDay(session!, entry.id, copy!.from, copy!.to),
+    onSuccess: () => { toast.success("Day copied"); setCopy(null); void refresh(); },
+    onError: (e) => toast.error(errWords(e)),
+  });
+
+  const stepNo = stepNoOfStage(entry.currentStage ?? "S1");
+  const inStay = stepNo === 7;
+  const lineCount = days.reduce((n, d) => n + d.lines.length, 0);
+
+  return (
+    <StepCard
+      title="Meals and refreshments"
+      status={lineCount ? `${plural(lineCount, "item")} over ${plural(days.length, "day")}` : days.length ? <b className="stop-ink">Nothing on the programme yet</b> : "Add the days first"}
+      acts={
+        editable && days.length && !draft ? (
+          <>
+            {days.length > 1 ? <Button kind="quiet" compact onClick={() => setCopy({ from: days[0].date, to: days[1].date })}>Copy a day</Button> : null}
+            <Button kind="secondary" compact onClick={() => setDraft({ eventDate: days.find((d) => !d.posted)?.date ?? days[0].date, time: "", itemId: "", name: "", kind: "EXTRA", unit: "PER_HEAD", rate: "", forWhom: "Everyone", expected: String(ev.booking.people) })}>
+              Add an item
+            </Button>
+          </>
+        ) : null
+      }
+    >
+      {days.map((d) => (
+        <div key={d.date} className="ev-day">
+          <div className="ev-day-head">
+            <b>{dayLong(d.date)}</b>
+            <span className="num">{money(d.net)} <span className="meta">before tax</span></span>
+            {d.posted ? <span className="chip ok">On the bill</span> : null}
+          </div>
+          {d.lines.length ? (
+            <table className="ev-table">
+              <thead>
+                <tr>
+                  <th>Time</th><th>Item</th><th>For</th><th className="num">Expected</th><th className="num">Final</th>
+                  {inStay || d.lines.some((l) => l.served != null) ? <th className="num">Served</th> : null}
+                  <th className="num">Billed</th><th className="num">Rate</th><th className="num">Amount</th><th />
+                </tr>
+              </thead>
+              <tbody>
+                {d.lines.map((l) => (
+                  <LineRow key={l.id} l={l} day={d} editable={editable && !l.posted} inStay={inStay || d.lines.some((x) => x.served != null)} today={today}
+                    onPatch={(body) => patch.mutate({ lineId: l.id, body })} onRemove={() => removeLine.mutate(l.id)} />
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="meta">Nothing on this day yet.</p>
+          )}
+        </div>
+      ))}
+
+      {draft ? (
+        <div className="ev-form">
+          <label className="field">
+            <span>Day</span>
+            <select className="input" value={draft.eventDate} onChange={(e) => setDraft({ ...draft, eventDate: e.target.value })}>
+              {days.filter((d) => !d.posted).map((d) => <option key={d.date} value={d.date}>{dayLong(d.date)}</option>)}
+            </select>
+          </label>
+          <label className="field narrow">
+            <span>Time</span>
+            <TimeInput value={draft.time} onChange={(e) => setDraft({ ...draft, time: e.target.value })} aria-label="Time" placeholder="All day" />
+          </label>
+          <label className="field wide">
+            <span>Item</span>
+            <select className="input" value={draft.itemId} onChange={(e) => {
+              const it = pick(e.target.value);
+              setDraft({ ...draft, itemId: e.target.value, forWhom: it?.unit === "PER_PIECE" ? draft.forWhom : draft.forWhom || "Everyone" });
+            }}>
+              <option value="">Pick from the list…</option>
+              {items?.own.length ? (
+                <optgroup label={items.package?.name ?? "Their list"}>
+                  {items.own.map((i) => <option key={i.id} value={i.id}>{KIND_GROUP[i.kind]} · {i.name} · {money(i.rate)} {i.unit === "PER_PIECE" ? "a piece" : "a head"}</option>)}
+                </optgroup>
+              ) : null}
+              <optgroup label="The hotel's list">
+                {(items?.hotel ?? []).map((i) => <option key={i.id} value={i.id}>{KIND_GROUP[i.kind]} · {i.name} · {money(i.rate)} {i.unit === "PER_PIECE" ? "a piece" : "a head"}</option>)}
+              </optgroup>
+              <option value="OWN">Something not on a list…</option>
+            </select>
+          </label>
+          {draft.itemId === "OWN" ? (
+            <>
+              <label className="field">
+                <span>Name</span>
+                <input className="input" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+              </label>
+              <label className="field narrow">
+                <span>Per</span>
+                <select className="input" value={draft.unit} onChange={(e) => setDraft({ ...draft, unit: e.target.value })}>
+                  <option value="PER_HEAD">head</option>
+                  <option value="PER_PIECE">piece</option>
+                </select>
+              </label>
+              <label className="field narrow">
+                <span>Kind</span>
+                <select className="input" value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value })}>
+                  {Object.entries(KIND_GROUP).filter(([k]) => k !== "DAY_PACKAGE").map(([k, w]) => <option key={k} value={k}>{w}</option>)}
+                </select>
+              </label>
+            </>
+          ) : null}
+          {pick(draft.itemId)?.kind === "DAY_PACKAGE" ? (
+            <p className="meta wide">
+              One price a head for the day: {[pick(draft.itemId)!.includesHall ? "the hall" : null, ...pick(draft.itemId)!.covers].filter(Boolean).join(", ")}.
+            </p>
+          ) : null}
+          <label className="field">
+            <span>For</span>
+            <input className="input" value={draft.forWhom} placeholder="Everyone, 2 bottles each" onChange={(e) => setDraft({ ...draft, forWhom: e.target.value })} />
+          </label>
+          <label className="field narrow">
+            <span>How many</span>
+            <input className="input" type="number" min={1} value={draft.expected} onChange={(e) => setDraft({ ...draft, expected: e.target.value })} />
+          </label>
+          <label className="field narrow">
+            <span>Price</span>
+            <input className="input" inputMode="decimal" value={draft.rate} placeholder={pick(draft.itemId)?.rate ?? ""} onChange={(e) => setDraft({ ...draft, rate: e.target.value })} />
+          </label>
+          <div className="ev-form-acts">
+            <Button kind="quiet" compact onClick={() => setDraft(null)}>Done</Button>
+            <Button kind="primary" compact className="go" state={add.isPending || !draft.itemId ? "inert" : "default"} onClick={() => add.mutate()}>
+              {add.isPending ? "Adding…" : "Add"}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      <DsDialog
+        open={!!copy}
+        onClose={() => setCopy(null)}
+        title="Copy a day"
+        footer={
+          <>
+            <Button kind="quiet" onClick={() => setCopy(null)}>Cancel</Button>
+            <Button kind="primary" className="go" state={copyM.isPending ? "inert" : "default"} onClick={() => copyM.mutate()}>Copy</Button>
+          </>
+        }
+      >
+        {copy ? (
+          <div className="ev-form">
+            <label className="field">
+              <span>Copy</span>
+              <select className="input" value={copy.from} onChange={(e) => setCopy({ ...copy, from: e.target.value })}>
+                {days.map((d) => <option key={d.date} value={d.date}>{dayLong(d.date)}</option>)}
+              </select>
+            </label>
+            <label className="field">
+              <span>Onto</span>
+              <select className="input" value={copy.to} onChange={(e) => setCopy({ ...copy, to: e.target.value })}>
+                {days.filter((d) => d.date !== copy.from && !d.posted).map((d) => <option key={d.date} value={d.date}>{dayLong(d.date)}</option>)}
+              </select>
+            </label>
+          </div>
+        ) : null}
+      </DsDialog>
+    </StepCard>
+  );
+}
+
+function NumberCell({ value, onSave, editable, label }: { value: number | null; onSave: (n: number | null) => void; editable: boolean; label: string }) {
+  const [v, setV] = useState(value == null ? "" : String(value));
+  useEffect(() => setV(value == null ? "" : String(value)), [value]);
+  if (!editable) return <>{value ?? "—"}</>;
+  return (
+    <input
+      className="input ev-num"
+      type="number"
+      min={0}
+      aria-label={label}
+      value={v}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={() => {
+        const n = v.trim() === "" ? null : Number(v);
+        if (n !== value && (n == null || Number.isInteger(n))) onSave(n);
+      }}
+    />
+  );
+}
+
+function LineRow({ l, day, editable, inStay, today, onPatch, onRemove }: {
+  l: EventLineRow; day: EventDay; editable: boolean; inStay: boolean; today: string | null;
+  onPatch: (b: Partial<{ expected: number; finalCount: number | null; served: number | null }>) => void; onRemove: () => void;
+}) {
+  const dayCome = !!today && day.date <= today;
+  return (
+    <tr>
+      <td>{l.time ?? "All day"}</td>
+      <td>
+        <b>{l.name}</b>
+        {l.kind === "DAY_PACKAGE" && l.covers.length ? <div className="meta">{l.covers.join(", ")}</div> : null}
+      </td>
+      <td>{l.forWhom ?? "—"}</td>
+      <td className="num"><NumberCell value={l.expected} editable={editable} label="Expected" onSave={(n) => n && onPatch({ expected: n })} /></td>
+      <td className="num"><NumberCell value={l.finalCount} editable={editable} label="Final number" onSave={(n) => onPatch({ finalCount: n })} /></td>
+      {inStay ? <td className="num"><NumberCell value={l.served} editable={editable && dayCome} label="Served" onSave={(n) => onPatch({ served: n })} /></td> : null}
+      <td className="num"><b>{l.billed}</b></td>
+      <td className="num">{money(l.rate)}{l.rateTyped ? <span className="meta"> · typed</span> : null}</td>
+      <td className="num">{money(l.net)}</td>
+      <td className="acts">
+        {editable ? <Button kind="quiet" compact onClick={onRemove}>Remove</Button> : l.posted ? <span className="meta">on the bill</span> : null}
+      </td>
+    </tr>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The quotation
+// ---------------------------------------------------------------------------------------------
+
+function QuotationCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView }) {
+  const { session } = useSession();
+  const { refresh } = useEventActs(entry.id);
+  const current = ev.quotations.find((x) => x.state !== "SUPERSEDED" && !x.supersededAt) ?? null;
+  const [sendOpen, setSendOpen] = useState(false);
+  const [yesOpen, setYesOpen] = useState(false);
+  const [channel, setChannel] = useState<"WHATSAPP" | "EMAIL">("WHATSAPP");
+  const [to, setTo] = useState("");
+  const [method, setMethod] = useState<"WRITTEN" | "VERBAL">("WRITTEN");
+  const [note, setNote] = useState("");
+  const changed = !!current && Number(current.totalAmount).toFixed(2) !== ev.figures.totals.total;
+
+  const make = useMutation({
+    mutationFn: () => api.makeEventQuotation(session!, entry.id),
+    onSuccess: () => { toast.success("Quotation made"); void refresh(); },
+    onError: (e) => toast.error(errWords(e)),
+  });
+  const send = useMutation({
+    mutationFn: () => api.sendEventQuotation(session!, current!.id, { channel, to: to.trim() || null }),
+    onSuccess: () => { toast.success(channel === "EMAIL" ? "Quotation emailed" : "Quotation recorded as sent on WhatsApp"); setSendOpen(false); void refresh(); },
+    onError: (e) => toast.error(errWords(e)),
+  });
+  const yes = useMutation({
+    mutationFn: () => api.acceptEventQuotation(session!, current!.id, { method, note: note.trim() || null }),
+    onSuccess: () => { toast.success("The guest's yes is recorded"); setYesOpen(false); void refresh(); },
+    onError: (e) => toast.error(errWords(e)),
+  });
+  const open = () => api.openEventPdf(session!, `/api/event-quotations/${current!.id}/pdf`).catch((e) => toast.error(errWords(e)));
+  const number = current ? `${current.referenceNumber}${current.versionNumber > 1 ? ` · v${current.versionNumber}` : ""}` : null;
+  const stateWord = current ? { DRAFT: "made, not sent", SENT: "sent, waiting for their yes", ACCEPTED: "accepted", EXPIRED: "lapsed", SUPERSEDED: "replaced" }[current.state] : null;
+
+  return (
+    <StepCard
+      title="The quotation"
+      status={current ? <>{number} · {money(current.totalAmount)} · <b className={current.state === "ACCEPTED" ? "ok-ink" : undefined}>{stateWord}</b></> : <b className="stop-ink">Not made yet</b>}
+      acts={
+        <>
+          {current ? <Button kind="quiet" compact onClick={open}>View</Button> : null}
+          {!current || changed || current.state === "ACCEPTED" ? (
+            <Button kind={current ? "secondary" : "primary"} compact state={make.isPending ? "inert" : "default"} onClick={() => make.mutate()}>
+              {current ? "Make it again" : "Make the quotation"}
+            </Button>
+          ) : null}
+          {current && current.state === "DRAFT" ? <Button kind="primary" compact onClick={() => setSendOpen(true)}>Send</Button> : null}
+          {current && current.state === "SENT" ? <Button kind="primary" className="go" compact onClick={() => setYesOpen(true)}>They said yes</Button> : null}
+        </>
+      }
+    >
+      {changed ? <p className="warn-ink" role="status"><b>The event changed since this quotation ({money(ev.figures.totals.total)} now) — make it again before sending.</b></p> : null}
+      <DsDialog
+        open={sendOpen}
+        onClose={() => setSendOpen(false)}
+        closeX
+        title={`Send ${number ?? "the quotation"}`}
+        footer={
+          <>
+            <Button kind="quiet" onClick={() => setSendOpen(false)}>Cancel</Button>
+            <Button kind="primary" className="go" state={send.isPending ? "inert" : "default"} onClick={() => send.mutate()}>{send.isPending ? "Sending…" : "Send"}</Button>
+          </>
+        }
+      >
+        <div className="ev-form">
+          <div className="field wide">
+            <span>How</span>
+            <Choice options={[["WHATSAPP", "WhatsApp"], ["EMAIL", "Email"]] as const} value={channel} onChange={setChannel} />
+          </div>
+          <label className="field wide">
+            <span>{channel === "EMAIL" ? "To (email)" : "To (number)"}</span>
+            <input className="input" value={to} placeholder={channel === "EMAIL" ? "their email — blank sends to the one on file" : "+975 17123456"} onChange={(e) => setTo(e.target.value)} />
+          </label>
+          {channel === "WHATSAPP" ? <p className="meta wide">Send the paper on WhatsApp yourself; this records that it went.</p> : null}
+        </div>
+      </DsDialog>
+      <DsDialog
+        open={yesOpen}
+        onClose={() => setYesOpen(false)}
+        closeX
+        title="They said yes"
+        footer={
+          <>
+            <Button kind="quiet" onClick={() => setYesOpen(false)}>Cancel</Button>
+            <Button kind="primary" className="go" state={yes.isPending ? "inert" : "default"} onClick={() => yes.mutate()}>Record it</Button>
+          </>
+        }
+      >
+        <div className="ev-form">
+          <div className="field wide">
+            <span>How they said it</span>
+            <Choice options={[["WRITTEN", "In writing"], ["VERBAL", "On the phone or in person"]] as const} value={method} onChange={setMethod} />
+          </div>
+          <label className="field wide">
+            <span>Note</span>
+            <input className="input" value={note} placeholder="Email from the Ministry, 10 Dec" onChange={(e) => setNote(e.target.value)} />
+          </label>
+        </div>
+      </DsDialog>
+    </StepCard>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Who pays, and money before the event
+// ---------------------------------------------------------------------------------------------
+
+function PayerCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView }) {
+  const { session } = useSession();
+  const { refresh } = useEventActs(entry.id);
+  const bank = useBankEntry();
+  const [payOpen, setPayOpen] = useState(false);
+  const [amount, setAmount] = useState("");
+  const [methodPay, setMethodPay] = useState<string>("CASH");
+  const party = entry.inquiry?.corporateAccount?.displayName ?? entry.inquiry?.travelAgent?.displayName ?? null;
+  const setPayer = useMutation({
+    mutationFn: (p: "DIRECT_BILL" | "GUEST_PAY") => api.setEventPayer(session!, entry.id, p),
+    onSuccess: () => { toast.success("Saved"); void refresh(); },
+    onError: (e) => toast.error(errWords(e)),
+  });
+  const pay = useMutation({
+    mutationFn: async () => {
+      const n = Number(amount);
+      if (!(n > 0)) throw new Error("Type the amount");
+      const missing = bank.missing(methodPay);
+      if (missing) throw new Error(`For ${METHODS.find((m) => m[0] === methodPay)?.[1].toLowerCase()}, ${missing}`);
+      const { apiRequest } = await import("@/lib/api/client");
+      return apiRequest(`/api/folios/${ev.folio!.id}/payments`, {
+        method: "POST", session: session!, body: { entryId: entry.id, amount: n, paymentMethod: methodPay, ...bank.body(methodPay) },
+      });
+    },
+    onSuccess: () => { toast.success("Payment recorded"); setPayOpen(false); setAmount(""); void refresh(); },
+    onError: (e) => toast.error(errWords(e)),
+  });
+  const stepNo = stepNoOfStage(entry.currentStage ?? "S1");
+  const options = ev.payerChoices.map((p) => [p, p === "DIRECT_BILL" ? `${party ?? "The account"} pays` : "The guest pays"] as const);
+  return (
+    <StepCard
+      title="Who pays"
+      status={ev.folio?.billingModel ? (ev.folio.billingModel === "DIRECT_BILL" ? `${party ?? "The account"} — the bill goes to them` : "The guest") : <b className="stop-ink">Not said yet</b>}
+      acts={ev.folio && ev.folio.state === "PROVISIONAL" && stepNo >= 3 && stepNo <= 6 ? <Button kind="secondary" compact onClick={() => setPayOpen(true)}>Take a payment</Button> : null}
+    >
+      {stepNo === 3 ? <Choice options={options} value={(ev.folio?.billingModel as "DIRECT_BILL" | "GUEST_PAY" | null) ?? null} onChange={(p) => setPayer.mutate(p)} /> : null}
+      <DsDialog
+        open={payOpen}
+        onClose={() => setPayOpen(false)}
+        closeX
+        title="Take a payment"
+        footer={
+          <>
+            <Button kind="quiet" onClick={() => setPayOpen(false)}>Cancel</Button>
+            <Button kind="primary" className="go" state={pay.isPending ? "inert" : "default"} onClick={() => pay.mutate()}>Record it</Button>
+          </>
+        }
+      >
+        <div className="ev-form">
+          <label className="field narrow">
+            <span>Amount</span>
+            <input className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          </label>
+          <div className="field wide">
+            <span>How</span>
+            <Choice options={METHODS} value={methodPay as (typeof METHODS)[number][0]} onChange={setMethodPay} />
+          </div>
+          <div className="wide">
+            <BankFields entry={bank} method={methodPay} />
+          </div>
+        </div>
+      </DsDialog>
+    </StepCard>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The event order
+// ---------------------------------------------------------------------------------------------
+
+function OrderCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView }) {
+  const { session } = useSession();
+  const { refresh } = useEventActs(entry.id);
+  const make = useMutation({
+    mutationFn: () => api.makeEventOrder(session!, entry.id),
+    onSuccess: (r) => { toast.success(`Event order version ${r.version} made`); void refresh(); },
+    onError: (e) => toast.error(errWords(e)),
+  });
+  const v = ev.order.version;
+  return (
+    <StepCard
+      title="The event order"
+      status={
+        v ? (
+          ev.order.outOfDate ? <b className="stop-ink">Version {v} — the event changed since</b> : <>Version {v}, for the kitchen and the hall team</>
+        ) : (
+          <b className="stop-ink">Not made yet</b>
+        )
+      }
+      acts={
+        <>
+          {v ? <Button kind="quiet" compact onClick={() => api.openEventPdf(session!, `/api/entries/${entry.id}/event/order/${v}/pdf`).catch((e) => toast.error(errWords(e)))}>View</Button> : null}
+          {!v || ev.order.outOfDate ? (
+            <Button kind="primary" compact state={make.isPending ? "inert" : "default"} onClick={() => make.mutate()}>
+              {v ? `Make version ${v + 1}` : "Make the event order"}
+            </Button>
+          ) : null}
+        </>
+      }
+    />
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Final numbers
+// ---------------------------------------------------------------------------------------------
+
+function FinalNumbersCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView }) {
+  const { session } = useSession();
+  const { refresh } = useEventActs(entry.id);
+  const due = ev.finalNumbers.dueAt;
+  const [ownOpen, setOwnOpen] = useState(false);
+  const [ownAt, setOwnAt] = useState("");
+  const setOwn = useMutation({
+    // The box is on the hotel's clock (Bhutan, UTC+6), whatever the computer's own zone.
+    mutationFn: () => api.updateEventDetails(session!, entry.id, { finalNumbersDueAt: ownAt ? new Date(`${ownAt}:00+06:00`).toISOString() : null }),
+    onSuccess: () => { toast.success("Saved"); setOwnOpen(false); void refresh(); },
+    onError: (e) => toast.error(errWords(e)),
+  });
+  const dueWords = due ? new Date(due).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Thimphu" }) : "—";
+  return (
+    <StepCard
+      title="The final numbers"
+      status={
+        ev.finalNumbers.givenAt ? (
+          <span className="ok-ink">Given</span>
+        ) : (
+          <b className={ev.finalNumbers.past ? "stop-ink" : "warn-ink"}>
+            Due by {dueWords}{ev.finalNumbers.own ? " (this event's own time)" : ""}{ev.finalNumbers.past ? " — past; the numbers promised stand" : ""}
+          </b>
+        )
+      }
+      acts={<Button kind="quiet" compact onClick={() => setOwnOpen(true)}>Change the time</Button>}
+    >
+      <p className="meta">Type each item&rsquo;s final number in the table above (Final). What is billed is the final number, more if more are served.</p>
+      <DsDialog
+        open={ownOpen}
+        onClose={() => setOwnOpen(false)}
+        closeX
+        title="When the final numbers are due"
+        footer={
+          <>
+            <Button kind="quiet" onClick={() => setOwnOpen(false)}>Cancel</Button>
+            <Button kind="secondary" onClick={() => { setOwnAt(""); setOwn.mutate(); }}>Use the hotel&rsquo;s time</Button>
+            <Button kind="primary" className="go" state={!ownAt || setOwn.isPending ? "inert" : "default"} onClick={() => setOwn.mutate()}>Save</Button>
+          </>
+        }
+      >
+        <label className="field">
+          <span>Due by</span>
+          <DateTimeInput value={ownAt} onChange={(e) => setOwnAt(e.target.value)} aria-label="Due by" />
+        </label>
+      </DsDialog>
+    </StepCard>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Stay: each day on the bill
+// ---------------------------------------------------------------------------------------------
+
+function DaysOnBillCard({ entry, ev, today }: { entry: EntryDetail; ev: api.EventView; today: string | null }) {
+  const { session } = useSession();
+  const { refresh } = useEventActs(entry.id);
+  const post = useMutation({
+    mutationFn: (day: string) => api.postEventDay(session!, entry.id, day),
+    onSuccess: (r) => { toast.success(`${dayLong(r.day)} is on the bill`); void refresh(); },
+    onError: (e) => toast.error(errWords(e)),
+  });
+  const waiting = ev.figures.days.filter((d) => !d.posted);
+  return (
+    <StepCard
+      title="Each day on the bill"
+      status={waiting.length ? <b className="warn-ink">{plural(waiting.length, "day")} not on the bill yet</b> : <span className="ok-ink">Every day is on the bill</span>}
+    >
+      <ul className="ev-days-bill">
+        {ev.figures.days.map((d) => (
+          <li key={d.date}>
+            <span>{dayLong(d.date)}</span>
+            <span className="num">{money(d.total)}</span>
+            {d.posted ? (
+              <span className="chip ok">On the bill</span>
+            ) : today && d.date <= today ? (
+              <Button kind="primary" compact className="go" state={post.isPending ? "inert" : "default"} onClick={() => post.mutate(d.date)}>
+                Put it on the bill
+              </Button>
+            ) : (
+              <span className="meta">from {fmtDay(d.date)}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="meta">Write what was served in the table first. The night audit puts a day on the bill by itself once the day has ended.</p>
+    </StepCard>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Check-out: settle
+// ---------------------------------------------------------------------------------------------
+
+function SettleCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView }) {
+  const { session } = useSession();
+  const { refresh } = useEventActs(entry.id);
+  const bank = useBankEntry();
+  const [methodPay, setMethodPay] = useState<string>("CASH");
+  const [ref, setRef] = useState("");
+  const direct = ev.folio?.billingModel === "DIRECT_BILL";
+  const party = entry.inquiry?.corporateAccount?.displayName ?? entry.inquiry?.travelAgent?.displayName ?? "the account";
+  const settled = ev.folio && (ev.folio.state === "SETTLED" || ev.folio.state === "OUTSTANDING");
+  const settle = useMutation({
+    mutationFn: async () => {
+      const { apiRequest } = await import("@/lib/api/client");
+      if (!direct) {
+        const missing = bank.missing(methodPay);
+        if (missing) throw new Error(`For ${METHODS.find((m) => m[0] === methodPay)?.[1].toLowerCase()}, ${missing}`);
+        if (methodPay === "CASH" && !ref.trim()) throw new Error("Type the cash receipt number");
+      }
+      return apiRequest(`/api/folios/${ev.folio!.id}/settle`, {
+        method: "POST", session: session!,
+        body: direct
+          ? { settlementMethod: "DIRECT_BILL", billingModelConfirmation: "DIRECT_BILL", holdInvoicesForDesk: true }
+          : { settlementMethod: methodPay, billingModelConfirmation: ev.folio!.billingModel ?? "GUEST_PAY", paymentVerificationRef: ref.trim() || undefined, ...bank.body(methodPay) },
+      });
+    },
+    onSuccess: () => { toast.success(direct ? `The bill is made out to ${party}` : "Settled"); void refresh(); },
+    onError: (e) => toast.error(errWords(e)),
+  });
+  return (
+    <StepCard
+      title="The bill"
+      status={settled ? <span className="ok-ink">{ev.folio!.state === "SETTLED" ? "Settled" : `Sent to ${party}, ${money(ev.folio!.outstandingBalance)} owed`}</span> : <b className="warn-ink">{money(ev.folio?.outstandingBalance)} to settle</b>}
+    >
+      {!settled ? (
+        direct ? (
+          <div className="ev-form">
+            <p className="wide">The bill goes to <b>{party}</b>: its invoice is made and kept in Documents to send.</p>
+            <div className="ev-form-acts">
+              <Button kind="primary" className="go" state={settle.isPending ? "inert" : "default"} onClick={() => settle.mutate()}>Make out the bill to {party}</Button>
+            </div>
+          </div>
+        ) : (
+          <div className="ev-form">
+            <div className="field wide">
+              <span>How they pay</span>
+              <Choice options={METHODS} value={methodPay as (typeof METHODS)[number][0]} onChange={setMethodPay} />
+            </div>
+            {methodPay === "CASH" ? (
+              <label className="field">
+                <span>Receipt number</span>
+                <input className="input" value={ref} onChange={(e) => setRef(e.target.value)} />
+              </label>
+            ) : null}
+            <div className="wide"><BankFields entry={bank} method={methodPay} /></div>
+            <div className="ev-form-acts">
+              <Button kind="primary" className="go" state={settle.isPending ? "inert" : "default"} onClick={() => settle.mutate()}>Settle {money(ev.folio?.outstandingBalance)}</Button>
+            </div>
+          </div>
+        )
+      ) : null}
+    </StepCard>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The total
+// ---------------------------------------------------------------------------------------------
+
+function TotalsCard({ ev }: { ev: api.EventView }) {
+  const t = ev.figures.totals;
+  const pct = (r: number) => `${Number((r * 100).toFixed(2))}%`;
+  return (
+    <StepCard title="The event's total" status={<b className="big-ink">{money(t.total)}</b>}>
+      <dl className="ev-facts ev-totals">
+        <dt>Before tax</dt>
+        <dd className="num">{money(t.net)}</dd>
+        <dt>Service charge {pct(ev.figures.rates.serviceChargeRate)}</dt>
+        <dd className="num">{money(t.serviceCharge)}</dd>
+        <dt>GST {pct(ev.figures.rates.gstRate)}</dt>
+        <dd className="num">{money(t.gst)}</dd>
+        <dt><b>Total</b></dt>
+        <dd className="num"><b>{money(t.total)}</b></dd>
+      </dl>
+    </StepCard>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Calling it off
+// ---------------------------------------------------------------------------------------------
+
+function CancelDialog({ entry, open, onClose }: { entry: EntryDetail; open: boolean; onClose: () => void }) {
+  const { session } = useSession();
+  const { refresh } = useEventActs(entry.id);
+  const [reason, setReason] = useState("");
+  const m = useMutation({
+    mutationFn: () => {
+      if (!reason.trim()) throw new Error("Say why the event is called off");
+      return api.cancelEvent(session!, entry.id, reason.trim());
+    },
+    onSuccess: () => { toast.success("The event is cancelled and its halls given back"); onClose(); void refresh(); },
+    onError: (e) => toast.error(errWords(e)),
+  });
+  return (
+    <DsDialog
+      open={open}
+      onClose={onClose}
+      closeX
+      title="Cancel the event"
+      register="report"
+      footer={
+        <>
+          <Button kind="quiet" onClick={onClose}>Keep it</Button>
+          <Button kind="danger" state={m.isPending ? "inert" : "default"} onClick={() => m.mutate()}>Cancel the event</Button>
+        </>
+      }
+    >
+      <label className="field">
+        <span>Why</span>
+        <input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="The workshop was moved to Paro" />
+      </label>
+    </DsDialog>
+  );
+}

@@ -45,6 +45,7 @@ import { fmtDateTime, fmtStamp, money, plural } from "@/lib/ds/format";
 import type { EntryDetail, QuotationSummary, SpeculativeHoldSummary } from "@/types/api";
 import { Choice, latestDispatched, useCommunications, useReplyAsked, DsDialog, Live, Notice, OtherWaysTabs, ChangeBookingMenu, StageActs, useOpenAlsoWay, NotSentChip, PaperDrawer, QuotationSendDialog, ReasonDialog, SeeRow, StepCanvas, StepCard, Tool, atLeast, toastRefusal, type PaperRef, useBedPlan, useOpenFileTab, useRefreshEntry, useStepFlow, useFlowCard, anchorFor, revealCard, words, parkTab, declineTab } from "./kit";
 import { usePackageChange } from "./package-change";
+import { useAddEvent } from "./add-event";
 import { usePublishPriceDraft } from "@/lib/ds/stay-price";
 import { Help } from "@/components/ds/help";
 import type { ChangeBookingItem } from "./kit";
@@ -556,6 +557,7 @@ export function S2Negotiation({
     );
   };
   const pkg = usePackageChange(entry);
+  const addEv = useAddEvent(entry);
   const changeItems: ChangeBookingItem[] = past
     ? []
     : [
@@ -569,6 +571,7 @@ export function S2Negotiation({
           reason: editable ? undefined : entry.status === "PARKED" ? "Resume the booking first" : "Not possible on this booking now",
         },
         ...(pkg.item ? [pkg.item] : []),
+        ...(addEv.item ? [addEv.item] : []),
         ...(declineNow
           ? [
               {
@@ -587,6 +590,7 @@ export function S2Negotiation({
       <StageActs>
         <ChangeBookingMenu items={changeItems} />
         {pkg.dialog}
+        {addEv.dialog}
       </StageActs>
 
       <StepCard

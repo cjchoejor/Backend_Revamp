@@ -104,6 +104,7 @@ import { CaseCards } from "@/components/ds/steps/case-cards";
 import { ArrivalPickDialog } from "@/components/ds/steps/s4-arrival-pick";
 import { ActiveRoomMoves } from "@/components/ds/rooms/room-move-dialog";
 import { HistoryView } from "@/components/ds/workspace/history-view";
+import { EventWorkspace } from "@/components/ds/workspace/event-workspace";
 import { DetailsView } from "@/components/ds/workspace/details-view";
 import { BOOKING_TABS, ChargesView, DocumentsView, NotesView, RequestsView, type BookingTab } from "@/components/ds/workspace/booking-tabs";
 import { GuestsView, useGuestsRecorded } from "@/components/ds/workspace/guests-view";
@@ -1146,6 +1147,10 @@ export function DsWorkspace({ entryId }: { entryId: string }) {
         </div>
       </div>
     );
+  }
+  // An event booking (2026-12-10) has a page of its own: the hall in place of rooms, its own steps.
+  if (entry && entry.kind === "EVENT") {
+    return <EventWorkspace entry={entry} billing={billing} tz={clock.tz} />;
   }
   if (entryQuery.isError || !entry || !fin) {
     return (

@@ -105,11 +105,14 @@ export function ChargesView({
   billing,
   tz,
   onPaymentHistory,
+  forEvent = false,
 }: {
   entry: EntryDetail;
   billing: EntryBillingSummary | null;
   tz: string;
   onPaymentHistory: () => void;
+  /** An event booking (2026-12-10): its price is on its own page; the bill and the money in here. */
+  forEvent?: boolean;
 }) {
   const pay = usePaymentStatus(entry.id, { enabled: !!entry.folio });
   // The price as it stands — the table or the picks while nothing is saved (2026-10-12).
@@ -150,7 +153,7 @@ export function ChargesView({
         <SubTabs
           label="Charges & payments"
           tabs={[
-            {
+            forEvent ? null : {
               key: "price",
               label: "The price",
               content: (
@@ -486,7 +489,7 @@ export function ChargesView({
                 </>
               ),
             },
-            {
+            forEvent ? null : {
               key: "package",
               label: "Package",
               // An apartment stay's packages are the apartment packages — every one's weekly and monthly

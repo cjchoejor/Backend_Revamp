@@ -47,6 +47,7 @@ import {
   type StepPane,
 } from "./kit";
 import { usePackageChange } from "./package-change";
+import { useAddEvent } from "./add-event";
 import { WhoPaysCard, DisputesCard, FaultsCard, HandoffsCard, RaiseDisputeDialog, usePayerWords } from "./s7-desk";
 import { FolioCard } from "./s7-folio";
 import { ChitsWaitingCard } from "./pos-chits";
@@ -420,6 +421,7 @@ function StayActs({
   const severalRooms = roomsInUseFor(entry, hotelToday).length > 1;
   const apartment = String(entry.useType ?? "") === "APARTMENT";
   const pkg = usePackageChange(entry);
+  const addEv = useAddEvent(entry);
   const charges: ChangeBookingItem[] = [
     {
       key: "nights",
@@ -512,6 +514,7 @@ function StayActs({
       reason: inHouse ? undefined : notNow,
     },
     ...(pkg.item ? [inHouse ? pkg.item : { ...pkg.item, onSelect: undefined, reason: notNow }] : []),
+    ...(addEv.item ? [addEv.item] : []),
     {
       key: "early",
       label: "Leaving early",
@@ -537,6 +540,7 @@ function StayActs({
       />
       <ChangeBookingMenu items={items} />
       {pkg.dialog}
+      {addEv.dialog}
     </StageActs>
   );
 }

@@ -101,10 +101,10 @@ export function TripStays({ entry }: { entry: EntryDetail }) {
         const standing = stayStanding(s);
         return (
           <div key={s.id} className="trip-stay">
-            <span className="meta">Stay {i + 1}</span>
+            <span className="meta">{s.kind === "EVENT" ? `Event · ${s.eventBooking?.title ?? ""}` : `Stay ${i + 1}`}</span>
             <span className={standing.off ? "dash" : "sm"}>
               <StayDates checkIn={s.checkInDate} checkOut={s.checkOutDate} />
-              {s.numberOfRooms ? ` · ${plural(s.numberOfRooms, "room")}` : ""}
+              {s.kind === "EVENT" ? (s.eventBooking ? ` · ${plural(s.eventBooking.people, "person", "people")}` : "") : s.numberOfRooms ? ` · ${plural(s.numberOfRooms, "room")}` : ""}
               {` · ${standing.words}`}
             </span>
             {here ? <Chip tone="accent">this one</Chip> : <Link href={bookingHref(s.id)}>{s.id}</Link>}
@@ -171,7 +171,7 @@ function StaysApartDialog({ stays, stayNoOf, onClose }: { stays: EntryDetail[]; 
           return (
             <div key={s.id} className="apart-stay">
               <div className="apart-head">
-                <b>Stay {stayNoOf(s.id)}</b>
+                <b>{s.kind === "EVENT" ? `Event · ${s.eventBooking?.title ?? ""}` : `Stay ${stayNoOf(s.id)}`}</b>
                 <span className="meta">{s.id}</span>
                 <span className="si-step">
                   Step {no} · {stepName(no)}
