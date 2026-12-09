@@ -15,6 +15,7 @@ import * as ev from "../../services/domain/event-booking-service.js";
 import * as papers from "../../services/domain/event-papers-service.js";
 import { eventPriceListForEntry } from "../../lib/event-price-list.js";
 import { postEventDay } from "../../services/domain/event-posting-service.js";
+import { readBillWays, setBillWay } from "../../services/domain/bill-way-service.js";
 
 export const eventsRouter = Router();
 const L1 = requireActorLevel("L1");
@@ -269,4 +270,12 @@ eventsRouter.post(
 /** A day of the event on the bill — from the day itself on (the night audit does it once the day has ended). */
 eventsRouter.post("/entries/:id/event/post-day", L1, validateBody(z.object({ day: ymd })), async (req, res, next) => {
   try { res.json(await postEventDay(prisma, actorOf(req), String(req.params.id), req.body.day, "DESK")); } catch (e) { next(e); }
+});
+
+/** How the enquiry's bills go — one, rooms and food apart, or each guest their own — and the bills as they stand each way. */
+eventsRouter.get("/entries/:id/bill-way", L1, async (req, res, next) => {
+  try { res.set("Cache-Control", "no-store"); res.json(await readBillWays(prisma, String(req.params.id))); } catch (e) { next(e); }
+});
+eventsRouter.post("/entries/:id/bill-way", L1, validateBody(z.object({ way: z.enum(["ONE_BILL", "ROOMS_AND_FOOD", "EACH_GUEST"]) })), async (req, res, next) => {
+  try { res.json(await setBillWay(prisma, actorOf(req), String(req.params.id), req.body.way)); } catch (e) { next(e); }
 });

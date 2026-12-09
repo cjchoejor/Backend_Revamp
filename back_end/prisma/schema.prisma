@@ -1038,6 +1038,13 @@ model VIPArrivalNotificationEvent {
 // --- Inquiry & Entry ----------------------------------------------------
 
 model Inquiry {
+  /// How the enquiry's bills go when it has rooms and an event (2026-12-10): one bill for
+  /// everything, a room bill and a food bill, or each guest their own room with the event to the
+  /// party. Null until the desk picks it; no default (operator: sometimes the company pays the rooms,
+  /// sometimes the guests).
+  billWay         BillWay?
+  billWaySetAt    DateTime?
+  billWaySetBy    String?
   id               String   @id @default(uuid())
   referenceNumber  String   @unique
   /// The guest who is STAYING. Optional since 2026-10-12: an enquiry starts with the CALLER
@@ -5010,5 +5017,12 @@ model EventProgrammeLine {
 
   @@index([entryId, eventDate])
   @@map("event_programme_lines")
+  @@schema("public")
+}
+
+enum BillWay {
+  ONE_BILL
+  ROOMS_AND_FOOD
+  EACH_GUEST
   @@schema("public")
 }
