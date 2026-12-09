@@ -1,6 +1,13 @@
 import type { Prisma } from "@prisma/client";
 import { parentChargeOf } from "./folio-ledger-view.js";
-import { CORRECTION_LINE_PREFIX, NIGHT_AUDIT_MEAL_PLAN_DESCRIPTION_PREFIX, classifyFolioLine, companionBaseDescription } from "./folio-tax-lines.js";
+import {
+  CORRECTION_LINE_PREFIX,
+  NIGHT_AUDIT_MEAL_PLAN_DESCRIPTION_PREFIX,
+  classifyFolioLine,
+  companionBaseDescription,
+  isCorrectionCompanionDescription,
+  isPackageChangeCorrectionDescription,
+} from "./folio-tax-lines.js";
 import { round2, toDecimal, ZERO, type MoneyLike } from "./money.js";
 
 /**
@@ -66,15 +73,36 @@ export function splitStayAndExtras<L extends StayLedgerLine>(lines: readonly L[]
     const m = /^Correction for ([^:]+):/.exec(l.description);
     return m ? byId.get(m[1]) : undefined;
   };
+  // A night put right because the package changed is the stay as priced too, whenever it is dated
+  // (2026-12-09): the new quotation's total holds every night at the new package.
   const isStayCharge = (l: L) => {
     if (!l.description.startsWith(CORRECTION_LINE_PREFIX)) return isPricedLine(l);
     const o = originalOf(l);
-    return !!o && isPricedLine(o) && dayOf(o.chargeDate) === dayOf(l.chargeDate);
+    return !!o && isPricedLine(o) && (dayOf(o.chargeDate) === dayOf(l.chargeDate) || isPackageChangeCorrectionDescription(l.description));
   };
   const stayKeys = new Set(lines.filter(isStayCharge).map((l) => stayKey(l.roomId ?? null, l.chargeDate, l.description)));
+  // A correction's service charge and GST are posted in its own transaction, straight after it, so they take
+  // the next line numbers: they go where their correction goes (2026-12-09 — matched by the words alone, a
+  // correction made on a day with a night of its own read its tax as that night's).
+  const seqOf = (l: L) => {
+    const m = /-L(\d+)$/.exec(l.id);
+    return m ? Number(m[1]) : null;
+  };
+  const correctionOf = new Map<string, L>();
+  {
+    let last: L | null = null;
+    for (const l of lines.filter((x) => seqOf(x) != null).sort((a, b) => seqOf(a)! - seqOf(b)!)) {
+      if (l.description.startsWith(CORRECTION_LINE_PREFIX)) last = l;
+      else if (isCorrectionCompanionDescription(l.description)) {
+        if (last) correctionOf.set(l.id, last);
+      } else last = null;
+    }
+  }
   const isStayTax = (l: L) => {
     const cls = classifyFolioLine(l);
     if (cls !== "SERVICE_CHARGE" && cls !== "GST") return false;
+    const owner = correctionOf.get(l.id);
+    if (owner) return isStayCharge(owner);
     const base = companionBaseDescription(l.description);
     return (!!base && stayKeys.has(stayKey(l.roomId ?? null, l.chargeDate, base))) || !!l.nightAuditRecordId;
   };

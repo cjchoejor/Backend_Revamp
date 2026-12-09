@@ -28,7 +28,9 @@ export type ApprovalAct =
   | "LEAVING_EARLY"
   | "WAIVE_EARLY_FEE"
   | "CHECKIN_WITHOUT_ID"
-  | "CHECKOUT_WITHOUT_ID";
+  | "CHECKOUT_WITHOUT_ID"
+  | "PACKAGE_CHANGE"
+  | "PACKAGE_CHANGE_IN_HOUSE";
 
 export const APPROVAL_ACTS: Record<ApprovalAct, { key: string; defaults: Level[]; what: string }> = {
   LEAVE_OWING: { key: "approvals.leaveOwing.roles", defaults: ["L2", "L3"], what: "Letting a guest leave owing" },
@@ -43,6 +45,10 @@ export const APPROVAL_ACTS: Record<ApprovalAct, { key: string; defaults: Level[]
   // (2026-12-01, operator: "ask the gm or admin for approval").
   CHECKIN_WITHOUT_ID: { key: "approvals.checkInWithoutId.roles", defaults: ["L3"], what: "Checking guests in without their ID documents" },
   CHECKOUT_WITHOUT_ID: { key: "approvals.checkOutWithoutId.roles", defaults: ["L3"], what: "Letting guests check out with their ID documents still missing" },
+  // A wrong package of the same agency put right (2026-12-09, operator: "FOM from Set up, GM once the
+  // guest is in"; "make it in admin console, where admin can change the authority").
+  PACKAGE_CHANGE: { key: "approvals.packageChange.roles", defaults: ["L2", "L3"], what: "Changing the package before the guests are in" },
+  PACKAGE_CHANGE_IN_HOUSE: { key: "approvals.packageChangeInHouse.roles", defaults: ["L3"], what: "Changing the package once the guests are in" },
 };
 
 export const APPROVAL_KEYS = Object.values(APPROVAL_ACTS).map((a) => a.key);

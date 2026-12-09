@@ -311,17 +311,24 @@ export async function initiateSettlement(
   });
   enforceApprovedAmendmentChainForSettlement(amendments);
 
-  const folioLines = await prisma.folioLine.findMany({
+  const folioLinesAsPosted = await prisma.folioLine.findMany({
     where: { folioId },
     select: { id: true, chargeDate: true, lineType: true, amount: true },
   });
+  const corrections = (await prisma.traceEvent.findMany({ where: { entryId: folio.entryId, eventType: "FOLIO.CHARGE_CORRECTED" }, select: { payload: true } }))
+    .map((e) => e.payload as { correctionLineId?: unknown; originalLineId?: unknown; cause?: unknown } | null)
+    .filter((p): p is { correctionLineId: string; originalLineId?: unknown; cause?: unknown } => !!p && typeof p.correctionLineId === "string");
   // The desk's own corrections (and the FOM's on the desk's ask), from their History records (2026-12-09).
-  const deskCorrectionIds = new Set(
-    (await prisma.traceEvent.findMany({ where: { entryId: folio.entryId, eventType: "FOLIO.CHARGE_CORRECTED" }, select: { payload: true } }))
-      .map((e) => e.payload as { correctionLineId?: unknown; cause?: unknown } | null)
-      .filter((p) => p && (p.cause === "DESK" || p.cause === "FOM_ASK") && typeof p.correctionLineId === "string")
-      .map((p) => p!.correctionLineId as string),
+  const deskCorrectionIds = new Set(corrections.filter((p) => p.cause === "DESK" || p.cause === "FOM_ASK").map((p) => p.correctionLineId));
+  // A night put right when the package changed counts on the night it corrects (2026-12-09): made on the
+  // check-out morning it is dated that day, which is not a night of the stay.
+  const dateById = new Map(folioLinesAsPosted.map((l) => [l.id, l.chargeDate]));
+  const packageNightOf = new Map(
+    corrections
+      .filter((p) => p.cause === "PACKAGE_CHANGED" && typeof p.originalLineId === "string" && dateById.has(p.originalLineId))
+      .map((p) => [p.correctionLineId, dateById.get(p.originalLineId as string)!]),
   );
+  const folioLines = folioLinesAsPosted.map((l) => (packageNightOf.has(l.id) ? { ...l, chargeDate: packageNightOf.get(l.id)! } : l));
   if (entry.reservation && settlementCheckOut) {
     const stayNights = listStayNightOperatingDatesUtc(entry.reservation.frozenCheckInDate, settlementCheckOut);
     // Per-room composition basis (2026-08-17): when the assignments carry frozen composition

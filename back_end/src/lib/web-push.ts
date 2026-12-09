@@ -77,6 +77,8 @@ const ASK_WORDS: Record<ApprovalAct, string> = {
   ROOM_ADD: "Add a room to a stay",
   LEAVING_EARLY: "A guest leaving early",
   WAIVE_EARLY_FEE: "Waive the early departure fee",
+  PACKAGE_CHANGE: "Change the package",
+  PACKAGE_CHANGE_IN_HOUSE: "Change the package of guests in house",
   CHECKIN_WITHOUT_ID: "Check in without ID",
   CHECKOUT_WITHOUT_ID: "Leave without ID",
 };

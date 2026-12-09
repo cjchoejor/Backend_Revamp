@@ -31,6 +31,8 @@ export type HeldDocumentReason =
   | "RESERVE"
   /** The dates, rooms or party changed on the step the booking is at (2026-10-29, `booking-change-service`). */
   | "RECONFIGURE"
+  /** The booking's package changed (2026-12-09, `package-change-service`). */
+  | "PACKAGE_CHANGE"
   /** A pass's own proforma made after the event, for a change made before every pass had one (2026-10-29, `repair-pass-proformas.ts`). */
   | "NEW_PASS";
 

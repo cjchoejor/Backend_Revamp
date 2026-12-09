@@ -289,6 +289,7 @@ export async function buildHistoryFacts(
     NIGHT_PUT_RIGHT: "Put right after the stay was changed that day",
     EARLY_DEPARTURE: "From the early departure",
     TILL_VOID: "A restaurant till voided its bill",
+    PACKAGE_CHANGED: "Put right when the package changed",
   };
   const lineShort = (id: unknown) => (typeof id === "string" ? /-(L\d+)$/.exec(id)?.[1] ?? id : null);
   const signed = (v: unknown) => {
@@ -469,6 +470,45 @@ export async function buildHistoryFacts(
           typeof p.reason === "string" ? `What went wrong: ${p.reason}` : null,
           typeof p.approvers === "string" ? `Asked of ${p.approvers}` : null,
           typeof p.note === "string" && p.note ? `${ev.eventType === "ROOM_REMOVAL.REJECTED" ? "Why not" : "Note"}: ${p.note}` : null,
+        ]);
+        break;
+      }
+      // The package changed (2026-12-09): what moved, what was kept, the nights put right, the money.
+      case "ENTRY.PACKAGE_CHANGED": {
+        const pricing = (p.pricing ?? null) as { priorTotal?: unknown; newTotal?: unknown } | null;
+        const quote = (p.quotation ?? null) as { from?: unknown; to?: unknown } | null;
+        const kept = Array.isArray(p.typedKept) ? (p.typedKept as Array<{ roomNumber?: string; what?: string; amount?: unknown }>) : [];
+        const followed = Array.isArray(p.followed) ? (p.followed as Array<{ roomNumber?: string; what?: string; amount?: unknown }>) : [];
+        const nights = Array.isArray(p.nights) ? (p.nights as Array<{ date?: string }>) : [];
+        const left = Array.isArray(p.leftOut) ? (p.leftOut as Array<{ roomNumber?: string; from?: string | null; to?: string | null }>) : [];
+        const m = (p.money ?? null) as { paid?: unknown; newTotal?: unknown; over?: unknown; choice?: unknown; refundRequestId?: unknown } | null;
+        const papers = Array.isArray(p.heldPapers) ? (p.heldPapers as Array<{ documentId?: string }>) : [];
+        const trip = Array.isArray(p.trip) ? (p.trip as string[]).filter((id) => id !== entryId) : [];
+        const nightDays = [...new Set(nights.map((n) => n.date).filter((d): d is string => !!d))];
+        const nd = Number(p.nightsDelta);
+        put(ev.id, [
+          typeof p.reason === "string" && p.reason ? `Why: "${p.reason}"` : null,
+          money(pricing?.priorTotal) && money(pricing?.newTotal) ? `Stay ${money(pricing?.priorTotal)} → ${money(pricing?.newTotal)}` : null,
+          quote?.to ? `Quotation ${String(quote.from ?? "")} replaced by ${String(quote.to)}` : null,
+          kept.length ? `Typed by hand, kept: ${kept.map((k) => `Room ${k.roomNumber} ${k.what} ${money(k.amount)}`).join(" · ")}` : null,
+          followed.length ? `Copied from the old package, now on the new one: ${followed.map((k) => `Room ${k.roomNumber} ${k.what} ${money(k.amount)}`).join(" · ")}` : null,
+          nightDays.length
+            ? `Nights already charged put right: ${nightDays.map((d) => day(d)).join(", ")}${Number.isFinite(nd) && nd !== 0 ? ` · ${nd < 0 ? "−" : "+"}${money(Math.abs(nd))} before service charge and GST` : ""}`
+            : null,
+          left.length
+            ? `Left as they were — rooms the guests had left: ${left.map((l) => `Room ${l.roomNumber}${l.from ? ` ${day(l.from)}${l.to ? ` to ${day(l.to)}` : ""}` : ""}`).join(" · ")}`
+            : null,
+          m && Number(m.over) > 0
+            ? `Paid ${money(m.paid)} against the new total ${money(m.newTotal)}: ${money(m.over)} ${m.choice === "REFUND" ? `to give back${m.refundRequestId ? ` (${String(m.refundRequestId)})` : ""}` : "kept on the bill"}`
+            : null,
+          papers.length
+            ? `Made again, waiting to be sent or not: ${papers
+                .map((x) => (x.documentId && resById.get(x.documentId)?.confirmationVoucherNumber) || x.documentId)
+                .filter(Boolean)
+                .join(", ")}`
+            : null,
+          trip.length ? `With the trip's other stays: ${trip.join(", ")}` : null,
+          p.done === false && typeof p.stopped === "string" ? `Not finished: ${p.stopped}` : null,
         ]);
         break;
       }

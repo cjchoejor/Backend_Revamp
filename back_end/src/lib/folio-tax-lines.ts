@@ -74,6 +74,19 @@ export function companionRateFromDescription(description: string): number | null
 export const CORRECTION_LINE_PREFIX = "Correction for ";
 
 /**
+ * The reason a night already charged is put right with when the booking's package changed (2026-12-09,
+ * `package-change-service`): `Correction for <lineId>: Package changed — <old> → <new>`. Such a
+ * correction is part of the stay as priced — the new quotation's total holds it — wherever it is dated.
+ */
+export const PACKAGE_CHANGE_CORRECTION_REASON_PREFIX = "Package changed — ";
+
+/** A correction made because the package changed. */
+export function isPackageChangeCorrectionDescription(description: string): boolean {
+  const d = description ?? "";
+  return d.startsWith(CORRECTION_LINE_PREFIX) && d.includes(`: ${PACKAGE_CHANGE_CORRECTION_REASON_PREFIX}`);
+}
+
+/**
  * The base-charge description a companion names ("… on: <base>"), or null when it names none
  * (legacy lines). The night audit, manual posting and corrections all write the parent's
  * description after " on: ", so a reader can find the charge a companion rides on without

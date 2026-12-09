@@ -183,12 +183,19 @@ export async function listStayNights(prisma: PrismaClient, entryId: string) {
     nights.length ? prisma.nightAuditRecord.findMany({ where: { operatingDate: { in: nights } }, select: { operatingDate: true, runStatus: true } }) : [],
     entry.folio && nights.length
       ? prisma.folioLine.findMany({
-          where: { folioId: entry.folio.id, lineType: FolioLineType.ROOM_CHARGE, chargeDate: { in: nights } },
+          where: { folioId: entry.folio.id, lineType: FolioLineType.ROOM_CHARGE },
           select: { id: true, roomId: true, amount: true, chargeDate: true, description: true, room: { select: { roomNumber: true } } },
           orderBy: { id: "asc" },
         })
       : [],
   ]);
+  // A correction sits under the night it corrects, not the day it was made (2026-12-09: a package changed in
+  // house corrects 7, 8 and 9 Dec on the 9th; all three read under the 9th, and 7 Dec still said 2,040).
+  const nightOfLine = new Map(lines.map((l) => [l.id, ymdUtc(l.chargeDate)]));
+  const nightOf = (l: (typeof lines)[number]) => {
+    const orig = /^Correction for ([^:]+):/.exec(l.description)?.[1]?.trim();
+    return (orig && nightOfLine.get(orig)) || ymdUtc(l.chargeDate);
+  };
   const runOf = new Map(records.map((r) => [ymdUtc(r.operatingDate), r.runStatus]));
   const last = nights.length ? ymdUtc(nights[nights.length - 1]) : null;
   return {
@@ -203,7 +210,7 @@ export async function listStayNights(prisma: PrismaClient, entryId: string) {
         onBill: onBill.get(ymd) ?? false,
         hotelRun: runOf.get(ymd) ?? null,
         roomCharges: lines
-          .filter((l) => ymdUtc(l.chargeDate) === ymd)
+          .filter((l) => nightOf(l) === ymd)
           .map((l) => ({
             lineId: l.id,
             roomId: l.roomId,

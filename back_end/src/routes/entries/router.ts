@@ -1382,6 +1382,49 @@ entriesRouter.post("/:id/change-stay", requireActorLevel("L2"), validateBody(cha
 });
 
 /**
+ * Change the package (2026-12-09): another package of the same agency or company, for every stay of the
+ * trip. Who may is Admin › Rules › Who approves (the service asks it per step); the route only needs a
+ * signed-in person, since the preview is read by anyone who opens the booking.
+ */
+entriesRouter.get("/:id/package-change", requireActorLevel("L1"), async (req, res, next) => {
+  try {
+    const { previewPackageChange } = await import("../../services/domain/package-change-service.js");
+    res.json(
+      await previewPackageChange(prisma, req.params.id, req.actor!.level, {
+        fromPackageId: typeof req.query.from === "string" ? req.query.from : null,
+        toPackageId: typeof req.query.to === "string" ? req.query.to : null,
+      }),
+    );
+  } catch (e) {
+    next(e);
+  }
+});
+
+entriesRouter.post(
+  "/:id/package-change",
+  requireActorLevel("L1"),
+  validateBody(
+    z.object({
+      fromPackageId: z.string().min(1, "Pick the package the booking is on"),
+      toPackageId: z.string().min(1, "Pick the package to change to"),
+      reason: z.string().max(500).optional().nullable(),
+      moneyOver: z.enum(["REFUND", "KEEP"]).optional().nullable(),
+      expectedVersion: z.number().int().optional().nullable(),
+    }),
+  ),
+  async (req, res, next) => {
+    try {
+      const { changeBookingPackage } = await import("../../services/domain/package-change-service.js");
+      res.json(
+        await changeBookingPackage(prisma, { actorId: req.actor!.actorId, actorLevel: req.actor!.level as "L1" | "L2" | "L3" | "L4" }, { entryId: req.params.id, ...req.body }),
+      );
+    } catch (e) {
+      next(e);
+    }
+  },
+);
+
+/**
  * Approve or turn down a waiting configuration change (2026-09-30). **L2** — approving IS
  * applying, and the whole governed act runs again as the approver, so its own gates get the last
  * word on whether the proposal still holds.

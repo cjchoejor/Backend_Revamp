@@ -533,7 +533,8 @@ export async function postCreditNote(
 }
 
 /** What made a correction — read by its History line (2026-12-09). */
-export type CorrectionCause = "DESK" | "FOM_ASK" | "NIGHT_PUT_RIGHT" | "EARLY_DEPARTURE" | "TILL_VOID";
+/** PACKAGE_CHANGED (2026-12-09): a night already charged put right when the booking's package changed. */
+export type CorrectionCause = "DESK" | "FOM_ASK" | "NIGHT_PUT_RIGHT" | "EARLY_DEPARTURE" | "TILL_VOID" | "PACKAGE_CHANGED";
 
 function moneyWords(v: Prisma.Decimal | number): string {
   return `Nu ${Number(round2(toDecimal(v)).toString()).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

@@ -159,6 +159,24 @@ async function main() {
     // ── Companion structure ───────────────────────────────────────────────────────────────
     const charges = lines.filter((l) => classifyFolioLine(l) === "CHARGE");
     const companions = lines.filter((l) => classifyFolioLine(l) !== "CHARGE");
+    // A correction's service charge and GST are posted in its own transaction, right after it, so they
+    // take the next line numbers (2026-12-09: six corrections made in two seconds, when a package changed,
+    // had each picked up the others' taxes under the old "posted within 5 seconds" match).
+    const seqOf = (l: { id: string }) => {
+      const m = /-L(\d+)$/.exec(l.id);
+      return m ? Number(m[1]) : null;
+    };
+    const correctionOwnerOf = new Map<string, string>();
+    {
+      let last: { id: string } | null = null;
+      const numbered = lines.filter((l) => seqOf(l) != null).sort((a, b) => seqOf(a)! - seqOf(b)!);
+      for (const l of numbered) {
+        if (l.description.startsWith(CORRECTION_LINE_PREFIX)) last = l;
+        else if (isCorrectionCompanionDescription(l.description)) {
+          if (last) correctionOwnerOf.set(l.id, last.id);
+        } else last = null;
+      }
+    }
     for (const c of companions) {
       const r = companionRateFromDescription(c.description);
       if (r != null) rateHistogram.set(`${classifyFolioLine(c)} ${(r * 100).toFixed(2)}%`, (rateHistogram.get(`${classifyFolioLine(c)} ${(r * 100).toFixed(2)}%`) ?? 0) + 1);
@@ -261,7 +279,10 @@ async function main() {
       const taxLines = companions.filter((c) => {
         if (companionBaseDescription(c.description) !== orig.description || (c.roomId ?? null) !== (orig.roomId ?? null)) return false;
         if (!isCorrectionCompanionDescription(c.description)) return ymd(c.chargeDate) === ymd(orig.chargeDate);
-        // Posted in the correction's own transaction, a few milliseconds after it.
+        // Posted in the correction's own transaction, straight after it.
+        const owner = correctionOwnerOf.get(c.id);
+        if (owner) return corrOfOrig.some((k) => k.id === owner);
+        // A line with no line number (none since 2026-09-09): a few milliseconds after it.
         return corrOfOrig.some((k) => ymd(k.chargeDate) === ymd(c.chargeDate) && c.postedAt.getTime() >= k.postedAt.getTime() && c.postedAt.getTime() - k.postedAt.getTime() < 5000);
       });
       const scSum = sumMoney(taxLines.filter((c) => classifyFolioLine(c) === "SERVICE_CHARGE").map((c) => c.amount));
@@ -466,17 +487,23 @@ async function main() {
         }
         continue;
       }
+      // A night as it stands on the bill: its line and that line's own corrections (2026-12-09 — a package
+      // changed in house corrects each night already charged; the record then holds the new figure).
+      const netOf = (l: { id: string; amount: Prisma.Decimal | number | string }) =>
+        D(l.amount).add(sumMoney(charges.filter((c) => c.description.startsWith(`${CORRECTION_LINE_PREFIX}${l.id}:`)).map((c) => c.amount)));
       for (const p of auditPosts) {
         const index = Math.round((p.chargeDate.getTime() - a.startDate.getTime()) / 86_400_000);
         const perNight = shareForNight(roomPart, nights, index);
         // A room posted with its meals inside it (audited before 2026-09-11) reads against the whole.
         const whole = round2(sub.div(nights));
-        if (!near(D(p.amount), perNight, 0.02) && !near(D(p.amount), whole, 0.02)) {
+        const net = netOf(p);
+        const reads = (v: Prisma.Decimal) => near(v, perNight, 0.02) || near(v, whole, 0.02);
+        if (!reads(D(p.amount)) && !reads(net)) {
           add("WARN", "C2_AUDIT_VS_FROZEN", `${entry.id} ${a.id}`, `room ${roomNo} night ${ymd(p.chargeDate)}: posted ${money(D(p.amount))} vs the room line's share ${money(perNight)} (${money(roomPart)}/${nights})`);
         }
       }
-      if (sumMoney(auditPosts.map((p) => p.amount)).gt(sub.add(0.05))) {
-        add("WARN", "C2_OVERPOSTED_ROOM", `${entry.id} ${a.id}`, `room ${roomNo}: Σ audited ${money(sumMoney(auditPosts.map((p) => p.amount)))} exceeds frozenSubtotal ${money(sub)}`);
+      if (sumMoney(auditPosts.map((p) => p.amount)).gt(sub.add(0.05)) && sumMoney(auditPosts.map(netOf)).gt(sub.add(0.05))) {
+        add("WARN", "C2_OVERPOSTED_ROOM", `${entry.id} ${a.id}`, `room ${roomNo}: Σ audited ${money(sumMoney(auditPosts.map(netOf)))} exceeds frozenSubtotal ${money(sub)}`);
       }
     }
 

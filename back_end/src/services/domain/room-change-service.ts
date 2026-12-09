@@ -334,7 +334,12 @@ async function loadRoomChangeContext(
   prisma: PrismaClient,
   entryId: string,
   fromRoomId: string,
-  opts?: { extension?: StayExtensionWalkInput | null; dateShift?: DateShiftWalkInput | null },
+  opts?: {
+    extension?: StayExtensionWalkInput | null;
+    dateShift?: DateShiftWalkInput | null;
+    /** A package change moves no room, so it needs no night left (it may be made on the last morning). */
+    packageChange?: boolean;
+  },
 ) {
   const entry = await prisma.entry.findUnique({
     where: { id: entryId },
@@ -474,7 +479,7 @@ async function loadRoomChangeContext(
         .filter((date) => (stage === Stage.S7 ? date >= todayIso : true));
   const fromRoom = await prisma.room.findUnique({ where: { id: fromRoomId }, include: { roomType: true } });
   if (!fromRoom) throw new NotFoundError("Room");
-  if (substitutionNights.length === 0) {
+  if (substitutionNights.length === 0 && !opts?.packageChange) {
     // In house on the last morning there is no night left to move (2026-11-28, the hotel's
     // ENT-20261122-0003: the box only said "the house could not be asked").
     throw new ValidationError(
@@ -1155,6 +1160,14 @@ async function changeRoomToNewSegmentInner(
      * re-price path's own checks apply. In house only; the walk anchors on one of the booking's rooms.
      */
     addRooms?: { roomIds: string[]; party: SplitOffWalkInput["party"] } | null;
+    /**
+     * The booking's package changed (2026-12-09, `package-change-service`): the table is the booking's own
+     * rows moved onto the new package. The walk prices it like any re-price, except that the caller has
+     * already asked Who approves (so no fixed level here), nothing typed has changed (so no "nothing changed"
+     * refusal and no floor check), and in house no room record is split at tonight — the change is for every
+     * night, and the caller freezes every record again and puts right the nights already charged.
+     */
+    packageChange?: { fromPackageId: string; toPackageId: string; fromName: string; toName: string } | null;
     /** Validate everything and return the plan, writing nothing (a room move's preview). */
     dryRun?: boolean;
     /** Set when the walk is one leg of a room move from the house chart (2026-10-12). */
@@ -1220,6 +1233,13 @@ async function changeRoomToNewSegmentInner(
   const hasReprice = Array.isArray(input.roomCompositions) && input.roomCompositions.length > 0;
   const hasDiscountEdit = input.requestedDiscount !== undefined;
   const repairSeating = input.repairSeating === true;
+  const isPackageChange = !!input.packageChange;
+  if (isPackageChange) {
+    if (!setupOnly || isAddRooms || !hasReprice) throw new ValidationError("A package change carries the booking's own rooms, priced on the new package");
+    if (hasSetup || (input.roomSetups?.length ?? 0) > 0 || hasDiscountEdit || input.repairSeating) {
+      throw new ValidationError("A package change stands alone — change the setup or the discount on its own");
+    }
+  }
   if (repairSeating && (!setupOnly || hasSetup || hasReprice || hasDiscountEdit)) {
     throw new ValidationError("A seating repair stands alone — no room move, setup, table or discount rides with it");
   }
@@ -1256,6 +1276,7 @@ async function changeRoomToNewSegmentInner(
   const ctx = await loadRoomChangeContext(prisma, input.entryId, input.fromRoomId, {
     extension: input.extension ?? null,
     dateShift: input.dateShift ?? null,
+    packageChange: isPackageChange,
   });
   const { entry, stage } = ctx;
   if (isExtension && stage !== Stage.S7) throw new ValidationError(`A stay is extended while the guest is staying — this booking is at ${stepWord(stage)}`);
@@ -2200,14 +2221,20 @@ async function changeRoomToNewSegmentInner(
         commercialChanged = true;
       }
     }
-    enforceRepriceAuthorityForStage({
-      currentStage: String(stage),
-      actorLevel: actor.actorLevel,
-      touchesCommercialTerms: commercialChanged,
-    });
-    // A rate under the house's minimum is the GM's or an admin's (2026-11-24) — asked here, before
-    // the walk starts, since the silent re-quote runs after the booking has gone back a step.
-    if (commercialChanged) await enforceFloorBeforeWalk(prisma, input.entryId, supplied, actor.actorLevel);
+    if (isPackageChange) {
+      // A package change is always a change of price. Who may make it was asked before the walk
+      // (Admin › Rules › Who approves), and no rate was typed here, so no floor is asked either.
+      commercialChanged = true;
+    } else {
+      enforceRepriceAuthorityForStage({
+        currentStage: String(stage),
+        actorLevel: actor.actorLevel,
+        touchesCommercialTerms: commercialChanged,
+      });
+      // A rate under the house's minimum is the GM's or an admin's (2026-11-24) — asked here, before
+      // the walk starts, since the silent re-quote runs after the booking has gone back a step.
+      if (commercialChanged) await enforceFloorBeforeWalk(prisma, input.entryId, supplied, actor.actorLevel);
+    }
 
     // The same three guards the quote runs — failing here leaves the booking untouched.
     enforceRoomCompositionsPriceable(supplied, {
@@ -2606,6 +2633,8 @@ async function changeRoomToNewSegmentInner(
     ? `DATE_MOVE: ${reason} (${datesLabel})`
     : repairSeating
     ? `PARTY_SEATING_REPAIR: ${reason}`
+    : isPackageChange
+    ? `PACKAGE_CHANGE: ${input.packageChange!.fromName} → ${input.packageChange!.toName}${whyParen}`
     : hasReprice
       ? `BOOKING_REPRICE: ${reason}`
       : setupOnly
@@ -2782,7 +2811,10 @@ async function changeRoomToNewSegmentInner(
         // silent quote below — except when the row already starts tonight (a second change the
         // same day), where it is simply re-frozen in place.
         let reuseRowInPlace = false;
-        if (fromAssignment) {
+        // A package change is for every night of the stay, not from tonight: no record is split or
+        // added here. The caller freezes every record again and puts right the nights already charged.
+        if (isPackageChange) reuseRowInPlace = true;
+        else if (fromAssignment) {
           const aStart = fromAssignment.startDate ?? stayCheckIn;
           const aEnd = fromAssignment.endDate ?? stayCheckOut;
           const totalNights = Math.max(1, Math.round((aEnd.getTime() - aStart.getTime()) / DAY_MS));
@@ -2955,7 +2987,9 @@ async function changeRoomToNewSegmentInner(
       ? "STAY_EXTENSION"
       : repairSeating
         ? "SEATING_REPAIR"
-        : hasReprice
+        : isPackageChange
+          ? "PACKAGE_CHANGE"
+          : hasReprice
           ? "REPRICE"
           : setupOnly
             ? "SETUP_CHANGE"
@@ -3856,7 +3890,8 @@ export async function changeRoomToNewSegment(
   }
   // A change made from tonight while the guest is in house: tonight's lines already on the bill are
   // put right at once (2026-10-29 — tonight is posted at check-in, before the hotel's run).
-  if (!out.dryRun && out.originStage === "S7" && !input.extension) {
+  // A package change puts right every night already charged, tonight included, itself (package-change-service).
+  if (!out.dryRun && out.originStage === "S7" && !input.extension && !input.packageChange) {
     const { reconcileTonightBestEffort } = await import("../application/s7-night-audit-service.js");
     await reconcileTonightBestEffort(args[0], {
       entryId: input.entryId,
@@ -3889,7 +3924,8 @@ async function traceRoomChangeSummary(
       await prisma.reservation.findMany({ where: { id: { in: heldReservationIds } }, select: { id: true, confirmationVoucherNumber: true } })
     ).map((r) => [r.id, r.confirmationVoucherNumber]),
   );
-  const kind = out.addedRooms ? "ADD" : out.splitOff ? "SPLIT" : out.dateShift ? "DATES" : out.extension ? "EXTENSION" : out.setupOnly ? "SETUP" : "ROOM";
+  const pc = (input as { packageChange?: { fromName: string; toName: string } | null }).packageChange ?? null;
+  const kind = pc ? "PACKAGE" : out.addedRooms ? "ADD" : out.splitOff ? "SPLIT" : out.dateShift ? "DATES" : out.extension ? "EXTENSION" : out.setupOnly ? "SETUP" : "ROOM";
   await prisma.traceEvent.create({
     data: {
       eventType: "ENTRY.ROOM_CHANGED",
@@ -3904,6 +3940,7 @@ async function traceRoomChangeSummary(
       entryId: out.entryId,
       payload: {
         kind,
+        ...(pc ? { packages: { from: pc.fromName, to: pc.toName } } : {}),
         reason: (input as { reason?: string }).reason ?? null,
         moveId: (input as { moveContext?: { moveId?: string | null } }).moveContext?.moveId ?? null,
         originStage: out.originStage,
