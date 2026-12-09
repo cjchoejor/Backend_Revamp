@@ -1461,6 +1461,29 @@ export const POLICIES: PolicyDef[] = [
   rule("registry.shadowInventory.l4Only", "AVAILABILITY", "Bookings", "Hide rooms kept back", "Rooms kept back from sale would be seen only in the admin console.", [], {}, { unused: 'Nothing reads this rule yet. Who sees those rooms is set by "Who sees rooms kept back" under Other settings.' }),
 ];
 
+/** Events and catering (2026-12-10, operator: the final numbers' time "user defined, like how we can set block time for rooms"). */
+const EVENTS = page("/admin/events", "Events and catering", [
+  {
+    key: "events.finalNumbersDue",
+    title: "Final numbers due",
+    about: "When the final numbers for an event's meals and refreshments are due: so many days before its first day, by a time on the hotel's clock. A booking can be given its own time. The bill is the number promised, more if more are served.",
+    form: {
+      kind: "group",
+      label: "",
+      fields: [
+        { kind: "number", key: "daysBefore", label: "Days before the first day", unit: "days", min: 0, max: 60, whole: true },
+        { kind: "time", key: "time", label: "By" },
+      ],
+    },
+    fresh: { daysBefore: 2, time: "17:00" },
+    summary: (v) => {
+      const r = asRec(v);
+      const d = Number(r.daysBefore ?? 2);
+      return `${d === 0 ? "On the first day" : `${d} day${d === 1 ? "" : "s"} before the first day`}, by ${String(r.time ?? "17:00")}`;
+    },
+  },
+]);
+
 const VIP_CONFIG = page("/admin/vip-routing", "VIP arrivals", [
   {
     key: "vipNotification.routingPerTier",
@@ -1561,6 +1584,7 @@ const ALL: SettingDef[] = [
   ...MESSAGES,
   ...OTHER,
   ...VIP_CONFIG,
+  ...EVENTS,
   ...APPROVALS,
   ...VIEW_ACCESS,
   ...POLICIES.map((p) => ({ ...p, page: POLICY_PAGE.href, pageTitle: POLICY_PAGE.title })),
