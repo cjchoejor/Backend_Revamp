@@ -1,0 +1,768 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Companies, events and meals — the plan</title>
+<style>
+:root {
+  --paper: #F2F3F0; --surface: #FFFFFF; --ink: #1B1E1C; --ink-2: #4F5651; --line: #DFE2DD;
+  --accent: #1D4F91; --accent-soft: #E3ECF7; --ok: #1E7A4F; --ok-soft: #DCEFE6;
+  --warn: #8A5A00; --warn-soft: #FBF0D9; --danger: #B42318; --danger-soft: #FDECEA;
+  --held: #F6E7C8; --held-tx: #7A5200; --conf: #DBE6F1; --conf-tx: #24506F;
+  --f-ui: "Carlito", "Calibri", "Segoe UI", system-ui, sans-serif;
+  --f-head: "Poppins", "Segoe UI Semibold", "Carlito", "Calibri", sans-serif;
+  --r-s: 4px; --r-m: 6px; --r-l: 8px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.45 var(--f-ui); }
+h1, h2, h3, h4 { font-family: var(--f-head); font-weight: 600; margin: 0; }
+h1 { font-size: 22px; } h2 { font-size: 18px; } h3 { font-size: 15px; } h4 { font-size: 13px; }
+header.top { background: var(--surface); border-bottom: 1px solid var(--line); padding: 16px 24px 0; position: sticky; top: 0; z-index: 5; }
+header.top .sub { color: var(--ink-2); margin: 4px 0 12px; }
+nav.tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+nav.tabs button { font: 500 14px var(--f-ui); color: var(--ink-2); background: none; border: 0; border-bottom: 3px solid transparent; padding: 8px 12px; cursor: pointer; }
+nav.tabs button:hover { color: var(--ink); background: var(--paper); }
+nav.tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+main { max-width: 1280px; margin: 0 auto; padding: 24px; }
+section.part { display: none; }
+section.part.on { display: block; }
+.lay { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
+@media (max-width: 1100px) { .lay { grid-template-columns: 1fr; } }
+.notes { display: grid; gap: 16px; }
+.note { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-m); padding: 16px; }
+.note h3 { margin-bottom: 8px; }
+.note p, .note ul { margin: 0 0 8px; } .note ul { padding-left: 18px; } .note li { margin-bottom: 4px; }
+.note.money { border-color: var(--danger); background: var(--danger-soft); }
+.note.money h3 { color: var(--danger); }
+.note.found { border-color: var(--warn); background: var(--warn-soft); }
+.muted { color: var(--ink-2); }
+.small { font-size: 13px; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+b.big { font-size: 17px; }
+
+/* A drawn screen of the desk */
+.screen { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); overflow: hidden; }
+.screen > .bar { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: #FAFBF9; }
+.screen > .bar .crumb { color: var(--ink-2); font-size: 13px; }
+.screen > .bar .crumb b { color: var(--ink); font-weight: 600; }
+.screen > .body { padding: 16px; display: grid; gap: 16px; }
+.screen-label { font: 600 12px var(--f-ui); text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); margin: 0 0 8px; }
+.card { border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); }
+.card > .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.card > .head .status { font-size: 13px; color: var(--ink-2); }
+.card > .inner { padding: 12px 14px; }
+.card.waiting { opacity: .55; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; font: 600 12px var(--f-ui); color: var(--ink-2); padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+tr.sum td { font-weight: 700; border-top: 2px solid var(--ink); }
+tr.day td { background: #F7F8F6; font-weight: 600; }
+td.calc { color: var(--ink-2); }
+.what { color: var(--ink-2); font-size: 13px; }
+.btn { font: 500 14px var(--f-ui); border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: var(--r-s); padding: 6px 12px; cursor: pointer; }
+.btn:hover { background: var(--paper); }
+.btn.go { background: var(--ok); border-color: var(--ok); color: #fff; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.between { justify-content: space-between; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 2px 8px; border-radius: var(--r-s); border: 1px solid var(--line); background: var(--paper); }
+.chip.ok { background: var(--ok-soft); border-color: #B7DCC8; color: var(--ok); }
+.chip.held { background: var(--held); border-color: #E7CE97; color: var(--held-tx); }
+.chip.conf { background: var(--conf); border-color: #B7CCE2; color: var(--conf-tx); }
+.subtabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); padding: 0 16px; background: var(--surface); }
+.subtabs span { padding: 8px 12px; font: 500 14px var(--f-ui); color: var(--ink-2); border-bottom: 3px solid transparent; }
+.subtabs span.on { color: var(--accent); border-bottom-color: var(--accent); }
+.field { display: grid; gap: 4px; }
+.field label { font: 600 13px var(--f-ui); }
+.input { border: 1px solid #C9CEC8; border-radius: var(--r-s); padding: 6px 8px; background: #fff; font: 14px var(--f-ui); min-width: 120px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 800px) { .grid3, .grid2 { grid-template-columns: 1fr; } }
+.steps { display: flex; gap: 0; border: 1px solid var(--line); border-radius: var(--r-s); overflow: hidden; font-size: 13px; }
+.steps span { padding: 6px 10px; border-right: 1px solid var(--line); color: var(--ink-2); background: #fff; }
+.steps span:last-child { border-right: 0; }
+.steps span.done { color: var(--ok); }
+.steps span.on { color: #fff; background: var(--accent); font-weight: 600; }
+.choice { display: grid; gap: 8px; }
+.choice label { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: var(--r-m); padding: 10px 12px; cursor: pointer; background: #fff; }
+.choice label:hover { background: var(--paper); }
+.choice input { margin-top: 3px; accent-color: var(--accent); }
+.choice label.sel { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.choice .t { font-weight: 600; }
+.choice .d { color: var(--ink-2); font-size: 13px; }
+
+/* The big picture */
+.flow { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.flow .enq { border: 2px solid var(--accent); border-radius: var(--r-l); padding: 14px 16px; background: var(--accent-soft); }
+.flow .parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 800px) { .flow .parts { grid-template-columns: 1fr; } }
+.flow .part-box { border: 1px solid var(--line); border-radius: var(--r-l); padding: 14px; background: var(--surface); }
+.flow .part-box h3 { margin-bottom: 6px; }
+.flow .arrow { text-align: center; color: var(--ink-2); font-size: 20px; line-height: 1; }
+.flow .billbox { border: 2px solid var(--ok); border-radius: var(--r-l); padding: 14px 16px; background: var(--ok-soft); }
+
+/* Hall diary */
+.diary { display: grid; grid-template-columns: 110px repeat(15, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; font-size: 12px; }
+.diary > div { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 4px 6px; min-height: 30px; background: #fff; }
+.diary .dh { background: #F7F8F6; font-weight: 600; text-align: center; }
+.diary .dp { background: #FBFBFA; color: var(--ink-2); text-align: center; font-size: 11px; }
+.diary .hall { font-weight: 600; background: #F7F8F6; }
+.diary .bk { font-weight: 600; border-radius: 3px; margin: 2px; padding: 4px 6px; }
+.diary .bk.conf { background: var(--conf); color: var(--conf-tx); box-shadow: inset 3px 0 0 #3E79A8; }
+.diary .bk.held { background: var(--held); color: var(--held-tx); box-shadow: inset 3px 0 0 #C99A2E; }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); margin-top: 8px; }
+.legend i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
+
+/* Paper */
+.paper { background: #fff; border: 1px solid var(--line); border-radius: var(--r-s); padding: 20px 24px; box-shadow: 0 1px 2px rgba(0,0,0,.06); font-size: 13px; }
+.paper h3 { text-align: center; margin-bottom: 2px; }
+.paper .ph { text-align: center; color: var(--ink-2); margin-bottom: 12px; }
+.paper table td, .paper table th { font-size: 12px; padding: 4px 6px; }
+.check { margin-top: 12px; padding: 10px 12px; border-radius: var(--r-m); background: var(--ok-soft); color: var(--ok); font-weight: 600; }
+.bills { display: grid; gap: 12px; }
+.bills .one { border: 1px solid var(--line); border-radius: var(--r-m); }
+.bills .one > .head { padding: 8px 12px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 8px; background: #FAFBF9; }
+.qs { counter-reset: q; display: grid; gap: 10px; padding: 0; margin: 0; list-style: none; }
+.qs li { counter-increment: q; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-m); padding: 12px 14px 12px 48px; position: relative; }
+.qs li::before { content: counter(q); position: absolute; left: 14px; top: 12px; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; font: 600 13px/24px var(--f-ui); text-align: center; }
+.qs li b { display: block; margin-bottom: 2px; }
+footer { max-width: 1280px; margin: 0 auto; padding: 0 24px 32px; color: var(--ink-2); font-size: 13px; }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <h1>Companies, events, and meals and refreshments: the plan</h1>
+  <p class="sub">A plan to talk over, 9 Dec 2026. Nothing here is built yet. The figures are the Ministry of Agriculture &amp; Livestock's real 2027 price list, worked out with the system's rule: service charge 10%, then GST 5% on top.</p>
+  <nav class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-part="idea">The idea</button>
+    <button role="tab" aria-selected="false" data-part="admin">Admin console</button>
+    <button role="tab" aria-selected="false" data-part="rooms">Room booking</button>
+    <button role="tab" aria-selected="false" data-part="event">Conference</button>
+    <button role="tab" aria-selected="false" data-part="meals">Meals and refreshments</button>
+    <button role="tab" aria-selected="false" data-part="bill">The bill</button>
+    <button role="tab" aria-selected="false" data-part="hotels">How big hotels do it</button>
+    <button role="tab" aria-selected="false" data-part="build">What is there, what to build</button>
+    <button role="tab" aria-selected="false" data-part="questions">Questions for you</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ============================== THE IDEA ============================== -->
+<section class="part on" id="idea">
+  <div class="lay">
+    <div>
+      <p class="screen-label">One booking, three parts, and the bill the way the guest wants it</p>
+      <div class="flow">
+        <div class="enq">
+          <h2>Ministry of Agriculture &amp; Livestock · Annual planning workshop</h2>
+          <div class="muted">One enquiry, as a trip is today · Tue 12 Jan to Thu 14 Jan 2027 · 40 participants, 12 of them staying · priced from the Ministry's 2027 price list</div>
+        </div>
+        <div class="arrow">↓</div>
+        <div class="parts">
+          <div class="part-box">
+            <h3>Rooms</h3>
+            <div>8 rooms · 2 nights · 12 guests</div>
+            <div class="what">Booked by room type, as today. The rooms are given by number at Arrival. The company sends the guests' names by a date.</div>
+            <div class="num" style="margin-top:8px">Nu 24,000.00 <span class="muted">before tax</span></div>
+          </div>
+          <div class="part-box">
+            <h3>Event</h3>
+            <div>Hall A · 3 days · 40 people</div>
+            <div class="what">The hall by day and time, how it is set up, how many people. The event order goes to the kitchen and the hall team.</div>
+            <div class="num" style="margin-top:8px">Hall free <span class="muted">(the Ministry's list)</span></div>
+          </div>
+          <div class="part-box">
+            <h3>Meals and refreshments</h3>
+            <div>Each day, per head</div>
+            <div class="what">Tea breaks, lunch, dinner, breakfast and water, from the list. The final numbers are given before the day.</div>
+            <div class="num" style="margin-top:8px">Nu 113,920.00 <span class="muted">before tax</span></div>
+          </div>
+        </div>
+        <div class="arrow">↓</div>
+        <div class="billbox">
+          <h3>The bill: one for everything, or apart</h3>
+          <div>Chosen at Set up, and it can be changed until the bill is issued. Whichever way it goes, the bills add up to the same <b>Nu 159,297.60</b>.</div>
+        </div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="note money">
+        <h3>Money: JDWNRH's sheet adds the wrong GST</h3>
+        <p>On the JDWNRH 2027 price schedule, the last column ("With 5% GST") is about 5% too high on every line.</p>
+        <ul>
+          <li><b>Conference hall:</b> 1,500 → 1,650 with service charge → should be <b>1,732.50</b> with GST. The sheet says <b>1,823</b>.</li>
+          <li><b>Executive lunch:</b> 600 → 660 → should be <b>693.00</b>. The sheet says <b>729</b>.</li>
+        </ul>
+        <p class="small">The sheet multiplies the rate by 1.215 where 1.155 is right. If it has gone to JDWNRH, the hotel quoted more than it meant to. A price list the system works out itself can't make this mistake.</p>
+      </div>
+      <div class="note found">
+        <h3>Found in the real data: one company, four records</h3>
+        <p>A company can hold only one room rate today, so the old import split companies apart:</p>
+        <ul class="small">
+          <li><b>BPC</b> is four companies: Standard Single 1,900, Standard Double 2,000, Deluxe Twin 2,400, Deluxe Single 2,200.</li>
+          <li><b>BYD</b> is three: rooms 2,000, 1BHK 3,000, 2BHK 5,500.</li>
+        </ul>
+        <p class="small">With a price list, each becomes one company with several room lines.</p>
+      </div>
+      <div class="note">
+        <h3>The five ideas</h3>
+        <ol class="small" style="padding-left:18px;margin:0">
+          <li>A company has its own <b>price list</b>, not an agency's package.</li>
+          <li><b>Rooms</b> are booked as today, by type, with the names later.</li>
+          <li>The <b>event</b> is halls by day and time, with a programme.</li>
+          <li><b>Meals and refreshments</b> are per day and per head, from the list, with the final numbers before the day.</li>
+          <li><b>The bill</b> is one, two or one per guest, as they ask.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== ADMIN CONSOLE ============================== -->
+<section class="part" id="admin">
+  <div class="lay">
+    <div>
+      <p class="screen-label">Admin › Companies › Ministry of Agriculture &amp; Livestock</p>
+      <div class="screen">
+        <div class="bar"><span class="crumb">Admin console › Companies › <b>Ministry of Agriculture &amp; Livestock</b></span></div>
+        <div class="subtabs"><span>Details</span><span class="on">Price list</span><span>Bookings</span><span>Earlier versions</span></div>
+        <div class="body">
+          <div class="row between">
+            <div>
+              <h2>2027 price list</h2>
+              <div class="muted small">Valid 01/01/2027 to 31/12/2027 · version 1 · made 04/12/2026 by Admin</div>
+            </div>
+            <div class="row">
+              <button class="btn">Copy from the hotel's list</button>
+              <button class="btn">Copy last year's</button>
+              <button class="btn primary">Save</button>
+            </div>
+          </div>
+          <div class="grid3">
+            <div class="field"><label>Valid from</label><span class="input">01/01/2027</span></div>
+            <div class="field"><label>Valid to</label><span class="input">31/12/2027</span></div>
+            <div class="field"><label>Their papers show</label><span class="input">Rate · with service charge · with GST</span></div>
+          </div>
+
+          <div class="card">
+            <div class="head"><h3>Rooms</h3><span class="status">1 line</span></div>
+            <div class="inner">
+              <table>
+                <tr><th>Line</th><th>Room types it covers</th><th class="num">One guest</th><th class="num">Two guests</th><th>Breakfast in the rate</th><th class="num">With service charge</th><th class="num">With GST</th></tr>
+                <tr><td><b>Standard room</b><div class="what">20–30 m², queen, king or twin beds</div></td><td>Standard Double, Standard Single, Deluxe Double</td><td class="num">1,500.00</td><td class="num">1,500.00</td><td>No</td><td class="num calc">1,650.00</td><td class="num calc">1,732.50</td></tr>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="head"><h3>Breakfast</h3><span class="status">per head</span></div>
+            <div class="inner"><table>
+              <tr><th>Item</th><th>What is on it</th><th class="num">Rate</th><th class="num">With service charge</th><th class="num">With GST</th></tr>
+              <tr><td><b>Breakfast</b></td><td class="what">Fried rice with boiled egg, ezay and tea or coffee; or puri with mixed vegetable, tea, coffee or juice</td><td class="num">280.00</td><td class="num calc">308.00</td><td class="num calc">323.40</td></tr>
+            </table></div>
+          </div>
+
+          <div class="card">
+            <div class="head"><h3>Lunch and dinner</h3><span class="status">per head</span></div>
+            <div class="inner"><table>
+              <tr><th>Item</th><th>What is on it</th><th class="num">Rate</th><th class="num">With service charge</th><th class="num">With GST</th></tr>
+              <tr><td><b>Working lunch</b></td><td class="what">Rice, naan or noodles, two vegetables, one meat, mixed salad</td><td class="num">450.00</td><td class="num calc">495.00</td><td class="num calc">519.75</td></tr>
+              <tr><td><b>Dinner</b></td><td class="what">Rice with naan or noodles, two vegetables, one meat, mixed salad and fruit</td><td class="num">450.00</td><td class="num calc">495.00</td><td class="num calc">519.75</td></tr>
+            </table></div>
+          </div>
+
+          <div class="card">
+            <div class="head"><h3>Refreshments</h3><span class="status">per head</span></div>
+            <div class="inner"><table>
+              <tr><th>Item</th><th>What is on it</th><th class="num">Rate</th><th class="num">With service charge</th><th class="num">With GST</th></tr>
+              <tr><td><b>Morning refreshments</b></td><td class="what">Tea and coffee with momo, samosa, sandwich, spring rolls, paneer pakora, aloo paratha or veg burger</td><td class="num">220.00</td><td class="num calc">242.00</td><td class="num calc">254.10</td></tr>
+              <tr><td><b>Evening refreshments</b></td><td class="what">Tea, coffee or juice with zaw or biscuits</td><td class="num">150.00</td><td class="num calc">165.00</td><td class="num calc">173.25</td></tr>
+            </table></div>
+          </div>
+
+          <div class="card">
+            <div class="head"><h3>Halls</h3><span class="status">per day</span></div>
+            <div class="inner"><table>
+              <tr><th>Item</th><th>Which halls</th><th>Comes with</th><th class="num">Full day</th><th class="num">Half day</th></tr>
+              <tr><td><b>Conference hall</b><div class="what">30 to 50 people</div></td><td>Hall A, Hall B</td><td class="what">Projector, sound system, WiFi, water on the table</td><td class="num"><span class="chip ok">Free</span></td><td class="num"><span class="chip ok">Free</span></td></tr>
+            </table></div>
+          </div>
+
+          <div class="card">
+            <div class="head"><h3>Extras</h3><span class="status">by the piece</span></div>
+            <div class="inner"><table>
+              <tr><th>Item</th><th>Per</th><th class="num">Rate</th><th class="num">With service charge</th><th class="num">With GST</th></tr>
+              <tr><td><b>Mineral water 500 ml</b></td><td>bottle</td><td class="num">20.00</td><td class="num calc">22.00</td><td class="num calc">23.10</td></tr>
+            </table>
+            <div class="row" style="margin-top:8px"><button class="btn">Add a line</button></div></div>
+          </div>
+        </div>
+      </div>
+
+      <p class="screen-label" style="margin-top:24px">Admin › Halls (Admin › Spaces today)</p>
+      <div class="screen">
+        <div class="bar"><span class="crumb">Admin console › <b>Halls</b></span></div>
+        <div class="body">
+          <table>
+            <tr><th>Hall</th><th class="num">Theatre</th><th class="num">Classroom</th><th class="num">U-shape</th><th class="num">Boardroom</th><th class="num">Round tables</th><th>Comes with</th><th class="num">House rate, full day</th><th class="num">Half day</th><th>Reset time</th></tr>
+            <tr><td style="white-space:nowrap"><b>Hall A</b></td><td class="num">200</td><td class="num">80</td><td class="num">40</td><td class="num">30</td><td class="num">120</td><td class="what">Projector, sound, 2 microphones, WiFi</td><td class="num">15,000.00</td><td class="num">8,000.00</td><td>1 hour</td></tr>
+            <tr><td style="white-space:nowrap"><b>Hall B</b></td><td class="num">60</td><td class="num">40</td><td class="num">24</td><td class="num">20</td><td class="num">40</td><td class="what">Screen, sound, WiFi</td><td class="num">8,000.00</td><td class="num">4,500.00</td><td>1 hour</td></tr>
+            <tr><td style="white-space:nowrap"><b>Hall C</b></td><td class="num">30</td><td class="num">20</td><td class="num">14</td><td class="num">12</td><td class="num">—</td><td class="what">Screen, WiFi</td><td class="num">5,000.00</td><td class="num">3,000.00</td><td>30 min</td></tr>
+          </table>
+          <div class="muted small">Example figures. Only Hall A (200 people) is on the system today; the names and sizes of the three halls are for you to give.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="notes">
+      <div class="note">
+        <h3>What changes in the admin console</h3>
+        <ul class="small">
+          <li><b>Travel agents keep their packages</b> as they are: a room rate and meal plans.</li>
+          <li><b>Companies get a price list</b> in its place: rooms, breakfast, lunch and dinner, refreshments, halls and extras. Each line has what is on it, what it is charged per, and its rate before tax.</li>
+          <li>The "With service charge" and "With GST" columns are <b>worked out by the system</b>, never typed.</li>
+          <li>A list is valid for a period (one per year, as these quotes are). Saving makes a new version; a booking keeps the version it was quoted on, as packages do today.</li>
+          <li><b>"Their papers show"</b> sets how the company's papers print a price. MoAL wants the rate, then with service charge, then with GST. NCHM wants it with service charge but not GST.</li>
+          <li>A room line can cover <b>several room types</b> ("a standard room"), with a price for one guest and for two.</li>
+        </ul>
+      </div>
+      <div class="note">
+        <h3>The hotel's own list</h3>
+        <p class="small">Admin › Events and catering › The hotel's list. This is the house's own menus, tea breaks and hall rates. It is used for a direct customer who has no company, and as the starting point when a company's list is made ("Copy from the hotel's list").</p>
+      </div>
+      <div class="note">
+        <h3>The other four lists fit the same shape</h3>
+        <ul class="small">
+          <li><b>Gov tech:</b> menu options 1 to 4; tea with 2, 3 or 4 snacks; single and double room with breakfast.</li>
+          <li><b>NCHM:</b> single, double and executive rooms; breakout room free; extra blanket; microphones.</li>
+          <li><b>JDWNRH:</b> executive, standard and simple lunch; thokey by the platter; suja; "tea made with milk powder only", kept as a note on the item that prints on the event order.</li>
+          <li><b>NMS:</b> breakfast; executive, official, standard and simple lunch; high, standard and normal tea; single room.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== ROOM BOOKING ============================== -->
+<section class="part" id="rooms">
+  <div class="lay">
+    <div>
+      <p class="screen-label">The booking, at Negotiation</p>
+      <div class="screen">
+        <div class="bar"><span class="crumb">Bookings › <b>Ministry of Agriculture &amp; Livestock · Annual planning workshop</b></span></div>
+        <div class="body">
+          <div class="steps"><span class="done">Inquiry</span><span class="on">Negotiation</span><span>Set up</span><span>Reserve</span><span>Arrival</span><span>Check-in</span><span>Stay</span><span>Check-out</span><span>Closed</span></div>
+          <div class="row"><span class="chip ok">✓ Rooms</span><span class="chip ok">✓ Event</span><span class="chip ok">✓ Meals and refreshments</span><span class="muted small">· 2027 price list · coordinator Karma Wangchuk, +975 17123456</span></div>
+
+          <div class="card">
+            <div class="head"><h3>Rooms</h3><span class="status">4 Standard Double, 1 Standard Single and 3 Deluxe Double · 12 guests</span></div>
+            <div class="inner">
+              <div class="row" style="margin-bottom:10px">
+                <span class="chip conf">Check-in 12 Jan 2027</span><span class="chip">Check-out 14 Jan 2027</span><span class="muted small">2 nights</span>
+              </div>
+              <table>
+                <tr><th>Room type</th><th class="num">Tue 12 Jan</th><th class="num">Wed 13 Jan</th><th>How they sleep</th><th>Priced at</th><th class="num">Amount</th></tr>
+                <tr><td>Standard Double</td><td class="num">4</td><td class="num">4</td><td>4 rooms, two guests each</td><td>Standard room · 1,500.00</td><td class="num">12,000.00</td></tr>
+                <tr><td>Standard Single</td><td class="num">1</td><td class="num">1</td><td>One guest</td><td>Standard room · 1,500.00</td><td class="num">3,000.00</td></tr>
+                <tr><td>Deluxe Double</td><td class="num">3</td><td class="num">3</td><td>One guest each</td><td>Standard room · 1,500.00</td><td class="num">9,000.00</td></tr>
+                <tr class="sum"><td>Rooms</td><td class="num">8</td><td class="num">8</td><td></td><td></td><td class="num">24,000.00</td></tr>
+              </table>
+              <div class="muted small" style="margin-top:8px">Breakfast is not in the Ministry's room rate. It is on the programme for the guests staying (see Meals and refreshments).</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="head"><h3>Guest list</h3><span class="status" style="color:var(--warn);font-weight:600">7 of 12 named · the rest by 10/01/2027</span></div>
+            <div class="inner">
+              <table>
+                <tr><th>Room</th><th>Guest</th><th>Office</th><th>Phone</th></tr>
+                <tr><td>Standard Double 1</td><td>Mr Tshering Dorji · Mr Ugyen Tenzin</td><td>Dzongkhag Agriculture, Paro</td><td>+975 17654321</td></tr>
+                <tr><td>Standard Double 2</td><td>Ms Pema Choden · Ms Dechen Wangmo</td><td>ARDC Wengkhar</td><td>+975 17220011</td></tr>
+                <tr><td>Standard Single 1</td><td>Dr Kinley Penjor</td><td>Department of Agriculture</td><td>+975 77112233</td></tr>
+                <tr><td>Deluxe Double 1</td><td>Mr Sonam Tobgay</td><td>Dzongkhag Livestock, Bumthang</td><td>+975 17445566</td></tr>
+                <tr><td>Deluxe Double 2</td><td>Mr Jigme Norbu</td><td>National Seed Centre</td><td>—</td></tr>
+                <tr><td>Standard Double 3 · 4, Deluxe Double 3</td><td class="muted">to come</td><td></td><td></td></tr>
+              </table>
+              <div class="row" style="margin-top:10px"><button class="btn">Add names</button><button class="btn">Read the company's list</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="note">
+        <h3>The same as today, plus a guest list</h3>
+        <ul class="small">
+          <li>The rooms are held <b>by type</b>, as every booking is held until Arrival today. The room numbers are proposed at Arrival.</li>
+          <li>The price comes from the company's list: each type takes the room line that covers it, at the one-guest or two-guest price.</li>
+          <li><b>The guest list</b> is what big hotels call the rooming list. The company sends the names by a date. Names can be typed, or read from the company's spreadsheet.</li>
+          <li>A booking can be rooms only, an event only (local participants, no rooms), or both. Most government workshops in Thimphu are the second or the third.</li>
+          <li>A room asked for outside the event's days (the night before, a guest staying on) is one more night on the same rooms, as an extension is today.</li>
+        </ul>
+      </div>
+      <div class="note">
+        <h3>Your rule needed</h3>
+        <p class="small">What happens to rooms not named by the date: given back, or kept and charged? See question 5.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== CONFERENCE ============================== -->
+<section class="part" id="event">
+  <div class="lay">
+    <div>
+      <p class="screen-label">Rooms page › Halls tab: which hall is taken when</p>
+      <div class="screen">
+        <div class="bar"><span class="crumb">Rooms › <b>Halls</b> · 11 to 15 Jan 2027</span></div>
+        <div class="body">
+          <div class="diary">
+            <div class="dh"></div>
+            <div class="dh" style="grid-column: span 3">Mon 11 Jan</div><div class="dh" style="grid-column: span 3">Tue 12 Jan</div><div class="dh" style="grid-column: span 3">Wed 13 Jan</div><div class="dh" style="grid-column: span 3">Thu 14 Jan</div><div class="dh" style="grid-column: span 3">Fri 15 Jan</div>
+            <div class="dp"></div>
+            <div class="dp">AM</div><div class="dp">PM</div><div class="dp">Eve</div><div class="dp">AM</div><div class="dp">PM</div><div class="dp">Eve</div><div class="dp">AM</div><div class="dp">PM</div><div class="dp">Eve</div><div class="dp">AM</div><div class="dp">PM</div><div class="dp">Eve</div><div class="dp">AM</div><div class="dp">PM</div><div class="dp">Eve</div>
+
+            <div class="hall">Hall A <span class="muted">200</span></div>
+            <div></div><div></div><div></div>
+            <div style="grid-column: span 7; padding:0"><div class="bk conf">Ministry of Agriculture &amp; Livestock · Annual planning workshop · 40 · classroom</div></div>
+            <div></div><div></div><div></div><div></div><div></div>
+
+            <div class="hall">Hall B <span class="muted">60</span></div>
+            <div></div><div></div><div></div><div></div><div></div><div></div>
+            <div style="grid-column: span 2; padding:0"><div class="bk held">NCHM · training · 25</div></div>
+            <div></div><div></div><div></div><div></div><div></div><div></div><div></div>
+
+            <div class="hall">Hall C <span class="muted">30</span></div>
+            <div style="grid-column: span 2; padding:0"><div class="bk conf">Gov tech · board meeting · 12</div></div>
+            <div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div>
+            <div style="padding:0"><div class="bk held">Dinner · 20</div></div>
+          </div>
+          <div class="legend"><span><i style="background:var(--conf);box-shadow:inset 3px 0 0 #3E79A8"></i>Confirmed (reserved)</span><span><i style="background:var(--held);box-shadow:inset 3px 0 0 #C99A2E"></i>Held (still at Negotiation or Set up)</span><span><i style="background:#fff;border:1px solid var(--line)"></i>Free</span></div>
+        </div>
+      </div>
+
+      <p class="screen-label" style="margin-top:24px">The booking › Event</p>
+      <div class="screen">
+        <div class="bar"><span class="crumb">Annual planning workshop › <b>Event</b></span></div>
+        <div class="body">
+          <div class="card">
+            <div class="head"><h3>Event days</h3><span class="status">Hall A · 3 days · 40 people</span></div>
+            <div class="inner">
+              <table>
+                <tr><th>Day</th><th>Hall</th><th>Time</th><th>Set up as</th><th class="num">People</th><th class="num">Hall hire</th></tr>
+                <tr><td>Tue 12 Jan</td><td>Hall A</td><td>09:00 to 17:00</td><td>Classroom</td><td class="num">40</td><td class="num"><span class="chip ok">Free</span></td></tr>
+                <tr><td>Wed 13 Jan</td><td>Hall A</td><td>09:00 to 17:00</td><td>Classroom</td><td class="num">40</td><td class="num"><span class="chip ok">Free</span></td></tr>
+                <tr><td>Thu 14 Jan</td><td>Hall A</td><td>09:00 to 13:00</td><td>Classroom</td><td class="num">40</td><td class="num"><span class="chip ok">Free</span></td></tr>
+              </table>
+              <div class="grid2" style="margin-top:12px">
+                <div class="field"><label>They need</label><div class="small">Projector and screen · sound with 2 microphones · flip chart · registration table at the door · WiFi code on each table</div></div>
+                <div class="field"><label>Notes for the team</label><div class="small">Banner on the back wall, put up by the Ministry on Monday evening. 6 vegetarian, 1 no-dairy.</div></div>
+              </div>
+              <div class="row between" style="margin-top:12px">
+                <span class="muted small">The hall is held from Negotiation and confirmed at Reserve.</span>
+                <button class="btn">Send the event order</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="screen-label" style="margin-top:24px">The event order, for the kitchen and the hall team (no prices)</p>
+      <div class="paper">
+        <h3>Event order · EVO-20261210-0001 · version 2</h3>
+        <div class="ph">Ministry of Agriculture &amp; Livestock · Annual planning workshop · Hall A · 40 people · coordinator Karma Wangchuk +975 17123456</div>
+        <table>
+          <tr><th>Day</th><th>Time</th><th>What</th><th class="num">People</th><th>Where · notes</th></tr>
+          <tr class="day"><td colspan="5">Tue 12 Jan 2027</td></tr>
+          <tr><td></td><td>08:30</td><td>Hall set up: classroom, 40</td><td class="num">40</td><td>Hall A · projector, 2 microphones, flip chart, registration table</td></tr>
+          <tr><td></td><td>10:30</td><td>Morning refreshments</td><td class="num">40</td><td>Outside Hall A · 6 vegetarian</td></tr>
+          <tr><td></td><td>13:00</td><td>Working lunch</td><td class="num">40</td><td>Restaurant · 6 vegetarian, 1 no-dairy</td></tr>
+          <tr><td></td><td>15:30</td><td>Evening refreshments</td><td class="num">40</td><td>Outside Hall A</td></tr>
+          <tr><td></td><td>19:30</td><td>Dinner (guests staying)</td><td class="num">12</td><td>Restaurant</td></tr>
+          <tr class="day"><td colspan="5">Wed 13 Jan 2027</td></tr>
+          <tr><td></td><td>07:30</td><td>Breakfast (guests staying)</td><td class="num">12</td><td>Restaurant</td></tr>
+          <tr><td></td><td colspan="4" class="muted">… the same as Tuesday</td></tr>
+          <tr class="day"><td colspan="5">Thu 14 Jan 2027</td></tr>
+          <tr><td></td><td>07:30</td><td>Breakfast (guests staying)</td><td class="num">12</td><td>Restaurant</td></tr>
+          <tr><td></td><td>10:30 · 13:00</td><td>Morning refreshments · Working lunch</td><td class="num">40</td><td>Hall A free from 14:00</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="note">
+        <h3>How a hall is booked</h3>
+        <ul class="small">
+          <li>The hall is booked by <b>day and time</b>, not by night: morning, afternoon, evening, or the hours typed.</li>
+          <li>It is <b>held</b> while the booking is at Negotiation and Set up, <b>confirmed</b> at Reserve, and <b>given back</b> when the booking is cancelled. Rooms work the same way today.</li>
+          <li>Two events can't overlap in one hall, and the hall's reset time is kept free between them.</li>
+          <li>The number of people is checked against the hall's size <b>for the way it is set up</b>: Hall A takes 200 seated as a theatre, 40 in a U-shape.</li>
+          <li>The <b>event order</b> is the sheet the kitchen and the hall team work from: times, numbers, set-up and notes, with no money. It is a paper with versions like the others; a change makes version 2, and the team is told.</li>
+        </ul>
+      </div>
+      <div class="note found">
+        <h3>A fault on the desk today</h3>
+        <p class="small">"Conference" can be chosen at Inquiry, but the booking then can't move on. It is stopped with "A conference booking needs its hall chosen at Inquiry", and the desk has no control to choose a hall. Until this is built, "Conference" should be hidden at Inquiry or treated as a normal booking.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== MEALS ============================== -->
+<section class="part" id="meals">
+  <div class="lay">
+    <div>
+      <p class="screen-label">The booking › Meals and refreshments: the programme, priced from the Ministry's list</p>
+      <div class="screen">
+        <div class="bar"><span class="crumb">Annual planning workshop › <b>Meals and refreshments</b></span></div>
+        <div class="body">
+          <div class="row between">
+            <div class="row"><span class="chip">Everyone: 40</span><span class="chip">Guests staying: 12</span></div>
+            <span class="small" style="color:var(--warn);font-weight:600">Final numbers due by Sun 10 Jan 2027, 17:00</span>
+          </div>
+          <table>
+            <tr><th>Time</th><th>Item (from the list)</th><th>For</th><th class="num">People</th><th class="num">Rate</th><th class="num">Amount</th></tr>
+            <tr class="day"><td colspan="5">Tue 12 Jan 2027</td><td class="num">39,800.00</td></tr>
+            <tr><td>10:30</td><td>Morning refreshments</td><td>Everyone</td><td class="num">40</td><td class="num">220.00</td><td class="num">8,800.00</td></tr>
+            <tr><td>13:00</td><td>Working lunch</td><td>Everyone</td><td class="num">40</td><td class="num">450.00</td><td class="num">18,000.00</td></tr>
+            <tr><td>15:30</td><td>Evening refreshments</td><td>Everyone</td><td class="num">40</td><td class="num">150.00</td><td class="num">6,000.00</td></tr>
+            <tr><td>All day</td><td>Mineral water 500 ml</td><td>2 bottles each</td><td class="num">80</td><td class="num">20.00</td><td class="num">1,600.00</td></tr>
+            <tr><td>19:30</td><td>Dinner</td><td>Guests staying</td><td class="num">12</td><td class="num">450.00</td><td class="num">5,400.00</td></tr>
+            <tr class="day"><td colspan="5">Wed 13 Jan 2027</td><td class="num">43,160.00</td></tr>
+            <tr><td>07:30</td><td>Breakfast</td><td>Guests staying</td><td class="num">12</td><td class="num">280.00</td><td class="num">3,360.00</td></tr>
+            <tr><td>10:30</td><td>Morning refreshments</td><td>Everyone</td><td class="num">40</td><td class="num">220.00</td><td class="num">8,800.00</td></tr>
+            <tr><td>13:00</td><td>Working lunch</td><td>Everyone</td><td class="num">40</td><td class="num">450.00</td><td class="num">18,000.00</td></tr>
+            <tr><td>15:30</td><td>Evening refreshments</td><td>Everyone</td><td class="num">40</td><td class="num">150.00</td><td class="num">6,000.00</td></tr>
+            <tr><td>All day</td><td>Mineral water 500 ml</td><td>2 bottles each</td><td class="num">80</td><td class="num">20.00</td><td class="num">1,600.00</td></tr>
+            <tr><td>19:30</td><td>Dinner</td><td>Guests staying</td><td class="num">12</td><td class="num">450.00</td><td class="num">5,400.00</td></tr>
+            <tr class="day"><td colspan="5">Thu 14 Jan 2027</td><td class="num">30,960.00</td></tr>
+            <tr><td>07:30</td><td>Breakfast</td><td>Guests staying</td><td class="num">12</td><td class="num">280.00</td><td class="num">3,360.00</td></tr>
+            <tr><td>10:30</td><td>Morning refreshments</td><td>Everyone</td><td class="num">40</td><td class="num">220.00</td><td class="num">8,800.00</td></tr>
+            <tr><td>13:00</td><td>Working lunch</td><td>Everyone</td><td class="num">40</td><td class="num">450.00</td><td class="num">18,000.00</td></tr>
+            <tr><td>Half day</td><td>Mineral water 500 ml</td><td>1 bottle each</td><td class="num">40</td><td class="num">20.00</td><td class="num">800.00</td></tr>
+            <tr class="sum"><td colspan="5">Meals and refreshments, before tax</td><td class="num">113,920.00</td></tr>
+          </table>
+          <div class="row"><button class="btn">Add an item</button><button class="btn">Copy a day</button></div>
+        </div>
+      </div>
+
+      <p class="screen-label" style="margin-top:24px">On the day: what was confirmed, what was served, what is billed</p>
+      <div class="screen">
+        <div class="bar"><span class="crumb">Stay › <b>Tue 12 Jan · meals and refreshments</b></span></div>
+        <div class="body">
+          <table>
+            <tr><th>Item</th><th class="num">Expected</th><th class="num">Confirmed by 10 Jan</th><th class="num">Served</th><th class="num">Billed</th></tr>
+            <tr><td>Morning refreshments</td><td class="num">40</td><td class="num">40</td><td class="num">40</td><td class="num"><b>40</b></td></tr>
+            <tr><td>Working lunch</td><td class="num">40</td><td class="num">40</td><td class="num" style="color:var(--warn);font-weight:700">38</td><td class="num"><b>40</b> <span class="muted small">(the confirmed number)</span></td></tr>
+            <tr><td>Evening refreshments</td><td class="num">40</td><td class="num">40</td><td class="num" style="color:var(--warn);font-weight:700">43</td><td class="num"><b>43</b> <span class="muted small">(3 more served)</span></td></tr>
+          </table>
+          <div class="muted small">This follows big hotels' rule: the bill is the larger of the confirmed number and the number served. The rule is yours to set; see question 3.</div>
+        </div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="note">
+        <h3>How meals are counted</h3>
+        <ul class="small">
+          <li>Meals and refreshments are a <b>programme by day</b>: each item from the company's list, its time, who it is for, and how many.</li>
+          <li><b>"Everyone"</b> counts the participants who are not staying too. <b>"Guests staying"</b> follows the rooms.</li>
+          <li>A rate typed by hand keeps its price, as rates do today.</li>
+          <li>Each day's items go on the bill <b>at the end of that day</b>, by the night audit, as a room night does. Nothing has to be posted by hand.</li>
+          <li>Notes such as vegetarian counts, allergies or "tea with milk powder only" go on the event order for the kitchen.</li>
+        </ul>
+      </div>
+      <div class="note">
+        <h3>Meals and the restaurant till</h3>
+        <p class="small">The event's meals come from the programme, not the restaurant till. What a guest orders on their own (the bar, an extra plate) still comes through the till, as now. The POS session will be told when this is built.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== THE BILL ============================== -->
+<section class="part" id="bill">
+  <div class="lay">
+    <div>
+      <p class="screen-label">Set up › How should the bill go? (try the three)</p>
+      <div class="screen">
+        <div class="bar"><span class="crumb">Annual planning workshop › Set up › <b>The bill</b></span></div>
+        <div class="body">
+          <div class="choice" id="billChoice">
+            <label class="sel"><input type="radio" name="bw" value="one" checked><span><span class="t">One bill for everything</span><br><span class="d">Rooms, hall, meals and refreshments, to the Ministry</span></span></label>
+            <label><input type="radio" name="bw" value="two"><span><span class="t">Rooms apart from the event</span><br><span class="d">Two bills, each to whom you choose: rooms to one, the workshop to the other</span></span></label>
+            <label><input type="radio" name="bw" value="each"><span><span class="t">Each guest pays their own room, breakfast and dinner</span><br><span class="d">The workshop (hall, tea breaks, lunch, water) to the Ministry; each guest settles their own at check-out</span></span></label>
+          </div>
+
+          <div class="bills" id="billView"></div>
+          <div class="check" id="billCheck"></div>
+          <div class="muted small">Whatever a guest orders on their own (the bar, laundry, the phone) goes to that guest whichever way is chosen, as "who pays" works today.</div>
+        </div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="note">
+        <h3>Built on what is there</h3>
+        <ul class="small">
+          <li><b>One bill for everything:</b> the trip bill today already adds up the stays of one enquiry; it would add up the event too.</li>
+          <li><b>Apart:</b> each part keeps its own bill, and each bill goes to whom it is made out to.</li>
+          <li><b>Each guest:</b> a room's own tax invoice made out to the guest in it (built on 3 Dec), and "who pays" per kind of charge.</li>
+          <li>The choice can be changed until a bill is issued. After that, a change is the next version, never a rewrite.</li>
+          <li>Each bill shows rooms, the hall, and meals and refreshments as their own blocks, so a government office sees its room bill and food bill apart even on one paper.</li>
+        </ul>
+      </div>
+      <div class="note">
+        <h3>The figures</h3>
+        <p class="small">Every figure here is the Ministry's rate × nights or heads, then service charge 10%, then GST 5% on the two together, kept to the chhertum. The three ways add up to the same Nu 159,297.60.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== BIG HOTELS ============================== -->
+<section class="part" id="hotels">
+  <div class="lay">
+    <div>
+      <p class="screen-label">What big hotels' systems do (Oracle OPERA Sales &amp; Catering, Amadeus Delphi), and what we would take</p>
+      <div class="screen"><div class="body">
+        <table>
+          <tr><th>What they call it</th><th>What it is</th><th>Here</th></tr>
+          <tr><td><b>Group block</b></td><td>Rooms held by type for a group at the group's rate, with a release date</td><td>Rooms by type until Arrival (already there), plus a release date for rooms not named</td></tr>
+          <tr><td><b>Rooming list</b></td><td>The company's list of who sleeps in which room</td><td>The guest list, typed or read from their spreadsheet</td></tr>
+          <tr><td><b>Function diary</b></td><td>Which function room is taken when, by day part</td><td>The Halls tab on the Rooms page</td></tr>
+          <tr><td><b>Banquet event order (BEO)</b></td><td>The sheet operations work from: times, set-up, menus, numbers</td><td>The event order paper, with versions</td></tr>
+          <tr><td><b>Guarantee</b></td><td>The final number, given 48 to 72 hours before; billed at the larger of guaranteed and served</td><td>Final numbers by a cut-off; your rule (question 3)</td></tr>
+          <tr><td><b>Catering menus and packages</b></td><td>Priced menus and break packages per head; a contract price per client</td><td>The hotel's list and each company's price list</td></tr>
+          <tr><td><b>Day delegate rate (DDR)</b></td><td>One price per person per day: room hire, two breaks, lunch, water</td><td>A "full day" line on a list, if you want it (question 7)</td></tr>
+          <tr><td><b>Master account and routing</b></td><td>One account for the group; each kind of charge sent to who pays it</td><td>One bill or apart, and who pays per kind (already there)</td></tr>
+          <tr><td><b>Minimum spend</b></td><td>The room hire waived when food and drink reach a figure</td><td>"Free" or a rate on the hall line (question 2)</td></tr>
+          <tr><td><b>Attrition and cancellation</b></td><td>A charge when fewer rooms or people turn up than agreed</td><td>Later, with your rule; the hotel's cancellation policy already covers rooms</td></tr>
+        </table>
+      </div></div>
+    </div>
+    <div class="notes">
+      <div class="note">
+        <h3>What we would leave out</h3>
+        <ul class="small">
+          <li>Sales pipelines, leads and diary forecasting. The desk already does the enquiry.</li>
+          <li>Room hire by the hour, unless you want it. Day parts are what the quotes use.</li>
+          <li>Separate banquet staff screens. The event order is enough for a hotel of this size.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== WHAT IS THERE / BUILD ============================== -->
+<section class="part" id="build">
+  <div class="lay">
+    <div>
+      <p class="screen-label">Already in the system (checked 9 Dec 2026)</p>
+      <div class="screen"><div class="body">
+        <table>
+          <tr><th>Piece</th><th>Where it stands</th></tr>
+          <tr><td>Kinds of stay: Conference, Group, Catering, Corporate</td><td>There. Conference and Group already ask for a coordinator and milestones at Set up, and a check of the venue and catering at Reserve.</td></tr>
+          <tr><td>Halls</td><td>A list of halls with a size (only Hall A, 200, on the system). No price, and the set-up layouts are never filled in.</td></tr>
+          <tr><td>A hall on a booking</td><td>The backend can put one on, but it is never held or confirmed, and it is not given back on a cancellation. <b>The desk has no control for it.</b></td></tr>
+          <tr><td>Charges and payments against a hall</td><td>There: a charge can name a hall, and the bill has a tab per hall.</td></tr>
+          <tr><td>Work orders (an event's to-do list)</td><td>In the backend only. Nothing makes one from a template, and the desk never shows one.</td></tr>
+          <tr><td>Company rates</td><td>An agency's package shape: one room rate, meals, meal plans.</td></tr>
+          <tr><td>Rooms by type, trips, the trip bill, who pays per kind, a room's own invoice</td><td>There, and the event plan is built on them.</td></tr>
+          <tr><td>One bill for a group, or each their own</td><td>Set by the party's size. Little reads it yet.</td></tr>
+        </table>
+      </div></div>
+
+      <p class="screen-label" style="margin-top:24px">How it would be built: five pieces, each usable on its own</p>
+      <div class="screen"><div class="body">
+        <table>
+          <tr><th>#</th><th>Piece</th><th>What you get</th></tr>
+          <tr><td>1</td><td><b>Company price lists</b></td><td>The admin console as drawn. Quotations for companies priced from their list. BPC's and BYD's records joined (with your say).</td></tr>
+          <tr><td>2</td><td><b>Halls</b></td><td>The three halls with their layouts, sizes, what comes with them and house rates. The Halls tab on the Rooms page. A hall held, confirmed and given back with its booking.</td></tr>
+          <tr><td>3</td><td><b>The event on a booking</b></td><td>Event days and the programme on the booking, priced from the list. The quotation printed in the company's own layout. The event order for the kitchen.</td></tr>
+          <tr><td>4</td><td><b>Meals and refreshments on the bill</b></td><td>Each day posted by the night audit, with the final numbers and what was served.</td></tr>
+          <tr><td>5</td><td><b>Bills together or apart</b></td><td>The three ways at Set up, changeable until issued.</td></tr>
+        </table>
+      </div></div>
+    </div>
+    <div class="notes">
+      <div class="note">
+        <h3>Why this order</h3>
+        <p class="small">The price list is what every other piece reads, and it fixes the split companies on its own. Halls come next because a hall booked twice is the costliest mistake. The bill comes last because most of it is already there.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== QUESTIONS ============================== -->
+<section class="part" id="questions">
+  <ol class="qs">
+    <li><b>The three halls: their names and sizes?</b> How many each takes as theatre, classroom, U-shape, boardroom and round tables, and can two be opened into one?</li>
+    <li><b>Hall hire: a full-day and a half-day rate?</b> When is it free: always for some companies (MoAL lists it at 0), or only when their meals are taken here?</li>
+    <li><b>Meals: billed on the confirmed number, on what is served, or the larger of the two?</b> And how long before the day must the number be given (big hotels ask 48 to 72 hours)?</li>
+    <li><b>A company's room line: by room type, or "a standard room" whatever type is given?</b> NCHM prices single, double and executive; MoAL prices "a standard room". The plan allows both.</li>
+    <li><b>Rooms held for an event without names:</b> by when must the company send the guest list, and are rooms not named by then given back?</li>
+    <li><b>Government workshops: who usually pays?</b> The ministry pays everything, or each participant pays their own room and meals (DSA) and the ministry pays the workshop? Which should be the default?</li>
+    <li><b>A per-head full-day price</b> (hall, two tea breaks, lunch, water) as well as item by item, or item by item only?</li>
+    <li><b>Whole Nu or chhertum on their papers?</b> MoAL's sheet rounds to whole Nu (breakfast 323); the system keeps two decimals (323.40). Should a company's papers print whole Nu?</li>
+    <li><b>Events for travel agents and direct customers too?</b> On the hotel's own list, or companies only?</li>
+    <li><b>BPC's four and BYD's three records:</b> join each into one company with several room lines when price lists are built?</li>
+  </ol>
+</section>
+
+</main>
+
+<footer>Plan for discussion · nothing built · rates from the Ministry of Agriculture &amp; Livestock's 2027 price list (docs/corporate_quotes) · Halls B and C, the hall sizes and house rates, the guest names and the other events on the diary are examples.</footer>
+
+<script>
+// Tabs
+document.querySelectorAll("nav.tabs button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("nav.tabs button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+  document.querySelectorAll("section.part").forEach((s) => s.classList.toggle("on", s.id === b.dataset.part));
+  window.scrollTo({ top: 0 });
+}));
+
+// The bill: three ways, the same total. Figures worked out with SC 10% then GST 5%, to the chhertum.
+const fmt = (n) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const r2 = (n) => Math.round(n * 100) / 100;
+const lines = {
+  rooms: ["Rooms · 8 rooms, 2 nights", 24000],
+  hall: ["Hall A · 3 days", 0],
+  breakfast: ["Breakfast · 24", 6720],
+  morning: ["Morning refreshments · 120", 26400],
+  lunch: ["Working lunch · 120", 54000],
+  evening: ["Evening refreshments · 80", 12000],
+  dinner: ["Dinner · 24", 10800],
+  water: ["Mineral water 500 ml · 200", 4000],
+};
+function billTable(title, to, keys, note) {
+  const net = keys.reduce((s, k) => s + lines[k][1], 0);
+  const sc = r2(net * 0.1), gst = r2((net + sc) * 0.05), total = r2(net + sc + gst);
+  const rows = keys.map((k) => `<tr><td>${lines[k][0]}</td><td class="num">${lines[k][1] ? fmt(lines[k][1]) : "Free"}</td></tr>`).join("");
+  return { total, html: `<div class="one"><div class="head"><b>${title}</b><span class="muted small">To: ${to}</span></div><div style="padding:8px 12px"><table>${rows}
+    <tr><td>Before tax</td><td class="num">${fmt(net)}</td></tr><tr><td>Service charge 10%</td><td class="num">${fmt(sc)}</td></tr><tr><td>GST 5%</td><td class="num">${fmt(gst)}</td></tr>
+    <tr class="sum"><td>Total</td><td class="num"><b class="big">Nu ${fmt(total)}</b></td></tr></table>${note ? `<div class="muted small" style="margin-top:6px">${note}</div>` : ""}</div></div>` };
+}
+function showBill(way) {
+  const all = Object.keys(lines);
+  let bills;
+  if (way === "one") bills = [billTable("One bill", "Ministry of Agriculture & Livestock", all)];
+  else if (way === "two") bills = [billTable("Rooms", "Ministry of Agriculture & Livestock", ["rooms"]), billTable("The workshop", "Ministry of Agriculture & Livestock", all.filter((k) => k !== "rooms"))];
+  else bills = [
+    billTable("Each guest's own", "the guests, each their own", ["rooms", "breakfast", "dinner"],
+      "One guest alone in a room: room 3,000.00 + breakfast 560.00 + dinner 900.00 = 4,460.00 → Nu 5,151.30 with tax. Two sharing a room pay 2,960.00 each → Nu 3,418.80. Four alone and eight sharing come to the total above."),
+    billTable("The workshop", "Ministry of Agriculture & Livestock", ["hall", "morning", "lunch", "evening", "water"]),
+  ];
+  document.getElementById("billView").innerHTML = bills.map((b) => b.html).join("");
+  const sum = r2(bills.reduce((s, b) => s + b.total, 0));
+  document.getElementById("billCheck").textContent = `${bills.length > 1 ? bills.map((b) => fmt(b.total)).join(" + ") + " = " : ""}Nu ${fmt(sum)}, the same whichever way the bill goes.`;
+}
+document.querySelectorAll('#billChoice input').forEach((i) => i.addEventListener("change", () => {
+  document.querySelectorAll("#billChoice label").forEach((l) => l.classList.toggle("sel", l.contains(i) && i.checked));
+  showBill(i.value);
+}));
+showBill("one");
+</script>
+</body>
+</html>
