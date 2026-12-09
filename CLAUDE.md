@@ -55,7 +55,7 @@ The user's 16 commits on `integration-prod-frontend` were ported here theme by t
 | Database | Migrations | Contents | Used by |
 |---|---|---|---|
 | `legphel_pms_dev` | 32 | the older working data — 27 rooms, 170 entries | `integration-prod-frontend` (what `back_end/.env` still points at) |
-| `legphel_pms_dev2` | 56 | **the real property data** — 27 rooms / 10 types, 127 travel agents, 9 corporates, 137 rate packages. Its bookings were cleared on 2026-12-03 for review data (backup: `d:/New Legphel Web/db-backups/legphel_pms_dev2-2026-12-03-before-wipe.dump`; see rooms-chart-and-moves.md) | **this branch** |
+| `legphel_pms_dev2` | 56 | **the real property data** — 27 rooms / 10 types, 127 travel agents, 9 corporates, 137 rate packages. Its bookings were cleared on 2026-12-03 for review data (backup: `d:/New Legphel Web/db-backups/legphel_pms_dev2-2026-12-03-before-wipe.dump`; see rooms-chart-and-moves.md), and again on 2026-12-09, every test booking and test guest removed with `delete-booking.ts`, for the package-change test set (backup: `…/legphel_pms_dev2-2026-12-09-before-test-cleanup.dump`; 8 till chits still name the removed bookings, so `audit-money.ts` lists them under A23) | **this branch** |
 
 `back_end/.env` still points at `legphel_pms_dev`, so running this branch's backend needs an override per terminal — never edit `.env`, or the other branch silently starts writing to the wrong database:
 
