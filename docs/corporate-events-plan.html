@@ -145,7 +145,7 @@ footer { max-width: 1280px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
     <button role="tab" aria-selected="false" data-part="bill">The bill</button>
     <button role="tab" aria-selected="false" data-part="hotels">How big hotels do it</button>
     <button role="tab" aria-selected="false" data-part="build">What is there, what to build</button>
-    <button role="tab" aria-selected="false" data-part="questions">Questions for you</button>
+    <button role="tab" aria-selected="false" data-part="questions">Your answers</button>
   </nav>
 </header>
 
@@ -166,7 +166,7 @@ footer { max-width: 1280px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
           <div class="part-box">
             <h3>Rooms · ENT-20261210-0007</h3>
             <div>8 rooms · 2 nights · 12 guests</div>
-            <div class="what">Booked by room type, as today, with breakfast and dinner for those staying. The rooms are given by number at Arrival. The company sends the guests' names.</div>
+            <div class="what">Booked by room type, as today, with breakfast and dinner for those staying. The rooms are given by number at Arrival. The names can come any time up to check-in, as for any booking.</div>
             <div class="num" style="margin-top:8px">Nu 41,520.00 <span class="muted">before tax</span></div>
           </div>
           <div class="part-box">
@@ -213,8 +213,8 @@ footer { max-width: 1280px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
           <li>A company has its own <b>price list</b>, not an agency's package.</li>
           <li><b>Rooms</b> are booked as today, by type, with the names later.</li>
           <li>The <b>event</b> is its own booking with its own number, under the same enquiry. <b>Anyone</b> can book one: a company's workshop, an agency's group, a guest's wedding or birthday.</li>
-          <li>A <b>hall</b> is booked by the full day or the half day: free or a rate, as agreed with the company; anyone else pays the hotel's rate.</li>
-          <li><b>Meals and refreshments</b> are per day and per head, from the list, with the final numbers before the day.</li>
+          <li>A <b>hall</b> is booked by the full day, the half day or the hour: free or a rate, as agreed with the company; anyone else pays the hotel's rate.</li>
+          <li><b>Meals and refreshments</b> are per day and per head, item by item or one price a head for the day. The final numbers come by a time the hotel sets; the bill is the number promised, more if more ate.</li>
           <li><b>The bill</b> is one, two or one per guest, chosen for each booking.</li>
         </ol>
       </div>
@@ -285,12 +285,22 @@ footer { max-width: 1280px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
           </div>
 
           <div class="card">
-            <div class="head"><h3>Halls</h3><span class="status">per day</span></div>
+            <div class="head"><h3>Halls</h3><span class="status">per day or per hour</span></div>
             <div class="inner"><table>
-              <tr><th>Item</th><th>Which halls</th><th>Comes with</th><th class="num">Full day</th><th class="num">Half day</th></tr>
-              <tr><td><b>Conference hall</b><div class="what">as agreed with the Ministry</div></td><td>Conference 1, 2 and 3</td><td class="what">Projector, sound system, WiFi, water on the table</td><td class="num"><span class="chip ok">Free</span></td><td class="num"><span class="chip ok">Free</span></td></tr>
+              <tr><th>Item</th><th>Which halls</th><th>Comes with</th><th class="num">Full day</th><th class="num">Half day</th><th class="num">Per hour</th></tr>
+              <tr><td><b>Conference hall</b><div class="what">as agreed with the Ministry</div></td><td>Conference 1, 2 and 3</td><td class="what">Projector, sound system, WiFi, water on the table</td><td class="num"><span class="chip ok">Free</span></td><td class="num"><span class="chip ok">Free</span></td><td class="num"><span class="chip ok">Free</span></td></tr>
             </table>
-            <div class="muted small" style="margin-top:8px">For another company the hall can carry a rate, full day and half day, as agreed with them.</div></div>
+            <div class="muted small" style="margin-top:8px">For another company the hall can carry a rate, by the full day, the half day or the hour, as agreed with them.</div></div>
+          </div>
+
+          <div class="card">
+            <div class="head"><h3>Day packages</h3><span class="status">per head, per day · if agreed</span></div>
+            <div class="inner"><table>
+              <tr><th>Package</th><th>What it covers</th><th class="num">Rate</th><th class="num">With service charge</th><th class="num">With GST</th></tr>
+              <tr><td><b>Full-day meeting</b></td><td class="what">The hall, morning and evening refreshments, working lunch, 2 bottles of water</td><td class="num">860.00</td><td class="num calc">946.00</td><td class="num calc">993.30</td></tr>
+              <tr><td><b>Half-day meeting</b></td><td class="what">The hall, morning refreshments, working lunch, 1 bottle of water</td><td class="num">690.00</td><td class="num calc">759.00</td><td class="num calc">796.95</td></tr>
+            </table>
+            <div class="muted small" style="margin-top:8px">An example: MoAL's list has none. Priced here at what its items add up to, so either way comes to the same; a company may agree a lower figure.</div></div>
           </div>
 
           <div class="card">
@@ -309,12 +319,24 @@ footer { max-width: 1280px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
         <div class="bar"><span class="crumb">Admin console › <b>Halls</b></span></div>
         <div class="body">
           <table>
-            <tr><th>Hall</th><th class="num">People</th><th>Comes with</th><th class="num">Hotel's rate, full day</th><th class="num">Half day</th><th>Time between events</th></tr>
-            <tr><td style="white-space:nowrap"><b>Conference 1</b></td><td class="num">40</td><td class="what">Projector, sound, 2 microphones, WiFi</td><td class="num">10,000.00</td><td class="num">6,000.00</td><td>1 hour</td></tr>
-            <tr><td style="white-space:nowrap"><b>Conference 2</b></td><td class="num">20</td><td class="what">Screen, sound, WiFi</td><td class="num">6,000.00</td><td class="num">3,500.00</td><td>1 hour</td></tr>
-            <tr><td style="white-space:nowrap"><b>Conference 3</b></td><td class="num">12</td><td class="what">Screen, WiFi</td><td class="num">4,000.00</td><td class="num">2,500.00</td><td>30 min</td></tr>
+            <tr><th>Hall</th><th class="num">People</th><th>Comes with</th><th class="num">Hotel's rate, full day</th><th class="num">Half day</th><th class="num">Per hour</th><th>Time between events</th></tr>
+            <tr><td style="white-space:nowrap"><b>Conference 1</b></td><td class="num">40</td><td class="what">Projector, sound, 2 microphones, WiFi</td><td class="num">10,000.00</td><td class="num">6,000.00</td><td class="num">1,500.00</td><td>1 hour</td></tr>
+            <tr><td style="white-space:nowrap"><b>Conference 2</b></td><td class="num">20</td><td class="what">Screen, sound, WiFi</td><td class="num">6,000.00</td><td class="num">3,500.00</td><td class="num">900.00</td><td>1 hour</td></tr>
+            <tr><td style="white-space:nowrap"><b>Conference 3</b></td><td class="num">12</td><td class="what">Screen, WiFi</td><td class="num">4,000.00</td><td class="num">2,500.00</td><td class="num">600.00</td><td>30 min</td></tr>
           </table>
-          <div class="muted small">The names and sizes are yours. The rates, what comes with each hall and the time between events are examples, to be typed in. The system has one hall today, "Hall A" for 200: it becomes Conference 1 for 40, and Conference 2 and 3 are added.</div>
+          <div class="muted small">The names and sizes are yours. The rates, what comes with each hall and the time between events are examples, to be typed in. The system has one hall today, "Hall A" for 200: it becomes Conference 1 for 40, and Conference 2 and 3 are added. A rate left blank is not offered.</div>
+        </div>
+      </div>
+
+      <p class="screen-label" style="margin-top:24px">Admin › Events and catering › Settings</p>
+      <div class="screen">
+        <div class="bar"><span class="crumb">Admin console › Events and catering › <b>Settings</b></span></div>
+        <div class="body">
+          <table>
+            <tr><th>Setting</th><th>Set to</th><th></th></tr>
+            <tr><td><b>Final numbers due</b></td><td>2 days before the event, by 17:00 on the hotel's clock. A booking can have its own.</td><td class="num"><button class="btn">Change</button></td></tr>
+          </table>
+          <div class="muted small">Set the way a booking's hold time is set today. The figure is an example.</div>
         </div>
       </div>
     </div>
@@ -328,7 +350,8 @@ footer { max-width: 1280px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
           <li>The "With service charge" and "With GST" columns are <b>worked out by the system</b>, never typed.</li>
           <li>A list is valid for a period (one per year, as these quotes are). Saving makes a new version; a booking keeps the version it was quoted on, as packages do today.</li>
           <li><b>"Their papers show"</b> sets how the company's papers print a price. MoAL wants the rate, then with service charge, then with GST. NCHM wants it with service charge but not GST. Every figure is kept to the chhertum (breakfast 323.40, not 323), as you asked.</li>
-          <li>A room line can cover <b>several room types</b> ("a standard room"), with a price for one guest and for two. Whether it should is question 4.</li>
+          <li>A company can have <b>a price per room type</b>, as NCHM does, or one line for several types ("a standard room"), as MoAL does, with a price for one guest and for two.</li>
+          <li>A <b>day package</b> is one price a head for a day. The desk picks, for each event, item by item or the package.</li>
           <li>A <b>hall</b> on a company's list is free or a rate, full day and half day, as agreed with that company.</li>
         </ul>
       </div>
@@ -389,7 +412,7 @@ footer { max-width: 1280px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
           </div>
 
           <div class="card">
-            <div class="head"><h3>Guest list</h3><span class="status" style="color:var(--warn);font-weight:600">7 of 12 named · the rest by 10/01/2027</span></div>
+            <div class="head"><h3>Guest list</h3><span class="status" style="color:var(--warn);font-weight:600">7 of 12 named · the rest at check-in or before</span></div>
             <div class="inner">
               <table>
                 <tr><th>Room</th><th>Guest</th><th>Office</th><th>Phone</th></tr>
@@ -412,15 +435,16 @@ footer { max-width: 1280px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
         <ul class="small">
           <li>The rooms are held <b>by type</b>, as every booking is held until Arrival today. The room numbers are proposed at Arrival.</li>
           <li>The price comes from the company's list: each type takes the room line that covers it, at the one-guest or two-guest price.</li>
-          <li><b>The guest list</b> is what big hotels call the rooming list. The company sends the names by a date. Names can be typed, or read from the company's spreadsheet.</li>
+          <li><b>The guest list</b> is what big hotels call the rooming list. Names can come any time up to check-in, as for any booking: typed, or read from the company's spreadsheet. Nothing is given back for want of names.</li>
+          <li><b>A better room at the same price</b>: if the Standard rooms are full, the desk can give a Deluxe at the company's Standard price. That is a rate agreed at Negotiation, as typing a rate is today, with the same say on who may do it.</li>
           <li><b>Breakfast and dinner for those staying</b> are on the rooms booking, priced from the company's list, as a meal plan is today. They follow the guests: a guest who leaves early stops eating on the bill.</li>
           <li>The rooms and the event are <b>two bookings under one enquiry</b>. A workshop where no one stays is an event booking alone.</li>
           <li>A room asked for outside the event's days (the night before, a guest staying on) is one more night on the same rooms, as an extension is today.</li>
         </ul>
       </div>
       <div class="note">
-        <h3>Your rule needed</h3>
-        <p class="small">The Ministry books 8 rooms but doesn't yet know who is coming. If only 6 are named by the date, what happens to the other 2? See question 5.</p>
+        <h3>Names: as for any booking</h3>
+        <p class="small">Usually taken at check-in, sometimes before. At check-in the same rules hold as for any booking, including the front desk asking for approval when an ID is missing.</p>
       </div>
     </div>
   </div>
@@ -501,14 +525,14 @@ footer { max-width: 1280px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
               <div class="grid3">
                 <div class="field"><label>Hall</label><span class="input">Conference 2 · 20</span></div>
                 <div class="field"><label>Day</label><span class="input">11/12/2026</span></div>
-                <div class="field"><label>Hire</label><span class="input">Half day · evening</span></div>
+                <div class="field"><label>Hire</label><span class="input">By the hour · 18:00 to 22:00</span></div>
               </div>
               <div class="grid3">
                 <div class="field"><label>People</label><span class="input">18</span></div>
                 <div class="field"><label>What it is</label><span class="input">Birthday dinner</span></div>
-                <div class="field"><label>Priced from</label><span class="input">The hotel's list</span></div>
+                <div class="field"><label>Priced from</label><span class="input">The hotel's list · 900.00 an hour</span></div>
               </div>
-              <div class="row between"><span class="small" style="color:var(--ok);font-weight:600">Conference 2 is free that evening</span><button class="btn go">Make the event booking</button></div>
+              <div class="row between"><span class="small" style="color:var(--ok);font-weight:600">Conference 2 is free 18:00 to 22:00 · 4 hours, 3,600.00</span><button class="btn go">Make the event booking</button></div>
             </div>
           </div>
           <div class="muted small">The event becomes ENT-20261209-0004 under the same enquiry, and starts at its own Negotiation. Mr Dorji's room booking stays at Stay. The two can be billed together or apart.</div>
@@ -523,7 +547,7 @@ footer { max-width: 1280px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
           <tr><td>Negotiation</td><td>The meals and refreshments priced from the list; the quotation. The hall is held.</td></tr>
           <tr><td>Set up</td><td>Who pays, and the advance.</td></tr>
           <tr><td>Reserve</td><td>The hall is confirmed; the event order goes to the kitchen and the hall team.</td></tr>
-          <tr><td>Arrival</td><td>The final numbers, by the cut-off.</td></tr>
+          <tr><td>Arrival</td><td>The final numbers, by the time the hotel sets (a booking can have its own).</td></tr>
           <tr><td>Check-in</td><td>The event starts. No ID is asked of people who are not staying.</td></tr>
           <tr><td>Stay</td><td>The event days. Each day's meals and refreshments go on the bill that night.</td></tr>
           <tr><td>Check-out</td><td>The event's bill is settled, or added to the room booking's.</td></tr>
@@ -558,7 +582,7 @@ footer { max-width: 1280px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
         <ul class="small">
           <li>The event is <b>its own booking</b>, with its own number, under the same enquiry as the rooms. It is made at Inquiry, or added later with <b>Add an event</b> on any booking, even one at Stay.</li>
           <li><b>Anyone</b> can book a hall: a company, an agency's group, a guest for a wedding or a birthday.</li>
-          <li>A hall is booked by the <b>full day or the half day</b> (morning, afternoon or evening), by day, not by night.</li>
+          <li>A hall is booked by the <b>full day</b>, the <b>half day</b> (morning or afternoon) or <b>the hour</b> (an evening dinner, a two-hour meeting), by day, not by night. Each hall's rates are set in the admin console; a rate left blank is not offered.</li>
           <li>The <b>price</b>: free or a rate, as agreed on the company's list; anyone else pays the hotel's rate.</li>
           <li>It is <b>held</b> while the booking is at Negotiation and Set up, <b>confirmed</b> at Reserve, and <b>given back</b> when the booking is cancelled. Rooms work the same way today.</li>
           <li>Two events can't overlap in one hall, and the time between events is kept free.</li>
@@ -584,9 +608,13 @@ footer { max-width: 1280px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
         <div class="body">
           <div class="row between">
             <div class="row"><span class="chip">Everyone at the event: 40</span></div>
-            <span class="small" style="color:var(--warn);font-weight:600">Final numbers due by Sun 10 Jan 2027, 17:00</span>
+            <span class="small" style="color:var(--warn);font-weight:600">Final numbers due by Sun 10 Jan 2027, 17:00 <button class="btn" style="margin-left:6px">Change</button></span>
           </div>
-          <table>
+          <div class="choice" id="mealWay" style="grid-template-columns:1fr 1fr">
+            <label class="sel"><input type="radio" name="mw" value="items" checked><span><span class="t">Item by item</span><br><span class="d">Each tea break, lunch and bottle, at its own rate</span></span></label>
+            <label><input type="radio" name="mw" value="pack"><span><span class="t">One price a head for the day</span><br><span class="d">The day package from the list</span></span></label>
+          </div>
+          <table id="mealItems">
             <tr><th>Time</th><th>Item (from the list)</th><th>For</th><th class="num">People</th><th class="num">Rate</th><th class="num">Amount</th></tr>
             <tr class="day"><td colspan="5">Tue 12 Jan 2027</td><td class="num">34,400.00</td></tr>
             <tr><td>10:30</td><td>Morning refreshments</td><td>Everyone</td><td class="num">40</td><td class="num">220.00</td><td class="num">8,800.00</td></tr>
@@ -603,6 +631,13 @@ footer { max-width: 1280px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
             <tr><td>13:00</td><td>Working lunch</td><td>Everyone</td><td class="num">40</td><td class="num">450.00</td><td class="num">18,000.00</td></tr>
             <tr><td>Half day</td><td>Mineral water 500 ml</td><td>1 bottle each</td><td class="num">40</td><td class="num">20.00</td><td class="num">800.00</td></tr>
             <tr class="sum"><td colspan="5">The event booking, before tax (the hall is free)</td><td class="num">96,400.00</td></tr>
+          </table>
+          <table id="mealPack" style="display:none">
+            <tr><th>Day</th><th>Package (from the list)</th><th class="num">People</th><th class="num">Rate</th><th class="num">Amount</th></tr>
+            <tr><td>Tue 12 Jan 2027</td><td>Full-day meeting</td><td class="num">40</td><td class="num">860.00</td><td class="num">34,400.00</td></tr>
+            <tr><td>Wed 13 Jan 2027</td><td>Full-day meeting</td><td class="num">40</td><td class="num">860.00</td><td class="num">34,400.00</td></tr>
+            <tr><td>Thu 14 Jan 2027</td><td>Half-day meeting</td><td class="num">40</td><td class="num">690.00</td><td class="num">27,600.00</td></tr>
+            <tr class="sum"><td colspan="4">The event booking, before tax (the hall is in the package)</td><td class="num">96,400.00</td></tr>
           </table>
           <div class="row"><button class="btn">Add an item</button><button class="btn">Copy a day</button></div>
           <div class="card">
@@ -622,7 +657,7 @@ footer { max-width: 1280px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
             <tr><td>Working lunch</td><td class="num">40</td><td class="num">40</td><td class="num" style="color:var(--warn);font-weight:700">38</td><td class="num"><b>40</b> <span class="muted small">(the confirmed number)</span></td></tr>
             <tr><td>Evening refreshments</td><td class="num">40</td><td class="num">40</td><td class="num" style="color:var(--warn);font-weight:700">43</td><td class="num"><b>43</b> <span class="muted small">(3 more served)</span></td></tr>
           </table>
-          <div class="muted small">Drawn here with big hotels' rule: never less than the number promised, more if more ate. Which number is billed is yours to set; see question 3.</div>
+          <div class="muted small">The number promised is billed, more if more ate: people may choose not to eat. A day package is billed the same way, per head.</div>
         </div>
       </div>
     </div>
@@ -694,13 +729,13 @@ footer { max-width: 1280px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
       <div class="screen"><div class="body">
         <table>
           <tr><th>What they call it</th><th>What it is</th><th>Here</th></tr>
-          <tr><td><b>Group block</b></td><td>Rooms held by type for a group at the group's rate, with a release date</td><td>Rooms by type until Arrival (already there), plus a release date for rooms not named</td></tr>
+          <tr><td><b>Group block</b></td><td>Rooms held by type for a group at the group's rate, with a release date</td><td>Rooms by type until Arrival (already there). No release date: names come any time up to check-in</td></tr>
           <tr><td><b>Rooming list</b></td><td>The company's list of who sleeps in which room</td><td>The guest list, typed or read from their spreadsheet</td></tr>
           <tr><td><b>Function diary</b></td><td>Which function room is taken when, by day part</td><td>The Halls tab on the Rooms page</td></tr>
           <tr><td><b>Banquet event order (BEO)</b></td><td>The sheet operations work from: times, set-up, menus, numbers</td><td>The event order paper, with versions</td></tr>
-          <tr><td><b>Guarantee</b></td><td>The final number, given 48 to 72 hours before; billed at the larger of guaranteed and served</td><td>Final numbers by a cut-off; your rule (question 3)</td></tr>
+          <tr><td><b>Guarantee</b></td><td>The final number, given 48 to 72 hours before; billed at the larger of guaranteed and served</td><td>The same: final numbers by a time the hotel sets; the number promised, more if more ate</td></tr>
           <tr><td><b>Catering menus and packages</b></td><td>Priced menus and break packages per head; a contract price per client</td><td>The hotel's list and each company's price list</td></tr>
-          <tr><td><b>Day delegate rate (DDR)</b></td><td>One price per person per day: room hire, two breaks, lunch, water</td><td>A "full day" line on a list, if you want it (question 7)</td></tr>
+          <tr><td><b>Day delegate rate (DDR)</b></td><td>One price per person per day: room hire, two breaks, lunch, water</td><td>A day package on the list; the desk picks it or item by item for each event</td></tr>
           <tr><td><b>Master account and routing</b></td><td>One account for the group; each kind of charge sent to who pays it</td><td>One bill or apart, and who pays per kind (already there)</td></tr>
           <tr><td><b>Minimum spend</b></td><td>The room hire waived when food and drink reach a figure</td><td>Free or a rate on the company's list, as agreed with them (your answer)</td></tr>
           <tr><td><b>Attrition and cancellation</b></td><td>A charge when fewer rooms or people turn up than agreed</td><td>Later, with your rule; the hotel's cancellation policy already covers rooms</td></tr>
@@ -712,7 +747,7 @@ footer { max-width: 1280px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
         <h3>What we would leave out</h3>
         <ul class="small">
           <li>Sales pipelines, leads and diary forecasting. The desk already does the enquiry.</li>
-          <li>Hall hire by the hour. A full day or a half day, as you said.</li>
+          <li>Giving rooms back for want of names. Names come any time up to check-in, as you said.</li>
           <li>Separate banquet staff screens. The event order is enough for a hotel of this size.</li>
         </ul>
       </div>
@@ -744,9 +779,9 @@ footer { max-width: 1280px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
         <table>
           <tr><th>#</th><th>Piece</th><th>What you get</th></tr>
           <tr><td>1</td><td><b>Company price lists</b></td><td>The admin console as drawn. Quotations for companies priced from their list. BPC and BYD left as they are for now.</td></tr>
-          <tr><td>2</td><td><b>Halls</b></td><td>Conference 1, 2 and 3 with their sizes, what comes with them and the hotel's full-day and half-day rates. The Halls tab on the Rooms page. A hall held, confirmed and given back with its booking.</td></tr>
+          <tr><td>2</td><td><b>Halls</b></td><td>Conference 1, 2 and 3 with their sizes, what comes with them and the hotel's full-day, half-day and hourly rates. The Halls tab on the Rooms page. A hall held, confirmed and given back with its booking.</td></tr>
           <tr><td>3</td><td><b>The event booking</b></td><td>Its own number under the enquiry, made at Inquiry or added from any booking (even a guest in the house). Event days and the programme, priced from the list. The quotation printed in the company's own layout. The event order for the kitchen.</td></tr>
-          <tr><td>4</td><td><b>Meals and refreshments on the bill</b></td><td>Each day posted by the night audit, with the final numbers and what was served.</td></tr>
+          <tr><td>4</td><td><b>Meals and refreshments on the bill</b></td><td>Each day posted by the night audit: the number promised, more if more ate. The final numbers by the hotel's set time.</td></tr>
           <tr><td>5</td><td><b>Bills together or apart</b></td><td>The three ways at Set up, picked for each booking, changeable until issued.</td></tr>
         </table>
       </div></div>
@@ -762,25 +797,21 @@ footer { max-width: 1280px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
 
 <!-- ============================== QUESTIONS ============================== -->
 <section class="part" id="questions">
-  <p class="screen-label">Asked again, in plainer words</p>
-  <ol class="qs">
-    <li data-n="3"><b>Meals: which number goes on the bill?</b> The Ministry tells us 40 people will have lunch. On the day only 38 come. Do we bill 40 (what they told us) or 38 (what was eaten)? If 43 come, we bill 43. Big hotels bill the bigger of the two, so a company never pays less than it promised. And how many days before must they give the final number, so the kitchen can buy the food?</li>
-    <li data-n="4"><b>One room price for any room?</b> The Ministry's list has one price, Nu 1,500, for "a standard room". Say the Standard rooms are full and we give one of their people a Deluxe. Do they still pay 1,500? Or must every company have a price for each room type?</li>
-    <li data-n="5"><b>Rooms booked before the names are known.</b> The Ministry books 8 rooms but doesn't yet know who is coming. Should the desk ask for the names by a date, say 2 days before? If by then only 6 are named, do the other 2 rooms go back on sale for others, or stay held and charged to the Ministry?</li>
-    <li data-n="7"><b>One price per person per day?</b> Some hotels sell a meeting as one price a head for the day: say Nu 1,200 covers the hall, two tea breaks, lunch and water. Here it is item by item: tea 220, lunch 450, tea 150, water 20, hall free. Does any company ask for one price a head for the day, or is it always item by item?</li>
-    <li data-n="11"><b>An evening in a hall: a half day?</b> A wedding dinner from 18:00 to 22:00, or a birthday dinner. Is the evening charged as a half day, a full day, or a rate of its own?</li>
-  </ol>
-
-  <p class="screen-label" style="margin-top:24px">Your answers, 9 Dec, and what the plan does with them</p>
+  <p class="screen-label">No questions left · your answers, 9 Dec, and what the plan does with them</p>
   <div class="screen"><div class="body">
     <table>
       <tr><th>#</th><th>The question</th><th>Your answer</th><th>In the plan now</th></tr>
       <tr><td>1</td><td>The halls</td><td>Conference 1 for 40, Conference 2 for 20, Conference 3 for 12</td><td>One size per hall. The system's "Hall A, 200" becomes Conference 1, and 2 and 3 are added.</td></tr>
-      <tr><td>2</td><td>Hall hire</td><td>Free or not, as agreed with the company. Guests book halls too, for weddings and celebrations, and pay. Full day or half day.</td><td>A hall on a company's list is free or a rate; anyone else pays the hotel's rate, full day or half day.</td></tr>
+      <tr><td>2</td><td>Hall hire</td><td>Free or not, as agreed with the company. Guests book halls too, for weddings and celebrations, and pay. Full day or half day.</td><td>A hall on a company's list is free or a rate; anyone else pays the hotel's rate, by the full day, the half day or the hour (see 11).</td></tr>
+      <tr><td>3</td><td>Which number of meals is billed</td><td>People may choose not to eat, so bill as said. The final number's time set by the user, as a hold time is.</td><td>The number promised, more if more ate. Final numbers due by a time set in the admin console; a booking can have its own.</td></tr>
+      <tr><td>4</td><td>One room price for any room</td><td>Companies can have a price per room type, as NCHM does. Short of rooms, a better room can go at the same price: that is negotiating.</td><td>A price per room type, or one line for several types. A better room at the agreed price is a rate agreed at Negotiation.</td></tr>
+      <tr><td>5</td><td>Names before the stay</td><td>Collected later too, usually at check-in, sometimes before, as for any booking</td><td>No deadline, nothing given back. Names any time up to check-in, with check-in's usual rules.</td></tr>
       <tr><td>6</td><td>Who pays</td><td>Sometimes the people staying, sometimes the company</td><td>No default: the desk picks the way at Set up for each booking, and Set up waits until it does.</td></tr>
+      <tr><td>7</td><td>One price a head for the day</td><td>Give the user both ways</td><td>A day package on the list; the desk picks it or item by item for each event.</td></tr>
       <tr><td>8</td><td>Whole Nu or chhertum</td><td>Chhertum as well</td><td>Every figure to the chhertum, papers included (breakfast 323.40).</td></tr>
       <tr><td>9</td><td>Who can book an event</td><td>Anyone. For a guest already booked or in the house: pick their booking, and the conference gets its own booking number attached to it.</td><td>The event is its own booking under the same enquiry, made at Inquiry or with Add an event on any booking.</td></tr>
       <tr><td>10</td><td>BPC's and BYD's records</td><td>Leave for now</td><td>Left as they are.</td></tr>
+      <tr><td>11</td><td>An evening in a hall</td><td>Maybe by the hour</td><td>Three ways to hire a hall: full day, half day, by the hour. Each hall's rates set in the admin console; a rate left blank is not offered.</td></tr>
     </table>
   </div></div>
 </section>
@@ -795,6 +826,13 @@ document.querySelectorAll("nav.tabs button").forEach((b) => b.addEventListener("
   document.querySelectorAll("nav.tabs button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
   document.querySelectorAll("section.part").forEach((s) => s.classList.toggle("on", s.id === b.dataset.part));
   window.scrollTo({ top: 0 });
+}));
+
+// Meals: item by item, or one price a head for the day.
+document.querySelectorAll('#mealWay input').forEach((r) => r.addEventListener('change', () => {
+  document.querySelectorAll('#mealWay label').forEach((l) => l.classList.toggle('sel', l.querySelector('input').checked));
+  document.getElementById('mealItems').style.display = r.value === 'items' && r.checked ? '' : 'none';
+  document.getElementById('mealPack').style.display = r.value === 'pack' && r.checked ? '' : 'none';
 }));
 
 // The bill: three ways, the same total. Figures worked out with SC 10% then GST 5%, to the chhertum.
