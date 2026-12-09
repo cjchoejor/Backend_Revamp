@@ -83,7 +83,8 @@ export const adminNavGroups: AdminNavGroup[] = [
       // "Packages" collided with the negotiated RATE packages on the agency and company pages.
       { title: "Stay packages", href: "/admin/packages", icon: Receipt, description: "Packages with inclusions, not agency rates" },
       { title: "Travel agents", href: "/admin/travel-agents", icon: Users, description: "Agencies and their rate packages" },
-      { title: "Corporate accounts", href: "/admin/corporate-accounts", icon: Building2, description: "Companies and their rate packages" },
+      { title: "Corporate accounts", href: "/admin/corporate-accounts", icon: Building2, description: "Companies and their price lists" },
+      { title: "Events and catering", href: "/admin/events", icon: Banknote, description: "The hotel's own list, the halls and their rates, final numbers" },
       { title: "Common rate package", href: "/admin/common-rate-package", icon: Banknote, description: "For an agency or company with no package of its own" },
       { title: "House tariff", href: "/admin/house-tariff", icon: Banknote, description: "Extra bed, meals and meal plans for guests with no package" },
       { title: "Apartments", href: "/admin/apartments", icon: Building2, description: "Service apartments let by the week or the month" },

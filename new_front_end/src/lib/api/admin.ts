@@ -1257,7 +1257,18 @@ export type RatePackageAdmin = {
   supersededById?: string | null;
   /** On a save that renamed it: the name it had. */
   renamedFrom?: string | null;
+  // Events and catering (2026-12-10). A hall rate: null = the hotel's rate, "0.00" = free.
+  hallFullDayRate?: string | null;
+  hallHalfDayRate?: string | null;
+  hallHourlyRate?: string | null;
+  paperShows?: PaperShows | null;
+  listValidFrom?: string | null;
+  listValidTo?: string | null;
+  cateringItems?: Array<{ id: string }>;
 };
+
+/** How a party's event papers print a price. */
+export type PaperShows = "RATE" | "WITH_SC" | "WITH_SC_GST";
 
 /** Owner: exactly one id, or neither for the COMMON house package. */
 export type PackageOwner = { travelAgentId?: string | null; corporateAccountId?: string | null };
@@ -1280,6 +1291,12 @@ export type RatePackageInput = PackageOwner & {
   rateIsTaxInclusive?: boolean;
   isDefault?: boolean;
   notes?: string | null;
+  hallFullDayRate?: number | string | null;
+  hallHalfDayRate?: number | string | null;
+  hallHourlyRate?: number | string | null;
+  paperShows?: PaperShows | null;
+  listValidFrom?: string | null;
+  listValidTo?: string | null;
 };
 
 function ownerQuery(owner: PackageOwner) {
@@ -1326,6 +1343,51 @@ export async function setPackageRoomTypeOverride(
 }
 export async function deletePackageRoomTypeOverride(session: Session, overrideId: string) {
   return apiRequest<RatePackageOverride>(`/api/admin/rate-packages/overrides/${overrideId}`, { method: "DELETE", session });
+}
+
+// --- Events and catering: price-list items (2026-12-10) ------------------------------------
+// On a party's package (its own price list) or the hotel's own list (no package).
+
+export type CateringItemKind = "BREAKFAST" | "LUNCH" | "DINNER" | "REFRESHMENT" | "EXTRA" | "DAY_PACKAGE";
+export type CateringUnit = "PER_HEAD" | "PER_PIECE";
+export type CateringItemAdmin = {
+  id: string;
+  ratePackageId: string | null;
+  kind: CateringItemKind;
+  name: string;
+  description: string | null;
+  unit: CateringUnit;
+  rate: string;
+  covers: string[];
+  includesHall: boolean;
+  sortOrder: number;
+  isActive: boolean;
+  /** The server's figures: one unit with service charge, and with both. */
+  withServiceCharge: string;
+  withGst: string;
+};
+export type CateringItemInput = {
+  ratePackageId?: string | null;
+  kind: CateringItemKind;
+  name: string;
+  description?: string | null;
+  unit?: CateringUnit;
+  rate: number | string;
+  covers?: string[];
+  includesHall?: boolean;
+};
+export async function listCateringItems(session: Session, ratePackageId: string | null) {
+  const q = ratePackageId ? `?ratePackageId=${encodeURIComponent(ratePackageId)}` : "";
+  return apiRequest<{ items: CateringItemAdmin[] }>(`/api/admin/catering-items${q}`, { session });
+}
+export async function createCateringItem(session: Session, body: CateringItemInput) {
+  return apiRequest<CateringItemAdmin>("/api/admin/catering-items", { method: "POST", session, body });
+}
+export async function updateCateringItem(session: Session, id: string, body: Partial<Omit<CateringItemInput, "ratePackageId">>) {
+  return apiRequest<CateringItemAdmin & { eventLinesFollowing: number }>(`/api/admin/catering-items/${id}`, { method: "PATCH", session, body });
+}
+export async function retireCateringItem(session: Session, id: string) {
+  return apiRequest<CateringItemAdmin>(`/api/admin/catering-items/${id}/retire`, { method: "POST", session });
 }
 
 // --- House tariff (hotel's own add-on price list) ------------------------

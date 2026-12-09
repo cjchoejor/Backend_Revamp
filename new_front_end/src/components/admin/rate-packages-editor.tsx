@@ -21,6 +21,9 @@ import {
   workOutPackageRates,
 } from "@/lib/api/admin";
 import { Help } from "@/components/ds/help";
+import { DateInput } from "@/components/ds/date-input";
+import { EventItemsEditor } from "@/components/admin/event-items-editor";
+import type { PaperShows } from "@/lib/api/admin";
 
 /**
  * Negotiated rate packages for one travel agent, one corporate account, or the house.
@@ -48,8 +51,26 @@ const BLANK = {
   currency: "BTN",
   notes: "",
   isDefault: false,
+  // Events and catering (2026-12-10): a hall is the hotel's rate, free, or an agreed rate.
+  hallFullMode: "HOTEL" as HallMode,
+  hallFull: "",
+  hallHalfMode: "HOTEL" as HallMode,
+  hallHalf: "",
+  hallHourMode: "HOTEL" as HallMode,
+  hallHour: "",
+  paperShows: "" as PaperShows | "",
+  listValidFrom: "",
+  listValidTo: "",
 };
 type Draft = typeof BLANK;
+type HallMode = "HOTEL" | "FREE" | "RATE";
+const hallModeOf = (v: string | null | undefined): HallMode => (v == null ? "HOTEL" : Number(v) === 0 ? "FREE" : "RATE");
+const hallValue = (mode: HallMode, v: string) => (mode === "HOTEL" ? null : mode === "FREE" ? 0 : numOrNull(v));
+const PAPER_WORDS: Array<[PaperShows, string]> = [
+  ["WITH_SC_GST", "Rate, with service charge, with GST"],
+  ["WITH_SC", "Rate and with service charge"],
+  ["RATE", "The rate only"],
+];
 
 const PLAN_KEYS = ["cpRate", "mapLunchRate", "mapDinnerRate", "apRate"] as const;
 /** Each plan, and the meals it stands in for. */
@@ -107,7 +128,36 @@ function draftFrom(p: RatePackageAdmin): Draft {
     currency: p.currency ?? "BTN",
     notes: "",
     isDefault: p.isDefault,
+    hallFullMode: hallModeOf(p.hallFullDayRate),
+    hallFull: p.hallFullDayRate && Number(p.hallFullDayRate) > 0 ? p.hallFullDayRate : "",
+    hallHalfMode: hallModeOf(p.hallHalfDayRate),
+    hallHalf: p.hallHalfDayRate && Number(p.hallHalfDayRate) > 0 ? p.hallHalfDayRate : "",
+    hallHourMode: hallModeOf(p.hallHourlyRate),
+    hallHour: p.hallHourlyRate && Number(p.hallHourlyRate) > 0 ? p.hallHourlyRate : "",
+    paperShows: p.paperShows === "WITH_SC_GST" ? "" : (p.paperShows ?? ""),
+    listValidFrom: p.listValidFrom ? p.listValidFrom.slice(0, 10) : "",
+    listValidTo: p.listValidTo ? p.listValidTo.slice(0, 10) : "",
   };
+}
+
+/** "1 Jan 2027" — a stored date (UTC midnight) in the house's words. */
+const dayWord = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : null;
+
+/** One hall rate on a price list: the hotel's rate, free, or a figure agreed with the party. */
+function HallRate({ label, mode, value, onMode, onValue }: { label: string; mode: HallMode; value: string; onMode: (m: HallMode) => void; onValue: (v: string) => void }) {
+  return (
+    <AdmField label={label}>
+      <select className="admin-input" value={mode} onChange={(e) => onMode(e.target.value as HallMode)}>
+        <option value="HOTEL">The hotel&rsquo;s rate</option>
+        <option value="FREE">Free</option>
+        <option value="RATE">An agreed rate</option>
+      </select>
+      {mode === "RATE" ? (
+        <input className="admin-input mt-1" type="number" min="0" step="0.01" placeholder="before tax" value={value} onChange={(e) => onValue(e.target.value)} />
+      ) : null}
+    </AdmField>
+  );
 }
 
 function Field({ label, hint, value, onChange }: { label: string; hint?: string; value: string; onChange: (v: string) => void }) {
@@ -140,6 +190,7 @@ export function RatePackagesEditor({ owner, ownerLabel }: { owner: PackageOwner;
    * room type; resolution reports roomRateSource = ROOM_TYPE_OVERRIDE when one applies.
    * Overrides belong to a package VERSION and are carried forward when it is superseded. */
   const [openOverridesFor, setOpenOverridesFor] = useState<string | null>(null);
+  const [openEventsFor, setOpenEventsFor] = useState<string | null>(null);
   const [ovRoomTypeId, setOvRoomTypeId] = useState("");
   const [ovRate, setOvRate] = useState("");
   const [ovWithTax, setOvWithTax] = useState(false);
@@ -339,6 +390,12 @@ export function RatePackagesEditor({ owner, ownerLabel }: { owner: PackageOwner;
         currency: draft.currency || "BTN",
         isDefault: draft.isDefault,
         notes: draft.notes.trim() || null,
+        hallFullDayRate: hallValue(draft.hallFullMode, draft.hallFull),
+        hallHalfDayRate: hallValue(draft.hallHalfMode, draft.hallHalf),
+        hallHourlyRate: hallValue(draft.hallHourMode, draft.hallHour),
+        paperShows: draft.paperShows || null,
+        listValidFrom: draft.listValidFrom || null,
+        listValidTo: draft.listValidTo || null,
       }),
     onSuccess: (saved) => {
       toast.success(
@@ -443,6 +500,14 @@ export function RatePackagesEditor({ owner, ownerLabel }: { owner: PackageOwner;
                         ? `${p.overrides!.length} room-type override(s)`
                         : "add room-type override"}
                     </button>
+                    <button
+                      type="button"
+                      className="admin-btn ml-2 text-[10px]"
+                      aria-expanded={openEventsFor === p.id}
+                      onClick={() => setOpenEventsFor(openEventsFor === p.id ? null : p.id)}
+                    >
+                      Events and catering{(p.cateringItems?.length ?? 0) > 0 ? ` · ${p.cateringItems!.length}` : ""}
+                    </button>
                   </td>
                   <td className="font-mono">{money(p.roomBaseRate, p.currency)}</td>
                   <td className="font-mono">{money(p.extraBedRate, p.currency)}</td>
@@ -472,6 +537,20 @@ export function RatePackagesEditor({ owner, ownerLabel }: { owner: PackageOwner;
                     </div>
                   </td>
                 </tr>
+                {openEventsFor === p.id && (
+                  <tr>
+                    <td colSpan={7} className="bg-black/[0.02] p-3">
+                      <p className="mb-2 text-sm">
+                        <b>Events and catering on {p.name}</b>
+                        {" · "}halls: {[["full day", p.hallFullDayRate], ["half day", p.hallHalfDayRate], ["per hour", p.hallHourlyRate]]
+                          .map(([w, v]) => `${w} ${v == null ? "the hotel's rate" : Number(v) === 0 ? "free" : money(v, p.currency)}`)
+                          .join(" · ")}
+                        {p.listValidFrom || p.listValidTo ? ` · valid ${dayWord(p.listValidFrom) ?? "…"} to ${dayWord(p.listValidTo) ?? "…"}` : ""}
+                      </p>
+                      <EventItemsEditor ratePackageId={p.id} whose={`${p.name}'s price list`} />
+                    </td>
+                  </tr>
+                )}
                 {openOverridesFor === p.id && (
                   <tr>
                     <td colSpan={7} className="bg-black/[0.02] p-3">
@@ -681,6 +760,35 @@ export function RatePackagesEditor({ owner, ownerLabel }: { owner: PackageOwner;
               </button>
             </div>
           ) : null}
+        </div>
+
+        <div>
+          <p className="admin-eyebrow mb-2">
+            Events and catering
+            <Help label="Events and catering">
+              What this party pays for a hall, and how its event papers print a price. The meals, tea breaks and day packages are added on the
+              package&rsquo;s row above (Events and catering), once it is saved. A hall at the hotel&rsquo;s rate takes the rate set on the hall.
+            </Help>
+          </p>
+          <div className="grid gap-4 md:grid-cols-3">
+            <HallRate label="Hall, full day" mode={draft.hallFullMode} value={draft.hallFull} onMode={(m) => setDraft({ ...draft, hallFullMode: m })} onValue={(v) => setDraft({ ...draft, hallFull: v })} />
+            <HallRate label="Hall, half day" mode={draft.hallHalfMode} value={draft.hallHalf} onMode={(m) => setDraft({ ...draft, hallHalfMode: m })} onValue={(v) => setDraft({ ...draft, hallHalf: v })} />
+            <HallRate label="Hall, per hour" mode={draft.hallHourMode} value={draft.hallHour} onMode={(m) => setDraft({ ...draft, hallHourMode: m })} onValue={(v) => setDraft({ ...draft, hallHour: v })} />
+          </div>
+          <div className="mt-3 grid gap-4 md:grid-cols-3">
+            <AdmField label="Their papers show">
+              <select className="admin-input" value={draft.paperShows} onChange={(e) => setDraft({ ...draft, paperShows: e.target.value as PaperShows | "" })}>
+                <option value="">Rate, with service charge, with GST</option>
+                {PAPER_WORDS.filter(([k]) => k !== "WITH_SC_GST").map(([k, w]) => <option key={k} value={k}>{w}</option>)}
+              </select>
+            </AdmField>
+            <AdmField label="Price list valid from" hint="optional">
+              <DateInput className="admin-input" value={draft.listValidFrom} onChange={(e) => setDraft({ ...draft, listValidFrom: e.target.value })} />
+            </AdmField>
+            <AdmField label="Valid to" hint="optional">
+              <DateInput className="admin-input" value={draft.listValidTo} min={draft.listValidFrom || undefined} onChange={(e) => setDraft({ ...draft, listValidTo: e.target.value })} />
+            </AdmField>
+          </div>
         </div>
 
         <div className="grid gap-4 md:grid-cols-3">

@@ -137,7 +137,7 @@ export default function AdminCorporateAccountsPage() {
         <p className="admin-eyebrow mb-2">Rates and limits</p>
         <h1 className="admin-display flex items-center gap-2 text-3xl">
           Corporate accounts
-          <Help label="Corporate accounts">Companies with negotiated rates. Each has its rate packages, like a travel agent, and its billing details. A booking keeps the rates it was quoted on.</Help>
+          <Help label="Corporate accounts">Companies with negotiated rates. Each has its price list: rooms and meals as a package, and its events and catering (tea breaks, lunches, day packages, extras, what it pays for a hall). A booking keeps the rates it was quoted on.</Help>
         </h1>
       </div>
 
@@ -376,7 +376,7 @@ export default function AdminCorporateAccountsPage() {
                     ),
                   },
                   !isNewMode && selected
-                    ? { key: "packages", label: "Rate packages", content: <RatePackagesEditor owner={{ corporateAccountId: selected.id }} ownerLabel={selected.displayName} /> }
+                    ? { key: "packages", label: "Price list", content: <RatePackagesEditor owner={{ corporateAccountId: selected.id }} ownerLabel={selected.displayName} /> }
                     : null,
                   !isNewMode && selected
                     ? {
