@@ -274,6 +274,7 @@ These were written inside feature entries that now live in `docs/claude-notes/` 
 - A one-shot request started from an effect starts once the effect has settled (a `setTimeout` cleared on cleanup): React in development runs an effect twice and cuts off the first run's observer, leaving the button spinning. *(rooms-chart-and-moves)*
 - A send box shows its paper beside it — `DsDialog beside={<SendPaperPanel … />}`. **Use it for any new send box.** *(papers-trips-and-return-stays)*
 - Every read about a whole trip is keyed with `tripStamp` (each stay's step, status and last change). *(papers-trips-and-return-stays)*
+- A trip's stays on the desk are `roomStays(entry.inquiry?.entries)` (`lib/ds/trip-stays.ts`) — an event under the same enquiry is never a stay; the backend's trip services filter `kind: "ROOMS"` the same way. *(events-and-catering)*
 - A person's name goes through the title-aware helpers (`guestDisplayName` on the server, `guestFullName` / `guestNameOf` on the desk); never build "first last" by hand. *(papers-trips-and-return-stays)*
 - Words about a guest's answer to a paper sit behind that paper's reply setting (`useReplyAsked`, `replySettled`); with it off, no step says anything about a reply. *(admin-console)*
 - An ask for someone's approval is on the bell (its list, its "New" card, Needs a person, the phone's Home and Alerts) only of those whose role may answer it: give a new ask's bell item its `act`, and the lists pass through `forThisPerson`. *(phone-view)*

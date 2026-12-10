@@ -10,6 +10,7 @@ The plan the operator approved is [docs/corporate-events-plan.html](../corporate
 - What was verified
 - What is not built
 - The check before Reserve moved onto the event (2026-12-10)
+- The event's page drawn as a booking's (2026-12-10)
 
 ## The operator's rulings (from the plan's answers)
 
@@ -86,4 +87,39 @@ The plan the operator approved is [docs/corporate-events-plan.html](../corporate
 - `ev/p8ui.cjs` in the browser. The front desk sees no conference line on ENT-20261210-0005, and the red card and held Check on the event. The FOM's dialog shows the hall, time, needs, people and programme; "Checked" waits for three ticks; after it, "Checked by FOM 1" and the note, with `scrollY` unchanged. Admin › Who approves › Events lists the row. No page errors.
 
 **Left as test data.** ENT-20261210-0007 (checked, reserved), -0008 (cancelled), -0009 (checked at Set up), **-0010 (at Set up, not checked — to try it)**. The setting `approvals.eventCheck.roles` was saved once by the test and put back to the defaults (FOM and GM).
+
+
+
+## The event's page drawn as a booking's (2026-12-10)
+
+**Asked.** On the user's own event (ENT-20261210-0011, "meeting"): "i dont think the UI page for the events is done well like how we do for the bookings of rooms, whole UI looks rusty even the right panel looks rusty". The event page had its own frame: a row of chips, a strip of step names, every card open at once, a "Move to …" bar at the foot, and a plain file panel.
+
+**What it is now** (`event-workspace.tsx`). The room booking's own frame, classes and pieces (`ws ws-top ws-cols theme-blue`):
+- **Head.** The event's name, the enquiry's number, the stay picker (`StayPicker`) and an Event chip; Cancelled or Closed when so.
+- **Step line.** "N · Step" with its "?"; `FlowProgress` ("1 of 2 done · now: …"); **Change booking** with "Change the event's details" and "Cancel the event". The latter is shut, with its reason, once the event has started.
+- **Sections numbered and opening in turn** (`StepFlow`, `StepCard flow=`). The numbering comes from the server: `eventReadiness` items now carry `card` (halls, event, programme, quotation, payer, check, days, settle). An item with no card is a wait, said in the move dock ("To move on: wait for the event's first day …").
+- **One step's cards at a time**, the step's own first:
+  - Inquiry: the event, halls and days.
+  - Negotiation: meals, the quotation (after the meals), the halls, the check (may be done early).
+  - Set up: who pays, the check, then halls and meals.
+  - Reserve and Arrival: the kitchen's order, the final numbers, meals, halls, who pays.
+  - Stay: each day on the bill, meals (served), halls.
+  - Check-out: the bill.
+  - Closed: "The event is closed" with where the bill ended, then meals and halls.
+  - Cancelled: the notice alone.
+- **The move** floats at the work's foot, as on a booking's page.
+- **The booking file on the right:**
+  - The head: the clocks named by `timerLabel` (the enquiry's lapse), plus "Final numbers due" from Set up to Arrival; each day with its halls and times; people; items; how it came in (`channelWord` · party).
+  - Tabs: Event (details with Edit, and Numbers), Charges (The price · The bill · Money received), Papers (quotations and kitchen's orders, each with View), Notes, History. It opens on Charges.
+- **The price.** Drawn as a booking's price (`EventPrice`, `ChargesView eventPrice=`): the blue "Event total" band, each day's hall and items, net value, service charge, GST, total — the server's own figures (`eventFigures`).
+- **Wording.** A hall on its own is a whole event, so "Nothing on the programme yet" is no longer red. The quotation's Make and Send are the green acts. The price list's dates carry their year. The PO line in the bill keeps its red.
+- **Styles.** The old event-only frame rules (`ev-page`, `ev-head`, `ev-steps`, `ev-cols`, `ev-file`, `ev-move`, `ev-unmet`) are gone. The forms and tables keep theirs.
+
+**Found on the way: an event counted as a stay.** Adding a hall made the room booking read "stay 2 of 2". The desk read every booking of the enquiry as a stay (`tripOf`, stays together, a trip's cancel, a trip's papers, the Inquiry trip list). `lib/ds/trip-stays.ts` (`roomStays`, `eventBookings`) is now used in each of those; the backend's trip services already filtered `kind: "ROOMS"`. The stay picker lists the stays, then the enquiry's events under their own heading (each with its step), and an event's own page carries the picker too. An event is never worked together with the stays, nor follows one.
+
+**Verified.**
+- Screenshots of every step against the room page: Inquiry, Negotiation, Set up, Reserve, Arrival, Stay, Check-out, Closed, cancelled. Also the file's tabs (The price, Event, Papers, History) and the room booking's picker with its Event heading. No page errors.
+- `ev/p9flow.cjs` by clicks: Change booking › Add an event on ENT-20261210-0005 → the event page at Inquiry (picker and file present) → Negotiation (an item added, the quotation made, sent and accepted) → Set up (who pays, the check) → Reserve (the kitchen's order) → Arrival. `scrollY` unchanged on a file tab switch.
+- `ev/p8ui.cjs` again. Its text checks for the old foot list now read the step line's menu, which names the check.
+- The test events made on the way were cancelled (ENT-20261210-0012, -0013 — made under the operator's enquiry INQ-20261210-0005 — -0015, -0016).
 
