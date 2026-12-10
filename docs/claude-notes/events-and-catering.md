@@ -12,6 +12,7 @@ The plan the operator approved is [docs/corporate-events-plan.html](../corporate
 - The check before Reserve moved onto the event (2026-12-10)
 - The event's page drawn as a booking's (2026-12-10)
 - Meals typed into the table; the quotation worked as a booking's (2026-12-10)
+- One count a line, the table drawn as the room Negotiation table (2026-12-10)
 
 ## The operator's rulings (from the plan's answers)
 
@@ -162,4 +163,49 @@ The row stays open for the next item. Enter adds and Escape closes. The table's 
   - the answer recorded, Accepted on the card;
   - no page errors.
 - The operator's ENT-20261210-0017 was looked at only, not changed: v2 made, not sent, the red change line, Make it again, Send held, and the price card's new words.
+
+## One count a line, the table drawn as the room Negotiation table (2026-12-10)
+
+**Asked.** On ENT-20261210-0017, Morning refreshments read Expected 20, Final 0, Billed 0, Amount Nu 0.00, while Mineral water read Expected 20, Final blank, Billed 20. The operator: "i dont get this … i dont think we need this expected and final here, during stay if there's reduction we can just reduce there, also make the table like how it is in negotiation in room booking".
+
+**The rule now (a money change, the operator's).**
+- A line has one count, **How many**, and that is what is billed.
+- It is typed at Negotiation and stays typable through the event until the day is on the bill; a reduction during the event is typed there.
+- Before, the bill took the larger of the final number (else the expected) and what was served. The promised number was the floor, and a reduction during the event was impossible. Now the count is the bill.
+- The server's `billedCount` is unchanged (`max(finalCount ?? expected, served ?? 0)`). The desk keeps it to one number: typing How many sends `{ expected: n, finalCount: null, served: null }`, so any final or served number written before is cleared and the bill is the number in the box. The box shows `billed`, so a line from before (the operator's Morning refreshments: final 0) shows the 0 it is billed at until someone types it.
+- Every change is `EVENT.PROGRAMME_LINE_CHANGED` with from → to (verified: 20→18, 18→12).
+
+**The final numbers.**
+- The due time stays (the operator's round-2 ruling).
+- At Arrival the card says "If their numbers changed, change How many in the table below, then mark them final", with **The numbers are final**. It calls `POST …/event/final-numbers` with no lines; the route now takes an empty list and only marks them given.
+- It then reads "Final · when".
+
+**The table** (`ProgrammeCard`). It is drawn in the room Negotiation table's own frame and classes (`desk-root tool` › `rct` › `rct-t ev-rct`):
+- The grouped head: THE ITEM · CHARGES · BEFORE TAX.
+- The columns: Time · Item · For · How many · Rate · Amount.
+- For each day, a band (`nightband stayhead`) with the date, its items, "On the bill" when posted, and the day's amount.
+- The hall as its own row, so the day adds up.
+- Each item a row, with How many in the room table's boxes and × to take it off.
+- An **Add an item** row ending each day's rows. The typing row is a row of the table.
+- The Σ row, then the green-banded **Event total**: net + SC + GST = total, all the server's figures.
+
+**Two safeguards found in testing.**
+- The test typed "12" into "18" and the box saved **1128**: the click had put the caret inside the number. Clicking a count box now selects its number, so typing replaces it.
+- A per-head count above the event's people is drawn amber, with "More than the event's N people". It is not blocked.
+
+The table's buttons are styled to look like the desk's own (the old tools' wrapper drops their style): "Add an item" and "Done" with an edge, "Add" green once ready.
+
+**Verified.**
+- `ev/p11.cjs`, 16 checks (ENT-20261210-0020 and -0023, left at Stay as TEST):
+  - the columns; no Expected, Final, Billed or Served;
+  - the band, the hall row and the live total;
+  - How many showing the billed 0 of an old final 0, and typing 18 clearing final and served;
+  - adding in the row, and × taking one off;
+  - The numbers are final at Arrival, with the counts untouched;
+  - reduced 18 → 12 during the event;
+  - the History records;
+  - no page errors.
+- Click-replaces and the amber flag (15 for 10 people) checked in the browser.
+- `ev/p10ui.cjs` passed again (23).
+- The money audit before and after: 8 critical (the old A23 till chits) · 0 warnings · 2 informational.
 
