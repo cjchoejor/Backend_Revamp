@@ -22,6 +22,7 @@ import { saveInvoicePdf, getFolioDocuments, openCancellationConfirmationPdf, ope
 import {
   CancellationVoucherPreview,
   FolioDocumentPreview,
+  PdfPaperPreview,
   RoomInvoiceDraftPreview,
   IssuedInvoicePreview,
   PaperFill,
@@ -31,6 +32,7 @@ import {
   VoucherPreview,
 } from "@/components/desk/workspace/quotation-preview";
 import { openTripPaperPdf } from "@/lib/api/trip-papers";
+import { openEventPdf } from "@/lib/api/events";
 import { readRefusal } from "@/lib/ds/translate";
 import { fmtDateTime, fmtStamp } from "@/lib/ds/format";
 import { useHotelClock } from "@/hooks/use-hotel-clock";
@@ -2462,7 +2464,10 @@ export type PaperRef =
   | { kind: "cancellation"; entryId: string; label: string }
   | { kind: "folio"; entryId: string; doc: FolioDocumentKind; label: string; refreshKey: string }
   /** A room's own tax invoice before it is issued (2026-12-03) — beside its issue box only. */
-  | { kind: "room-invoice"; entryId: string; roomId: string; share: RoomInvoiceShare; billTo: string; label: string; refreshKey: string };
+  | { kind: "room-invoice"; entryId: string; roomId: string; share: RoomInvoiceShare; billTo: string; label: string; refreshKey: string }
+  /** An event's quotation and its kitchen's order (2026-12-10), read from their PDFs. */
+  | { kind: "event-quotation"; id: string; label: string }
+  | { kind: "event-order"; entryId: string; version: number; label: string };
 
 /**
  * How the nights are written on a paper (2026-10-30, operator — a choice like "without prices"):
@@ -2676,6 +2681,10 @@ function PaperBody({
           <VoucherPreview reservationId={paper.reservationId} nightsEach={nightsEach} roomTypes={roomTypes} />
         ) : paper.kind === "cancellation" ? (
           <CancellationVoucherPreview entryId={paper.entryId} />
+        ) : paper.kind === "event-quotation" ? (
+          <PdfPaperPreview path={`/api/event-quotations/${paper.id}/pdf`} title={paper.label} />
+        ) : paper.kind === "event-order" ? (
+          <PdfPaperPreview path={`/api/entries/${paper.entryId}/event/order/${paper.version}/pdf`} title={paper.label} />
         ) : paper.kind === "room-invoice" ? (
           <RoomInvoiceDraftPreview entryId={paper.entryId} roomId={paper.roomId} share={paper.share} billTo={paper.billTo} title={paper.label} refreshKey={paper.refreshKey} />
         ) : (
@@ -2718,7 +2727,9 @@ export function PaperDrawer({ paper, onClose }: { paper: PaperRef | null; onClos
   // An agency's or a company's papers go without room types (2026-11-13); Shown is for the desk to read.
   const [typesShown, setTypesShown] = useState(false);
   const rt = usePaperRoomTypes(roomTypesOf(paper));
-  const paperKey = paper ? `${paper.kind}:${"id" in paper ? paper.id : "reservationId" in paper ? paper.reservationId : paper.entryId}:${paper.kind === "folio" ? paper.doc : ""}` : null;
+  const paperKey = paper
+    ? `${paper.kind}:${"id" in paper ? paper.id : "reservationId" in paper ? paper.reservationId : paper.entryId}:${paper.kind === "folio" ? paper.doc : paper.kind === "event-order" ? paper.version : ""}`
+    : null;
   useEffect(() => {
     setNoPrices(false);
     setNightsEach(false);
@@ -2728,7 +2739,7 @@ export function PaperDrawer({ paper, onClose }: { paper: PaperRef | null; onClos
   // A copy with the room types leaves the screen (a PDF, a print) only for those who may send it so.
   const outShut = rt?.hiddenByDefault && typesShown && !rt.mayShow ? (rt.why ?? "Papers to this party go without room types") : null;
   // The paper, so the nights choice can say when it changes nothing.
-  const nightsOf: PaperOf | null = !paper || paper.kind === "trip"
+  const nightsOf: PaperOf | null = !paper || paper.kind === "trip" || paper.kind === "event-quotation" || paper.kind === "event-order"
     ? null
     : paper.kind === "quotation"
       ? { quotationId: paper.id }
@@ -2765,6 +2776,10 @@ export function PaperDrawer({ paper, onClose }: { paper: PaperRef | null; onClos
             ? openConfirmationVoucherPdf(session, paper.reservationId, { nightsEach: each, roomTypes })
             : paper.kind === "cancellation"
               ? openCancellationConfirmationPdf(session, paper.entryId)
+              : paper.kind === "event-quotation"
+                ? openEventPdf(session, `/api/event-quotations/${paper.id}/pdf`)
+              : paper.kind === "event-order"
+                ? openEventPdf(session, `/api/entries/${paper.entryId}/event/order/${paper.version}/pdf`)
               : paper.kind === "room-invoice"
                 ? Promise.reject(new Error("Issue the room's invoice first — a draft has no PDF"))
                 : openFolioDocumentPdf(session, paper.entryId, paper.doc, { nightsEach: each });

@@ -187,7 +187,12 @@ function DocumentPreviewFrame({
  * same portrait frame the live previews use. No sandbox attribute — the browser's built-in
  * PDF viewer doesn't run inside a sandboxed iframe.
  */
-function FrozenPdfFrame({ path, title }: { path: string; title: string }) {
+/** A paper read from its PDF on the page — an event's quotation and its kitchen's order (2026-12-10). */
+export function PdfPaperPreview({ path, title }: { path: string; title: string }) {
+  return <FrozenPdfFrame path={path} title={title} loadingWords="Loading the paper…" />;
+}
+
+function FrozenPdfFrame({ path, title, loadingWords = "Loading the sent document…" }: { path: string; title: string; loadingWords?: string }) {
   const { session } = useSession();
   const fill = useContext(PaperFill);
   const query = useQuery({
@@ -210,7 +215,7 @@ function FrozenPdfFrame({ path, title }: { path: string; title: string }) {
   }, [query.data]);
 
   if (query.isLoading || (query.data && !url)) {
-    return <p style={{ fontSize: 11.5, color: "var(--ink-3)", margin: "6px 0" }}>Loading the sent document…</p>;
+    return <p style={{ fontSize: 11.5, color: "var(--ink-3)", margin: "6px 0" }}>{loadingWords}</p>;
   }
   if (query.isError || !query.data || !url) {
     return (

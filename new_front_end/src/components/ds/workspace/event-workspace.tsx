@@ -28,9 +28,14 @@ import { STEP_NAMES, stepNoOfStage } from "@/lib/ds/steps";
 import { timerLabel } from "@/lib/ds/timers";
 import { channelWord } from "@/lib/ds/status";
 import { DateInput, DateTimeInput, TimeInput } from "@/components/ds/date-input";
-import { ChangeBookingMenu, Choice, DsDialog, FlowProgress, StepCanvas, StepCard, StepFlow, anchorFor, numberFlow, revealCard, type ChangeBookingItem } from "@/components/ds/steps/kit";
+import { ChangeBookingMenu, Choice, DsDialog, FlowProgress, PaperDrawer, SendPaperPanel, StepCanvas, StepCard, StepFlow, anchorFor, numberFlow, revealCard, type ChangeBookingItem, type PaperRef } from "@/components/ds/steps/kit";
+import { useHotelClock } from "@/hooks/use-hotel-clock";
+import { usePhoneRules } from "@/hooks/use-phone-rules";
+import { useInvoiceRecipient } from "@/hooks/use-invoice-recipient";
+import { problemOfPhone } from "@/lib/ds/phone";
+import { PhoneField } from "@/components/ds/phone-field";
 import { Help, QuietScreen } from "@/components/ds/help";
-import { Chip } from "@/design-system";
+import { Chip, Icon } from "@/design-system";
 import { StayPicker } from "@/components/ds/workspace/return-stay";
 import { HeaderClock } from "@/components/ds/workspace/side-timer";
 import { BankFields, useBankEntry } from "@/components/ds/bank-fields";
@@ -449,8 +454,7 @@ function EventNumbersCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView
 
 /** The event's papers — its quotations and the kitchen's orders — on the file's Papers tab. */
 function EventPapers({ entry, ev, tz }: { entry: EntryDetail; ev: api.EventView; tz: string }) {
-  const { session } = useSession();
-  const open = (path: string) => api.openEventPdf(session!, path).catch((e) => toast.error(errWords(e)));
+  const [paper, setPaper] = useState<PaperRef | null>(null);
   const stateWord: Record<string, string> = { DRAFT: "made, not sent", SENT: "sent", ACCEPTED: "accepted", EXPIRED: "lapsed", SUPERSEDED: "replaced" };
   const orders = Array.from({ length: ev.order.version }, (_, i) => ev.order.version - i);
   return (
@@ -465,7 +469,9 @@ function EventPapers({ entry, ev, tz }: { entry: EntryDetail; ev: api.EventView;
                   <span className={qq.state === "ACCEPTED" ? "ok-ink" : qq.state === "SUPERSEDED" || qq.supersededAt ? "meta" : undefined}>{qq.supersededAt ? "replaced" : stateWord[qq.state] ?? qq.state}</span>
                   <span className="meta"> · {fmtStamp(qq.sentAt ?? qq.createdAt, tz)}</span>
                 </span>
-                <Button kind="quiet" compact onClick={() => open(`/api/event-quotations/${qq.id}/pdf`)}>View</Button>
+                <Button kind="quiet" compact icon="eye" onClick={() => setPaper({ kind: "event-quotation", id: qq.id, label: `Quotation ${qq.referenceNumber}${qq.versionNumber > 1 ? ` · v${qq.versionNumber}` : ""}` })}>
+                  Preview
+                </Button>
               </li>
             ))}
           </ul>
@@ -480,12 +486,15 @@ function EventPapers({ entry, ev, tz }: { entry: EntryDetail; ev: api.EventView;
                   <b>Version {v}</b>
                   {v === ev.order.version && ev.order.outOfDate ? <span className="warn-ink"> · the event changed since</span> : null}
                 </span>
-                <Button kind="quiet" compact onClick={() => open(`/api/entries/${entry.id}/event/order/${v}/pdf`)}>View</Button>
+                <Button kind="quiet" compact icon="eye" onClick={() => setPaper({ kind: "event-order", entryId: entry.id, version: v, label: `The kitchen's order · version ${v}` })}>
+                  Preview
+                </Button>
               </li>
             ))}
           </ul>
         ) : null}
       </StepCard>
+      <PaperDrawer paper={paper} onClose={() => setPaper(null)} />
     </>
   );
 }
@@ -818,131 +827,152 @@ function ProgrammeCard({ entry, ev, items, editable, today, flow }: { entry: Ent
   const inStay = stepNo === 7;
   const lineCount = days.reduce((n, d) => n + d.lines.length, 0);
 
+  const blankFor = (date: string): LineDraft => ({ eventDate: date, time: "", itemId: "", name: "", kind: "EXTRA", unit: "PER_HEAD", rate: "", forWhom: "Everyone", expected: String(ev.booking.people) });
+  const set = (patch: Partial<LineDraft>) => setDraft((d) => (d ? { ...d, ...patch } : d));
+  const ready = !!draft && !!draft.itemId && (draft.itemId !== "OWN" || (!!draft.name.trim() && !!draft.rate.trim()));
+
   return (
     <StepCard
       flow={flow}
       title="Meals and refreshments"
       status={lineCount ? `${plural(lineCount, "item")} over ${plural(days.length, "day")}` : days.length ? "Nothing on the programme yet — a hall alone is fine" : "Add the days first"}
-      acts={
-        editable && days.length && !draft ? (
-          <>
-            {days.length > 1 ? <Button kind="quiet" compact onClick={() => setCopy({ from: days[0].date, to: days[1].date })}>Copy a day</Button> : null}
-            <Button kind="secondary" compact onClick={() => setDraft({ eventDate: days.find((d) => !d.posted)?.date ?? days[0].date, time: "", itemId: "", name: "", kind: "EXTRA", unit: "PER_HEAD", rate: "", forWhom: "Everyone", expected: String(ev.booking.people) })}>
-              Add an item
-            </Button>
-          </>
-        ) : null
-      }
+      acts={editable && days.length > 1 ? <Button kind="quiet" compact onClick={() => setCopy({ from: days[0].date, to: days[1].date })}>Copy a day</Button> : null}
     >
-      {days.map((d) => (
-        <div key={d.date} className="ev-day">
-          <div className="ev-day-head">
-            <b>{dayLong(d.date)}</b>
-            <span className="num">{money(d.net)} <span className="meta">before tax</span></span>
-            {d.posted ? <span className="chip ok">On the bill</span> : null}
-          </div>
-          {d.lines.length ? (
-            <table className="ev-table">
+      {days.map((d) => {
+        // Items are typed straight into the day's table (2026-12-10, operator: "need tabular format for this").
+        const served = inStay || d.lines.some((l) => l.served != null);
+        const adding = !!draft && draft.eventDate === d.date;
+        const cols = served ? 10 : 9;
+        const own = adding && draft!.itemId === "OWN";
+        const picked = adding ? pick(draft!.itemId) : undefined;
+        return (
+          <div key={d.date} className="ev-day">
+            <div className="ev-day-head">
+              <b>{dayLong(d.date)}</b>
+              <span className="num">{money(d.net)} <span className="meta">before tax</span></span>
+              {d.posted ? <span className="chip ok">On the bill</span> : null}
+            </div>
+            <table className="ev-table ev-prog">
               <thead>
                 <tr>
-                  <th>Time</th><th>Item</th><th>For</th><th className="num">Expected</th><th className="num">Final</th>
-                  {inStay || d.lines.some((l) => l.served != null) ? <th className="num">Served</th> : null}
-                  <th className="num">Billed</th><th className="num">Rate</th><th className="num">Amount</th><th />
+                  <th className="ev-c-time">Time</th>
+                  <th>Item</th>
+                  <th className="ev-c-for">For</th>
+                  <th className="num">Expected</th>
+                  <th className="num">Final</th>
+                  {served ? <th className="num">Served</th> : null}
+                  <th className="num">Billed</th>
+                  <th className="num">Rate</th>
+                  <th className="num">Amount</th>
+                  <th />
                 </tr>
               </thead>
               <tbody>
                 {d.lines.map((l) => (
-                  <LineRow key={l.id} l={l} day={d} editable={editable && !l.posted} inStay={inStay || d.lines.some((x) => x.served != null)} today={today}
+                  <LineRow key={l.id} l={l} day={d} editable={editable && !l.posted} inStay={served} today={today}
                     onPatch={(body) => patch.mutate({ lineId: l.id, body })} onRemove={() => removeLine.mutate(l.id)} />
                 ))}
+                {adding && draft ? (
+                  <tr
+                    className="ev-draft"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT" && ready && !add.isPending) add.mutate();
+                      if (e.key === "Escape") setDraft(null);
+                    }}
+                  >
+                    <td className="ev-c-time">
+                      <TimeInput value={draft.time} onChange={(e) => set({ time: e.target.value })} aria-label="Time" placeholder="All day" />
+                    </td>
+                    <td>
+                      <select className="input" aria-label="Item" value={draft.itemId} autoFocus onChange={(e) => set({ itemId: e.target.value })}>
+                        <option value="">Pick from the list…</option>
+                        {items?.own.length ? (
+                          <optgroup label={items.package?.name ?? "Their list"}>
+                            {items.own.map((i) => <option key={i.id} value={i.id}>{KIND_GROUP[i.kind]} · {i.name} · {money(i.rate)} {i.unit === "PER_PIECE" ? "a piece" : "a head"}</option>)}
+                          </optgroup>
+                        ) : null}
+                        <optgroup label="The hotel's list">
+                          {(items?.hotel ?? []).map((i) => <option key={i.id} value={i.id}>{KIND_GROUP[i.kind]} · {i.name} · {money(i.rate)} {i.unit === "PER_PIECE" ? "a piece" : "a head"}</option>)}
+                        </optgroup>
+                        <option value="OWN">Something not on a list…</option>
+                      </select>
+                      {own ? (
+                        <div className="ev-own">
+                          <input className="input" aria-label="Its name" placeholder="Its name" value={draft.name} onChange={(e) => set({ name: e.target.value })} />
+                          <select className="input" aria-label="Per" value={draft.unit} onChange={(e) => set({ unit: e.target.value })}>
+                            <option value="PER_HEAD">a head</option>
+                            <option value="PER_PIECE">a piece</option>
+                          </select>
+                          <select className="input" aria-label="Kind" value={draft.kind} onChange={(e) => set({ kind: e.target.value })}>
+                            {Object.entries(KIND_GROUP).filter(([k]) => k !== "DAY_PACKAGE").map(([k, w]) => <option key={k} value={k}>{w}</option>)}
+                          </select>
+                        </div>
+                      ) : null}
+                      {picked?.kind === "DAY_PACKAGE" ? (
+                        <div className="meta">One price a head for the day: {[picked.includesHall ? "the hall" : null, ...picked.covers].filter(Boolean).join(", ")}</div>
+                      ) : null}
+                    </td>
+                    <td className="ev-c-for">
+                      <input className="input" aria-label="For" value={draft.forWhom} placeholder="Everyone" onChange={(e) => set({ forWhom: e.target.value })} />
+                    </td>
+                    <td className="num">
+                      <input className="input ev-num" aria-label="How many" type="number" min={1} value={draft.expected} onChange={(e) => set({ expected: e.target.value })} />
+                    </td>
+                    <td className="num meta">—</td>
+                    {served ? <td className="num meta">—</td> : null}
+                    <td className="num meta">—</td>
+                    <td className="num">
+                      <input
+                        className="input ev-num ev-rate"
+                        aria-label="Price"
+                        inputMode="decimal"
+                        value={draft.rate}
+                        placeholder={picked ? Number(picked.rate).toFixed(2) : own ? "price" : ""}
+                        onChange={(e) => set({ rate: e.target.value })}
+                      />
+                    </td>
+                    <td className="num meta">—</td>
+                    <td className="acts">
+                      <Button
+                        className={ready ? "go" : undefined}
+                        compact
+                        state={add.isPending ? "working" : ready ? "default" : "inert"}
+                        reason={ready ? undefined : own ? "give it a name and a price" : "pick the item"}
+                        workingLabel="Adding…"
+                        onClick={() => add.mutate()}
+                      >
+                        Add
+                      </Button>
+                      <Button kind="quiet" compact onClick={() => setDraft(null)}>
+                        Done
+                      </Button>
+                    </td>
+                  </tr>
+                ) : null}
+                {!d.lines.length && !adding ? (
+                  <tr>
+                    <td colSpan={cols} className="meta">
+                      Nothing on this day yet.
+                    </td>
+                  </tr>
+                ) : null}
               </tbody>
             </table>
-          ) : (
-            <p className="meta">Nothing on this day yet.</p>
-          )}
-        </div>
-      ))}
-
-      {draft ? (
-        <div className="ev-form">
-          <label className="field">
-            <span>Day</span>
-            <select className="input" value={draft.eventDate} onChange={(e) => setDraft({ ...draft, eventDate: e.target.value })}>
-              {days.filter((d) => !d.posted).map((d) => <option key={d.date} value={d.date}>{dayLong(d.date)}</option>)}
-            </select>
-          </label>
-          <label className="field narrow">
-            <span>Time</span>
-            <TimeInput value={draft.time} onChange={(e) => setDraft({ ...draft, time: e.target.value })} aria-label="Time" placeholder="All day" />
-          </label>
-          <label className="field wide">
-            <span>Item</span>
-            <select className="input" value={draft.itemId} onChange={(e) => {
-              const it = pick(e.target.value);
-              setDraft({ ...draft, itemId: e.target.value, forWhom: it?.unit === "PER_PIECE" ? draft.forWhom : draft.forWhom || "Everyone" });
-            }}>
-              <option value="">Pick from the list…</option>
-              {items?.own.length ? (
-                <optgroup label={items.package?.name ?? "Their list"}>
-                  {items.own.map((i) => <option key={i.id} value={i.id}>{KIND_GROUP[i.kind]} · {i.name} · {money(i.rate)} {i.unit === "PER_PIECE" ? "a piece" : "a head"}</option>)}
-                </optgroup>
-              ) : null}
-              <optgroup label="The hotel's list">
-                {(items?.hotel ?? []).map((i) => <option key={i.id} value={i.id}>{KIND_GROUP[i.kind]} · {i.name} · {money(i.rate)} {i.unit === "PER_PIECE" ? "a piece" : "a head"}</option>)}
-              </optgroup>
-              <option value="OWN">Something not on a list…</option>
-            </select>
-          </label>
-          {draft.itemId === "OWN" ? (
-            <>
-              <label className="field">
-                <span>Name</span>
-                <input className="input" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-              </label>
-              <label className="field narrow">
-                <span>Per</span>
-                <select className="input" value={draft.unit} onChange={(e) => setDraft({ ...draft, unit: e.target.value })}>
-                  <option value="PER_HEAD">head</option>
-                  <option value="PER_PIECE">piece</option>
-                </select>
-              </label>
-              <label className="field narrow">
-                <span>Kind</span>
-                <select className="input" value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value })}>
-                  {Object.entries(KIND_GROUP).filter(([k]) => k !== "DAY_PACKAGE").map(([k, w]) => <option key={k} value={k}>{w}</option>)}
-                </select>
-              </label>
-            </>
-          ) : null}
-          {pick(draft.itemId)?.kind === "DAY_PACKAGE" ? (
-            <p className="meta wide">
-              One price a head for the day: {[pick(draft.itemId)!.includesHall ? "the hall" : null, ...pick(draft.itemId)!.covers].filter(Boolean).join(", ")}.
-            </p>
-          ) : null}
-          <label className="field">
-            <span>For</span>
-            <input className="input" value={draft.forWhom} placeholder="Everyone, 2 bottles each" onChange={(e) => setDraft({ ...draft, forWhom: e.target.value })} />
-          </label>
-          <label className="field narrow">
-            <span>How many</span>
-            <input className="input" type="number" min={1} value={draft.expected} onChange={(e) => setDraft({ ...draft, expected: e.target.value })} />
-          </label>
-          <label className="field narrow">
-            <span>Price</span>
-            <input className="input" inputMode="decimal" value={draft.rate} placeholder={pick(draft.itemId)?.rate ?? ""} onChange={(e) => setDraft({ ...draft, rate: e.target.value })} />
-          </label>
-          <div className="ev-form-acts">
-            <Button kind="quiet" compact onClick={() => setDraft(null)}>Done</Button>
-            <Button kind="primary" compact className="go" state={add.isPending || !draft.itemId ? "inert" : "default"} onClick={() => add.mutate()}>
-              {add.isPending ? "Adding…" : "Add"}
-            </Button>
+            {editable && !d.posted && !adding ? (
+              <div className="ev-add-row">
+                <Button kind="secondary" compact onClick={() => setDraft(blankFor(d.date))}>
+                  Add an item
+                </Button>
+              </div>
+            ) : null}
           </div>
-        </div>
-      ) : null}
+        );
+      })}
 
       <DsDialog
         open={!!copy}
         onClose={() => setCopy(null)}
+        closeX
         title="Copy a day"
         footer={
           <>
@@ -1022,104 +1052,317 @@ function LineRow({ l, day, editable, inStay, today, onPatch, onRemove }: {
 // The quotation
 // ---------------------------------------------------------------------------------------------
 
+const QUOTE_WORD: Record<string, { word: string; tone: "success" | "warning" | "quiet" | "default" }> = {
+  DRAFT: { word: "made · not sent", tone: "warning" },
+  SENT: { word: "sent · awaiting the answer", tone: "warning" },
+  ACCEPTED: { word: "accepted", tone: "success" },
+  SUPERSEDED: { word: "replaced", tone: "quiet" },
+  EXPIRED: { word: "lapsed", tone: "warning" },
+};
+const QUOTE_ANSWERS = [
+  ["WRITTEN", "They wrote to us"],
+  ["VERBAL", "They told us"],
+] as const;
+const QUOTE_CHANNELS = [
+  ["EMAIL", "Email"],
+  ["WHATSAPP", "WhatsApp"],
+] as const;
+const quoteNumber = (q: api.EventQuotationRow) => `${q.referenceNumber}${q.versionNumber > 1 ? ` · v${q.versionNumber}` : ""}`;
+
+/**
+ * The event's quotation, worked as a booking's is (2026-12-10, operator: "the quotation needs some
+ * working, like how it done in room booking, even the view opens a new tab instead"): its number and
+ * version with where it stands, Preview in the drawer beside the page, Send in a box with the paper
+ * beside it, the guest's answer recorded on the card, and its earlier versions under it.
+ */
 function QuotationCard({ entry, ev, flow }: { entry: EntryDetail; ev: api.EventView; flow?: string }) {
   const { session } = useSession();
   const { refresh } = useEventActs(entry.id);
+  const tz = useHotelClock(60_000).tz;
   const current = ev.quotations.find((x) => x.state !== "SUPERSEDED" && !x.supersededAt) ?? null;
-  const [sendOpen, setSendOpen] = useState(false);
-  const [yesOpen, setYesOpen] = useState(false);
-  const [channel, setChannel] = useState<"WHATSAPP" | "EMAIL">("WHATSAPP");
-  const [to, setTo] = useState("");
-  const [method, setMethod] = useState<"WRITTEN" | "VERBAL">("WRITTEN");
-  const [note, setNote] = useState("");
+  const earlier = ev.quotations.filter((x) => x.id !== current?.id);
+  const [paper, setPaper] = useState<PaperRef | null>(null);
+  const [sending, setSending] = useState(false);
+  const [answerOpen, setAnswerOpen] = useState(false);
+  const [how, setHow] = useState<"WRITTEN" | "VERBAL" | null>(null);
+  const [said, setSaid] = useState("");
+  const live = entry.currentStage === "S2" && entry.status === "ACTIVE";
   const changed = !!current && Number(current.totalAmount).toFixed(2) !== ev.figures.totals.total;
 
   const make = useMutation({
     mutationFn: () => api.makeEventQuotation(session!, entry.id),
-    onSuccess: () => { toast.success("Quotation made"); void refresh(); },
+    onSuccess: () => {
+      toast.success(current ? "A new version of the quotation is made" : "The quotation is made");
+      void refresh();
+    },
     onError: (e) => toast.error(errWords(e)),
   });
-  const send = useMutation({
-    mutationFn: () => api.sendEventQuotation(session!, current!.id, { channel, to: to.trim() || null }),
-    onSuccess: () => { toast.success(channel === "EMAIL" ? "Quotation emailed" : "Quotation recorded as sent on WhatsApp"); setSendOpen(false); void refresh(); },
+  const accept = useMutation({
+    mutationFn: () => api.acceptEventQuotation(session!, current!.id, { method: how ?? "WRITTEN", note: said.trim() || null }),
+    onSuccess: () => {
+      toast.success(`${quoteNumber(current!)} accepted — the answer is on record`);
+      setAnswerOpen(false);
+      setHow(null);
+      setSaid("");
+      void refresh();
+    },
     onError: (e) => toast.error(errWords(e)),
   });
-  const yes = useMutation({
-    mutationFn: () => api.acceptEventQuotation(session!, current!.id, { method, note: note.trim() || null }),
-    onSuccess: () => { toast.success("The guest's yes is recorded"); setYesOpen(false); void refresh(); },
-    onError: (e) => toast.error(errWords(e)),
-  });
-  const open = () => api.openEventPdf(session!, `/api/event-quotations/${current!.id}/pdf`).catch((e) => toast.error(errWords(e)));
-  const number = current ? `${current.referenceNumber}${current.versionNumber > 1 ? ` · v${current.versionNumber}` : ""}` : null;
-  const stateWord = current ? { DRAFT: "made, not sent", SENT: "sent, waiting for their yes", ACCEPTED: "accepted", EXPIRED: "lapsed", SUPERSEDED: "replaced" }[current.state] : null;
+  const answerReady = how === "WRITTEN" || (how === "VERBAL" && said.trim().length > 0);
+  const view = (q: api.EventQuotationRow) => setPaper({ kind: "event-quotation", id: q.id, label: `Quotation ${quoteNumber(q)}` });
 
+  if (!current) {
+    return (
+      <StepCard
+        flow={flow}
+        flowAfter={flow ? "programme" : undefined}
+        title="The quotation"
+        icon="file"
+        status={<b className="stop-ink">Not made yet</b>}
+        acts={
+          live ? (
+            <Button className="go" compact state={make.isPending ? "working" : "default"} workingLabel="Making it…" onClick={() => make.mutate()}>
+              Make the quotation
+            </Button>
+          ) : null
+        }
+      >
+        <p className="meta">It is made from the halls and the meals as they stand, priced from {ev.figures.package?.name ?? "the hotel's list"}.</p>
+      </StepCard>
+    );
+  }
+  const state = QUOTE_WORD[current.state] ?? { word: current.state.toLowerCase(), tone: "default" as const };
   return (
     <StepCard
-      flow={flow} flowAfter={flow ? "programme" : undefined}
-      title="The quotation"
-      status={current ? <>{number} · {money(current.totalAmount)} · <b className={current.state === "ACCEPTED" ? "ok-ink" : undefined}>{stateWord}</b></> : <b className="stop-ink">Not made yet</b>}
+      flow={flow}
+      flowAfter={flow ? "programme" : undefined}
+      title={`Quotation · ${current.referenceNumber} · v${current.versionNumber}`}
+      icon="file"
+      right={
+        <Chip tone={state.tone} icon={current.state === "ACCEPTED" ? "check" : undefined}>
+          {state.word}
+        </Chip>
+      }
       acts={
         <>
-          {current ? <Button kind="quiet" compact onClick={open}>View</Button> : null}
-          {!current || changed || current.state === "ACCEPTED" ? (
-            <Button kind={current ? "secondary" : "primary"} className={current ? undefined : "go"} compact state={make.isPending ? "inert" : "default"} onClick={() => make.mutate()}>
-              {current ? "Make it again" : "Make the quotation"}
+          <Button kind="secondary" compact icon="eye" onClick={() => view(current)}>
+            Preview
+          </Button>
+          {live && changed ? (
+            <Button kind="secondary" compact state={make.isPending ? "working" : "default"} workingLabel="Making it…" onClick={() => make.mutate()}>
+              Make it again
             </Button>
           ) : null}
-          {current && current.state === "DRAFT" ? <Button kind="primary" className="go" compact onClick={() => setSendOpen(true)}>Send</Button> : null}
-          {current && current.state === "SENT" ? <Button kind="primary" className="go" compact onClick={() => setYesOpen(true)}>They said yes</Button> : null}
+          {live && current.state === "DRAFT" ? (
+            <Button className={changed ? undefined : "go"} compact icon="send" state={changed ? "inert" : "default"} reason={changed ? "make it again first" : undefined} onClick={() => setSending(true)}>
+              Send
+            </Button>
+          ) : null}
         </>
       }
     >
-      {changed ? <p className="warn-ink" role="status"><b>The event changed since this quotation ({money(ev.figures.totals.total)} now) — make it again before sending.</b></p> : null}
-      <DsDialog
-        open={sendOpen}
-        onClose={() => setSendOpen(false)}
-        closeX
-        title={`Send ${number ?? "the quotation"}`}
-        footer={
-          <>
-            <Button kind="quiet" onClick={() => setSendOpen(false)}>Cancel</Button>
-            <Button kind="primary" className="go" state={send.isPending ? "inert" : "default"} onClick={() => send.mutate()}>{send.isPending ? "Sending…" : "Send"}</Button>
-          </>
-        }
-      >
-        <div className="ev-form">
-          <div className="field wide">
-            <span>How</span>
-            <Choice options={[["WHATSAPP", "WhatsApp"], ["EMAIL", "Email"]] as const} value={channel} onChange={setChannel} />
-          </div>
-          <label className="field wide">
-            <span>{channel === "EMAIL" ? "To (email)" : "To (number)"}</span>
-            <input className="input" value={to} placeholder={channel === "EMAIL" ? "their email — blank sends to the one on file" : "+975 17123456"} onChange={(e) => setTo(e.target.value)} />
-          </label>
-          {channel === "WHATSAPP" ? <p className="meta wide">Send the paper on WhatsApp yourself; this records that it went.</p> : null}
+      <div className="sm">
+        Made {fmtStamp(current.createdAt, tz)} · <span className="money">{money(current.totalAmount)}</span> quoted
+      </div>
+      <div className="sm" style={{ marginTop: 6, display: "grid", gap: 3 }}>
+        {current.sentAt ? (
+          <span>
+            <Icon name="send" /> Sent {fmtStamp(current.sentAt, tz)}
+            {current.sentTo ? <span className="meta"> · to {current.sentTo}</span> : null}
+          </span>
+        ) : null}
+        {changed ? (
+          <b className="stop-ink" role="alert">
+            The event changed since this quotation — it is {money(ev.figures.totals.total)} now. Make it again before sending.
+          </b>
+        ) : null}
+      </div>
+
+      {current.state === "SENT" || current.state === "ACCEPTED" ? (
+        <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--line)", display: "grid", gap: 6 }}>
+          <b className="sm">The guest&rsquo;s answer</b>
+          {current.state === "ACCEPTED" ? (
+            <span className="sm ok-ink">
+              <Icon name="check" /> Accepted{current.acceptedAt ? ` · ${fmtStamp(current.acceptedAt, tz)}` : ""}
+            </span>
+          ) : !answerOpen ? (
+            <>
+              <span className="sm">
+                <Icon name="clock" /> Awaiting their answer
+              </span>
+              {live ? (
+                <div className="row-acts">
+                  <Button className="go" compact onClick={() => setAnswerOpen(true)}>
+                    Record the answer
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <div className="bind provisional" style={{ display: "grid", gap: 8 }}>
+              <div className="field">
+                <label>How did they accept?</label>
+                <Choice options={QUOTE_ANSWERS} value={how} onChange={setHow} />
+              </div>
+              {how ? (
+                <div className="field">
+                  <label>{how === "VERBAL" ? "What they said · the words are the record" : "A note · optional"}</label>
+                  <textarea
+                    className="input"
+                    rows={2}
+                    value={said}
+                    onChange={(e) => setSaid(e.target.value)}
+                    placeholder={how === "VERBAL" ? "'yes, go ahead with the lunch for 20'" : "Email from the Ministry, 10 Dec"}
+                  />
+                </div>
+              ) : null}
+              <div className="row-acts">
+                <Button kind="quiet" compact onClick={() => setAnswerOpen(false)}>
+                  Not now
+                </Button>
+                <Button
+                  className={answerReady ? "go" : undefined}
+                  compact
+                  state={accept.isPending ? "working" : answerReady ? "default" : "inert"}
+                  reason={answerReady ? undefined : how === "VERBAL" ? "write what they said first" : "choose how they answered first"}
+                  onClick={() => accept.mutate()}
+                >
+                  Record the acceptance
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
-      </DsDialog>
-      <DsDialog
-        open={yesOpen}
-        onClose={() => setYesOpen(false)}
-        closeX
-        title="They said yes"
-        footer={
-          <>
-            <Button kind="quiet" onClick={() => setYesOpen(false)}>Cancel</Button>
-            <Button kind="primary" className="go" state={yes.isPending ? "inert" : "default"} onClick={() => yes.mutate()}>Record it</Button>
-          </>
-        }
-      >
-        <div className="ev-form">
-          <div className="field wide">
-            <span>How they said it</span>
-            <Choice options={[["WRITTEN", "In writing"], ["VERBAL", "On the phone or in person"]] as const} value={method} onChange={setMethod} />
-          </div>
-          <label className="field wide">
-            <span>Note</span>
-            <input className="input" value={note} placeholder="Email from the Ministry, 10 Dec" onChange={(e) => setNote(e.target.value)} />
-          </label>
+      ) : null}
+
+      {earlier.length ? (
+        <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--line)" }}>
+          <b className="sm">Earlier versions</b>
+          <ul className="ev-papers">
+            {earlier.map((q) => (
+              <li key={q.id}>
+                <span>
+                  {quoteNumber(q)} · {money(q.totalAmount)} <span className="meta">· {(QUOTE_WORD[q.supersededAt ? "SUPERSEDED" : q.state] ?? { word: q.state }).word} · {fmtStamp(q.sentAt ?? q.createdAt, tz)}</span>
+                </span>
+                <Button kind="quiet" compact icon="eye" onClick={() => view(q)}>
+                  Preview
+                </Button>
+              </li>
+            ))}
+          </ul>
         </div>
-      </DsDialog>
+      ) : null}
+
+      <PaperDrawer paper={paper} onClose={() => setPaper(null)} />
+      {sending ? <EventQuotationSendDialog entry={entry} q={current} onClose={() => setSending(false)} onSent={() => { setSending(false); void refresh(); }} /> : null}
     </StepCard>
+  );
+}
+
+/** The event's quotation sent from a box with the paper beside it, as a booking's quotation is. */
+function EventQuotationSendDialog({ entry, q, onClose, onSent }: { entry: EntryDetail; q: api.EventQuotationRow; onClose: () => void; onSent: () => void }) {
+  const { session } = useSession();
+  const phoneRules = usePhoneRules();
+  const recipient = useInvoiceRecipient(entry);
+  const [channel, setChannel] = useState<"EMAIL" | "WHATSAPP">("EMAIL");
+  const [to, setTo] = useState("");
+  const [touched, setTouched] = useState(false);
+  useEffect(() => {
+    if (touched) return;
+    setTo(channel === "EMAIL" ? recipient.defaultTo : recipient.phone);
+  }, [channel, touched, recipient.defaultTo, recipient.phone]);
+  const typed = to.trim();
+  const emailish = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(typed);
+  const numberBad = channel === "WHATSAPP" ? problemOfPhone(phoneRules, typed) : null;
+  const ok = channel === "WHATSAPP" ? typed.length > 0 && !numberBad : emailish;
+  const send = useMutation({
+    mutationFn: () => api.sendEventQuotation(session!, q.id, { channel, to: typed || null }),
+    onSuccess: () => {
+      toast.success(channel === "EMAIL" ? `${quoteNumber(q)} sent by email to ${typed}` : `${quoteNumber(q)} recorded as sent on WhatsApp to ${typed}`);
+      onSent();
+    },
+    onError: (e) => toast.error(errWords(e)),
+  });
+  const hint =
+    channel === "WHATSAPP"
+      ? "send it on WhatsApp yourself — the desk records the send with this number"
+      : !typed
+        ? recipient.party
+          ? `No email for ${recipient.party} or its contact person — type the address`
+          : "no email on file — type one"
+        : !emailish
+          ? "that is not an email address"
+          : recipient.defaultWhose && typed === recipient.defaultTo
+            ? recipient.defaultWhose
+            : "the send is recorded on the booking with this address";
+  return (
+    <DsDialog
+      open
+      onClose={onClose}
+      closeX
+      busy={send.isPending}
+      beside={<SendPaperPanel paper={{ kind: "event-quotation", id: q.id, label: `Quotation ${quoteNumber(q)}` }} />}
+      title={`Send quotation ${quoteNumber(q)}`}
+      caseLines={[`Version ${q.versionNumber}`, `${money(q.totalAmount)} quoted`]}
+      footer={
+        <>
+          <Button kind="quiet" state={send.isPending ? "inert" : "default"} onClick={onClose}>
+            Not now
+          </Button>
+          <Button kind="secondary" icon="print" onClick={() => api.openEventPdf(session!, `/api/event-quotations/${q.id}/pdf`).catch((e) => toast.error(errWords(e)))}>
+            Print instead
+          </Button>
+          <Button
+            className={ok ? "go" : undefined}
+            icon="send"
+            state={send.isPending ? "working" : ok ? "default" : "inert"}
+            reason={ok ? undefined : channel === "WHATSAPP" ? (numberBad ?? "put in the WhatsApp number") : "type an email address"}
+            workingLabel="Sending…"
+            onClick={() => send.mutate()}
+          >
+            Send now
+          </Button>
+        </>
+      }
+    >
+      <div className="field">
+        <label>Send via</label>
+        <Choice
+          options={QUOTE_CHANNELS}
+          value={channel}
+          onChange={(c) => {
+            setChannel(c);
+            setTouched(false);
+          }}
+        />
+      </div>
+      <div className="field">
+        <label>{channel === "EMAIL" ? "Email address" : "WhatsApp number"}</label>
+        {channel === "EMAIL" ? (
+          <input
+            className="input"
+            value={to}
+            onChange={(e) => {
+              setTouched(true);
+              setTo(e.target.value);
+            }}
+            placeholder="name@example.com"
+            autoFocus
+          />
+        ) : (
+          <PhoneField
+            value={to}
+            ariaLabel="WhatsApp number"
+            autoFocus
+            onChange={(v) => {
+              setTouched(true);
+              setTo(v);
+            }}
+          />
+        )}
+        <span className="hint">{hint}</span>
+      </div>
+    </DsDialog>
   );
 }
 
@@ -1201,6 +1444,7 @@ function PayerCard({ entry, ev, flow }: { entry: EntryDetail; ev: api.EventView;
 function OrderCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView }) {
   const { session } = useSession();
   const { refresh } = useEventActs(entry.id);
+  const [paper, setPaper] = useState<PaperRef | null>(null);
   const make = useMutation({
     mutationFn: () => api.makeEventOrder(session!, entry.id),
     onSuccess: (r) => { toast.success(`Event order version ${r.version} made`); void refresh(); },
@@ -1209,7 +1453,7 @@ function OrderCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView }) {
   const v = ev.order.version;
   return (
     <StepCard
-      title="The event order"
+      title="The kitchen's order"
       status={
         v ? (
           ev.order.outOfDate ? <b className="stop-ink">Version {v} — the event changed since</b> : <>Version {v}, for the kitchen and the hall team</>
@@ -1219,15 +1463,21 @@ function OrderCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView }) {
       }
       acts={
         <>
-          {v ? <Button kind="quiet" compact onClick={() => api.openEventPdf(session!, `/api/entries/${entry.id}/event/order/${v}/pdf`).catch((e) => toast.error(errWords(e)))}>View</Button> : null}
+          {v ? (
+            <Button kind="secondary" compact icon="eye" onClick={() => setPaper({ kind: "event-order", entryId: entry.id, version: v, label: `The kitchen's order · version ${v}` })}>
+              Preview
+            </Button>
+          ) : null}
           {!v || ev.order.outOfDate ? (
-            <Button kind="primary" compact state={make.isPending ? "inert" : "default"} onClick={() => make.mutate()}>
+            <Button kind="primary" className="go" compact state={make.isPending ? "inert" : "default"} onClick={() => make.mutate()}>
               {v ? `Make version ${v + 1}` : "Make the event order"}
             </Button>
           ) : null}
         </>
       }
-    />
+    >
+      <PaperDrawer paper={paper} onClose={() => setPaper(null)} />
+    </StepCard>
   );
 }
 
@@ -1539,7 +1789,23 @@ function EventPrice({ ev }: { ev: api.EventView }) {
   const pct = (r: number) => `${Number((r * 100).toFixed(2))}%`;
   const quoted = ev.quotations.find((x) => x.state !== "SUPERSEDED" && !x.supersededAt) ?? null;
   return (
-    <StepCard title="The price" className="price-card" status={quoted ? `As quoted · ${quoted.referenceNumber}${quoted.versionNumber > 1 ? ` v${quoted.versionNumber}` : ""}` : "As on the programme"}>
+    <StepCard
+      title="The price"
+      className="price-card"
+      status={
+        !quoted ? (
+          "As on the programme"
+        ) : Number(quoted.totalAmount).toFixed(2) === t.total ? (
+          `As quoted · ${quoted.referenceNumber}${quoted.versionNumber > 1 ? ` v${quoted.versionNumber}` : ""}`
+        ) : (
+          // The event moved on since its quotation: the figure is the programme's, not what was quoted.
+          <b className="warn-ink">
+            As on the programme now — {quoted.referenceNumber}
+            {quoted.versionNumber > 1 ? ` v${quoted.versionNumber}` : ""} quoted {money(quoted.totalAmount)}
+          </b>
+        )
+      }
+    >
       <div className="bigfig">
         <span className="meta">Event total</span>
         <b>{money(t.total)}</b>

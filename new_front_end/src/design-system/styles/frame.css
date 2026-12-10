@@ -3780,6 +3780,18 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .ds .ev-papers li:last-child { border-bottom: 0; }
 .ds .ev-fday { display: flex; gap: var(--s2); align-items: baseline; flex-wrap: wrap; }
 .ds .ev-ws .ev-table input.ev-num { height: 30px; width: 76px; min-width: 0; }
+/* Meals and refreshments typed straight into the day's table (2026-12-10). */
+.ds .ev-prog .ev-c-time { width: 128px; }
+.ds .ev-prog .ev-c-for { width: 150px; }
+.ds .ev-prog .ev-draft td { vertical-align: top; background: var(--accent-soft, #e9f0fb); padding-top: 8px; padding-bottom: 8px; }
+.ds .ev-prog .ev-draft .input { height: 32px; }
+.ds .ev-prog .ev-draft select.input { width: 100%; min-width: 220px; }
+.ds .ev-prog .ev-draft .ev-c-for .input { width: 100%; }
+.ds .ev-prog .ev-draft td.acts { white-space: nowrap; }
+.ds .ev-prog .ev-draft td.acts .btn + .btn { margin-left: 4px; }
+.ds .ev-prog .ev-rate { width: 96px; }
+.ds .ev-own { display: grid; grid-template-columns: minmax(0, 1fr) 96px 130px; gap: 6px; margin-top: 6px; }
+.ds .ev-add-row { margin-top: var(--s2); }
 /* A message in a form keeps its own colour: the form's label rule must not grey it. */
 .ds .ev-form .field > span.stop-ink { color: var(--danger); font-weight: 700; font-size: var(--t-sm); }
 .ds .ev-form .field > span.warn-ink { color: var(--warning-ink, #974f0c); font-weight: 700; }
