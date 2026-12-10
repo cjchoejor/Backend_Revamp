@@ -1547,6 +1547,7 @@ const APPROVALS = page("/admin/approvals", "Who approves", [
   approval("approvals.negotiationChange.roles", "Changing a booking whose quotation went out", "At Negotiation, the dates, rooms or guests changed once the quotation was sent or accepted.", ["L2", "L3"]),
   approval("approvals.packageChange.roles", "Changing the package before the guests are in", "From Negotiation, once the quotation went out, to Check-in: another package of the same agency or company, the stay priced again on it. Rates typed by hand keep their price.", ["L2", "L3"]),
   approval("approvals.packageChangeInHouse.roles", "Changing the package once the guests are in", "At Stay: the stay priced again on the new package, and each night already charged put right by the difference.", ["L3"]),
+  approval("approvals.eventCheck.roles", "Checking an event before Reserve", "At Negotiation or Set up: the event's hall, catering and audio-visual confirmed, or none needed. The event cannot be reserved until it is.", ["L2", "L3"]),
 ]);
 
 // ---- who may see what (2026-12-07; back_end/src/lib/view-access.ts) ------------------------------

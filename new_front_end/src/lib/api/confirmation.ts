@@ -20,14 +20,6 @@ export async function acknowledgeMultiBooking(session: Session, entryId: string,
   });
 }
 
-export async function verifyConference(session: Session, entryId: string, checklist?: unknown) {
-  return apiRequest<{ ok: boolean }>(`/api/entries/${entryId}/conference/verify`, {
-    method: "POST",
-    session,
-    body: { checklist },
-  });
-}
-
 /**
  * Re-send the confirmation voucher to the guest (2026-08-07): fresh tracked communication +
  * reply window, same email body + PDF attachment the confirmation sent. `dispatchedTo`

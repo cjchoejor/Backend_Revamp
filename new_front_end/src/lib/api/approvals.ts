@@ -17,7 +17,8 @@ export type ApprovalAct =
   | "CHECKIN_WITHOUT_ID"
   | "CHECKOUT_WITHOUT_ID"
   | "PACKAGE_CHANGE"
-  | "PACKAGE_CHANGE_IN_HOUSE";
+  | "PACKAGE_CHANGE_IN_HOUSE"
+  | "EVENT_CHECK";
 
 export type ApprovalRule = { levels: string[]; words: string; what: string; may: boolean };
 

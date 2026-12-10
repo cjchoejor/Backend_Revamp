@@ -16,6 +16,7 @@ export default function AdminApprovalsPage() {
         { title: "Money", keys: ["approvals.leaveOwing.roles", "approvals.checkInPayLater.roles", "approvals.chargeCorrection.roles"] },
         { title: "Negotiation", keys: ["approvals.negotiationChange.roles"] },
         { title: "Package", keys: ["approvals.packageChange.roles", "approvals.packageChangeInHouse.roles"] },
+        { title: "Events", keys: ["approvals.eventCheck.roles"] },
       ]}
     />
   );

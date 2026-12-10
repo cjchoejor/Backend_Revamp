@@ -27,7 +27,7 @@ import { useHotelClock } from "@/hooks/use-hotel-clock";
 import { recipientHint, useInvoiceRecipient } from "@/hooks/use-invoice-recipient";
 import { usePaymentStatus } from "@/hooks/use-payment-status";
 import { useStaffNames } from "@/hooks/use-desk-data";
-import { acknowledgeMultiBooking, resendConfirmationVoucher, verifyConference } from "@/lib/api/confirmation";
+import { acknowledgeMultiBooking, resendConfirmationVoucher } from "@/lib/api/confirmation";
 import { getBillingSummary, getEntryTrace, getJourneySummary, listEntryCommunications, replySettled, type EntryCommunication } from "@/lib/api/entries";
 import { listSameGuestBookings } from "@/lib/api/guest-bookings";
 import { HeldPaperRow, HeldPapersCard, useHeldDocuments } from "@/components/ds/workspace/held-papers";
@@ -136,7 +136,7 @@ export function S4Reserve({
    * Reserve button in stage 4 is the real button that moves a booking from Set up to stage 4").
    */
   reserve: { onClick: () => void; ready: boolean; reason?: string } | null;
-  /** Open items only this canvas knows (conference verification, the desk's own words) — the
+  /** Open items only this canvas knows (the overlap, the guest's request, the desk's own words) — the
    *  workspace adds them to the gate so both Reserve buttons agree. */
   onOpenItems?: (items: string[]) => void;
   /** Change booking › "Change the dates, rooms or guests" — the editor in the page (2026-10-29). */
@@ -335,14 +335,13 @@ type StayFacts = {
   holdWord: string | null;
   holdCount: number;
   overlapOpen: boolean;
-  conferenceOpen: boolean;
 };
 
 /** One stay's facts: what Reserve would sign for it. Nothing here is worked out on the desk. */
 function stayFacts(
   entry: EntryDetail,
   read: StayFactsRead,
-  ctx: { tz: string; past: boolean; fom: boolean; many: boolean; onOverlap: (e: EntryDetail) => void; onVerify: (e: EntryDetail) => void },
+  ctx: { tz: string; past: boolean; fom: boolean; many: boolean; onOverlap: (e: EntryDetail) => void },
 ): StayFacts {
   const { pay, comms, journey, billing, trace, overlap, roomByNo, aptOfNo } = read;
   const { tz, past, fom, many } = ctx;
@@ -522,9 +521,8 @@ function stayFacts(
     lines.push({ key: c.label, label: c.label, value: "not yet on record", state: "missing", fix: 3 });
   }
 
-  /* conference verification — a gate the backend applies at the click */
-  const conference = entry.useType === "CONFERENCE";
-  const conferenceDone = trace.some((t) => t.eventType === "CONFERENCE.VERIFIED");
+  // The FOM's conference check moved onto the event booking (2026-12-10): a room booking holds only
+  // rooms; its hall, catering and audio-visual are checked on its event, before the event's Reserve.
   // The guest's other reserved booking over these nights — what Reserve asks the FOM about
   // (Policy 13), read the gate's own way (2026-10-29). Said here with its act, only when it is so.
   const overlapOpen = !!overlap && !overlap.acknowledged;
@@ -552,23 +550,8 @@ function stayFacts(
         ),
     });
   }
-  if (conference) {
-    lines.push({
-      key: "conference",
-      label: "Conference verification",
-      value: conferenceDone ? "venue, catering and AV verified" : "venue, catering and AV not yet verified",
-      who: conferenceDone ? "by the FOM" : "the FOM verifies it before Reserve",
-      state: conferenceDone ? "on" : "missing",
-      perStay: true,
-      action: conferenceDone || past ? undefined : (
-        <Button kind="secondary" compact state={fom ? "default" : "inert"} title={fom ? undefined : "needs the FOM"} onClick={() => ctx.onVerify(entry)}>
-          Verify
-        </Button>
-      ),
-    });
-  }
 
-  return { lines, hold, holdOk, holdWord, holdCount: holdRooms.length, overlapOpen, conferenceOpen: conference && !conferenceDone };
+  return { lines, hold, holdOk, holdWord, holdCount: holdRooms.length, overlapOpen };
 }
 
 type StayGroup = { entry: EntryDetail; stayNo: number; read: StayFactsRead; facts: StayFacts };
@@ -720,7 +703,6 @@ function BeforeYouReserve({
   // The guest's note, answered before Reserve (2026-12-01): the server's record, shared by a trip's stays.
   const prefReads = usePreferenceStandings(stays, !past);
   const fom = atLeast(session?.actorLevel, "L2");
-  const [verifyFor, setVerifyFor] = useState<EntryDetail | null>(null);
   const [overlapFor, setOverlapFor] = useState<EntryDetail | null>(null);
   const cur = reads[0]?.billing?.currency ?? "BTN";
 
@@ -728,7 +710,7 @@ function BeforeYouReserve({
     entry: s,
     stayNo: stayNoOf(s.id),
     read: reads[i]!,
-    facts: stayFacts(s, reads[i]!, { tz, past, fom, many, onOverlap: setOverlapFor, onVerify: setVerifyFor }),
+    facts: stayFacts(s, reads[i]!, { tz, past, fom, many, onOverlap: setOverlapFor }),
   }));
   const lines = many ? withTripFacts(mergeStayLines(groups.map((g) => ({ entryId: g.entry.id, stayNo: g.stayNo, lines: g.facts.lines }))), groups, tripQuote.data, tripProforma.data, cur, tz) : groups[0]!.facts.lines;
 
@@ -757,7 +739,6 @@ function BeforeYouReserve({
   const named = (g: StayGroup, item: string) => (many ? `Stay ${g.stayNo}: ${item}` : item);
   const overlapOpenItem = groups.some((g) => g.facts.overlapOpen);
   const extraOpen = [
-    ...groups.filter((g) => g.facts.conferenceOpen).map((g) => named(g, "The conference verified by the FOM")),
     ...groups.filter((g) => g.facts.overlapOpen).map((g) => named(g, "The guest's other booking acknowledged by the FOM")),
     ...(prefOpen ? ["The guest's request answered"] : []),
   ].join("|");
@@ -858,7 +839,6 @@ function BeforeYouReserve({
         {done.map(renderLine)}
       </StepCard>
 
-      {verifyFor ? <ConferenceVerifyDialog entry={verifyFor} open onClose={() => setVerifyFor(null)} /> : null}
       {overlapFor ? <OverlapDialog entry={overlapFor} open onClose={() => setOverlapFor(null)} /> : null}
     </>
   );
@@ -906,68 +886,7 @@ function advanceLine(pay: PaymentStatusSummary | undefined, met: boolean | null,
 }
 
 
-/* ---- the FOM's two checks the click applies ---- */
-
-function ConferenceVerifyDialog({ entry, open, onClose }: { entry: EntryDetail; open: boolean; onClose: () => void }) {
-  const { session } = useSession();
-  const refresh = useRefreshEntry(entry.id);
-  const [venue, setVenue] = useState(false);
-  const [catering, setCatering] = useState(false);
-  const [av, setAv] = useState(false);
-  const [note, setNote] = useState("");
-  const run = useMutation({
-    mutationFn: () =>
-      verifyConference(session!, entry.id, {
-        venueConfirmed: venue,
-        cateringConfirmed: catering,
-        avConfirmed: av,
-        note: note.trim() || undefined,
-      }),
-    onSuccess: () => {
-      toast.success("Conference verified — on record");
-      onClose();
-      refresh();
-    },
-    onError: (e) => toastRefusal(e, "The conference could not be verified"),
-  });
-  const all = venue && catering && av;
-  const tick = (label: string, v: boolean, set: (x: boolean) => void) => (
-    <label className="sm" style={{ display: "flex", gap: 8, alignItems: "center", cursor: "pointer" }}>
-      <input type="checkbox" checked={v} onChange={(e) => set(e.target.checked)} />
-      {label}
-    </label>
-  );
-  return (
-    <DsDialog
-      open={open}
-      onClose={onClose}
-      busy={run.isPending}
-      title="Verify the conference"
-      caseLines={[entry.id]}
-      help="Reserve refuses a conference booking until the FOM has checked the three below." 
-      footer={
-        <>
-          <Button kind="quiet" state={run.isPending ? "inert" : "default"} onClick={onClose}>
-            Not now
-          </Button>
-          <Button state={run.isPending ? "working" : all ? "default" : "inert"} title={all ? undefined : "tick all three first"} workingLabel="Saving…" onClick={() => run.mutate()}>
-            Verify
-          </Button>
-        </>
-      }
-    >
-      <div style={{ display: "grid", gap: 6 }}>
-        {tick("The venue is confirmed", venue, setVenue)}
-        {tick("Catering is confirmed", catering, setCatering)}
-        {tick("Audio-visual is confirmed", av, setAv)}
-      </div>
-      <div className="field">
-        <label>Note · optional</label>
-        <input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="who confirmed, what was agreed" />
-      </div>
-    </DsDialog>
-  );
-}
+/* ---- the FOM's check the click applies ---- */
 
 function OverlapDialog({ entry, open, onClose }: { entry: EntryDetail; open: boolean; onClose: () => void }) {
   const { session } = useSession();

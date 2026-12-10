@@ -167,6 +167,7 @@ const WORDS: Record<string, string> = {
   "CHECK_IN.AGE_MISMATCH_ACCEPTED": "Checked in with dates of birth that do not fit their rows",
   "INQUIRY.DESK_TAG_SET": "Tag changed",
   "INQUIRY.COMPANY_PO_SET": "Company's PO recorded",
+  "CONFERENCE.VERIFIED": "Event checked before Reserve",
   "INQUIRY.SPECIAL_PREFERENCE_UPDATED": "Preference changed",
   "PRE_ARRIVAL_TASK.COMPLETED": "Arrival task done",
   "EARLY_DEPARTURE.RECORDED": "Left early",

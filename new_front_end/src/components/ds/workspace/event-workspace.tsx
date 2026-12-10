@@ -23,7 +23,8 @@ import { ApiError } from "@/lib/api/client";
 import { listSpaces } from "@/lib/api/rooms";
 import * as api from "@/lib/api/events";
 import type { EventDay, EventLineRow, HallHireKind, PriceListItem } from "@/lib/api/events";
-import { money, fmtDay, plural } from "@/lib/ds/format";
+import { money, fmtDay, fmtStamp, plural } from "@/lib/ds/format";
+import { useMayApprove } from "@/hooks/use-approvals";
 import { STEP_NAMES, stepNoOfStage } from "@/lib/ds/steps";
 import { DateInput, DateTimeInput, TimeInput } from "@/components/ds/date-input";
 import { Choice, DsDialog, StepCard } from "@/components/ds/steps/kit";
@@ -175,6 +176,7 @@ export function EventWorkspace({ entry, billing, tz }: { entry: EntryDetail; bil
           ) : null}
           {stepNo === 2 ? <QuotationCard entry={entry} ev={ev} /> : null}
           {stepNo >= 3 && !sealed && stepNo <= 8 ? <PayerCard entry={entry} ev={ev} /> : null}
+          {(stepNo === 2 || stepNo === 3) && !sealed ? <CheckCard entry={entry} ev={ev} tz={tz} /> : null}
           {stepNo >= 4 && stepNo <= 7 ? <OrderCard entry={entry} ev={ev} /> : null}
           {stepNo === 5 || (stepNo === 4 && ev.finalNumbers.dueAt) ? <FinalNumbersCard entry={entry} ev={ev} /> : null}
           {stepNo === 7 ? <DaysOnBillCard entry={entry} ev={ev} today={today} /> : null}
@@ -1058,6 +1060,123 @@ function DaysOnBillCard({ entry, ev, today }: { entry: EntryDetail; ev: api.Even
         ))}
       </ul>
       <p className="meta">Write what was served in the table first. The night audit puts a day on the bill by itself once the day has ended.</p>
+    </StepCard>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Negotiation and Set up: the check before Reserve (Policy 67, moved here from the room booking on
+// 2026-12-10, operator: "move it onto the event booking"). Who may check is Admin › Who approves.
+// ---------------------------------------------------------------------------------------------
+
+function CheckCard({ entry, ev, tz }: { entry: EntryDetail; ev: api.EventView; tz: string }) {
+  const { session } = useSession();
+  const { refresh } = useEventActs(entry.id);
+  const rule = useMayApprove("EVENT_CHECK", session?.actorLevel === "L2" || session?.actorLevel === "L3" || session?.actorLevel === "L4");
+  const [open, setOpen] = useState(false);
+  const [venue, setVenue] = useState(false);
+  const [catering, setCatering] = useState(false);
+  const [av, setAv] = useState(false);
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    if (!open) return;
+    setVenue(false);
+    setCatering(false);
+    setAv(false);
+    setNote("");
+  }, [open]);
+  const c = ev.check;
+  const halls = ev.figures.days.flatMap((d) => d.halls.map((h) => ({ key: h.allocationId, words: `${h.hall} · ${fmtDay(d.date)}${h.startTime && h.endTime ? ` · ${h.startTime}–${h.endTime}` : ""}` })));
+  const lines = ev.figures.days.reduce((n, d) => n + d.lines.length, 0);
+  const run = useMutation({
+    mutationFn: () => api.checkEvent(session!, entry.id, { venue, catering, audioVisual: av, note: note.trim() || null }),
+    onSuccess: () => {
+      toast.success("Checked — the event can be reserved");
+      setOpen(false);
+      void refresh();
+    },
+    onError: (e) => toast.error(errWords(e)),
+  });
+  const all = venue && catering && av;
+  const done = c.checked && !c.stale;
+  // It holds Reserve at Set up; at Negotiation it may be done early, and is not yet owed.
+  const due = entry.currentStage === "S3";
+  const tick = (label: string, v: boolean, set: (x: boolean) => void) => (
+    <label className="sm" style={{ display: "flex", gap: 8, alignItems: "center", cursor: "pointer" }}>
+      <input type="checkbox" checked={v} onChange={(e) => set(e.target.checked)} />
+      {label}
+    </label>
+  );
+  return (
+    <StepCard
+      title="Checked before Reserve"
+      status={
+        done ? (
+          <span className="ok-ink">Checked by {c.by} · {fmtStamp(c.at, tz)}</span>
+        ) : c.stale ? (
+          <b className={due ? "stop-ink" : undefined} role={due ? "alert" : undefined}>The hall or the programme changed after it was checked — check it again</b>
+        ) : due ? (
+          <b className="stop-ink">Not checked yet — the hall, catering and audio-visual</b>
+        ) : (
+          <span>Checked at Set up, before Reserve — or now</span>
+        )
+      }
+      acts={
+        <Button
+          kind={done || !due ? "secondary" : "primary"}
+          className={done || !due || !rule.may ? undefined : "go"}
+          compact
+          state={rule.may ? "default" : "inert"}
+          reason={rule.may ? undefined : `${rule.words.charAt(0).toUpperCase()}${rule.words.slice(1)} check it`}
+          onClick={() => setOpen(true)}
+        >
+          {done ? "Check again" : "Check"}
+        </Button>
+      }
+    >
+      {done && c.note ? <p className="sm">Note: {c.note}</p> : null}
+      <DsDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        closeX
+        busy={run.isPending}
+        title="Check the event before Reserve"
+        caseLines={[entry.id, ev.booking.title]}
+        footer={
+          <>
+            <Button kind="quiet" state={run.isPending ? "inert" : "default"} onClick={() => setOpen(false)}>
+              Not now
+            </Button>
+            <Button
+              kind="primary"
+              className={all ? "go" : undefined}
+              state={run.isPending ? "working" : all ? "default" : "inert"}
+              reason={all ? undefined : "tick all three first"}
+              workingLabel="Saving…"
+              onClick={() => run.mutate()}
+            >
+              Checked
+            </Button>
+          </>
+        }
+      >
+        <ul className="plain-list sm" style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4 }}>
+          {halls.length ? halls.map((h) => <li key={h.key}>{h.words}</li>) : <li className="stop-ink">No hall yet</li>}
+          <li>
+            {plural(ev.booking.people, "person", "people")} · {plural(lines, "item")} on the programme
+          </li>
+          {ev.booking.needs ? <li>They asked for: {ev.booking.needs}</li> : null}
+        </ul>
+        <div style={{ display: "grid", gap: 6, marginTop: 10 }}>
+          {tick("The hall is confirmed — the day, the time and the seating", venue, setVenue)}
+          {tick("Catering is confirmed against the programme", catering, setCatering)}
+          {tick("Audio-visual is confirmed, or none is needed", av, setAv)}
+        </div>
+        <div className="field" style={{ marginTop: 10 }}>
+          <label>Note · optional</label>
+          <input className="input" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="who confirmed, what was agreed" />
+        </div>
+      </DsDialog>
     </StepCard>
   );
 }

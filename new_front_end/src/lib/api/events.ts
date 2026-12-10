@@ -84,7 +84,10 @@ export type EventView = {
   folio: { id: string; state: string; billingModel: string | null; outstandingBalance: string } | null;
   payerChoices: Array<"DIRECT_BILL" | "GUEST_PAY">;
   party: "CORPORATE" | "TRAVEL_AGENT" | null;
+  /** The check before Reserve (2026-12-10): hall, catering and audio-visual. */
+  check: EventCheck;
 };
+export type EventCheck = { checked: boolean; stale: boolean; at: string | null; by: string | null; note: string | null; changedAt: string | null };
 export type PriceListItem = {
   id: string; kind: CateringKind; name: string; description: string | null; unit: CateringUnit; rate: string;
   covers: string[]; includesHall: boolean; sortOrder: number; from: "PARTY" | "HOTEL"; withServiceCharge: string; withGst: string;
@@ -105,6 +108,8 @@ export type HallCheck = {
 
 const j = (session: Session) => ({ session });
 export const getEvent = (s: Session, id: string) => apiRequest<EventView>(`/api/entries/${id}/event`, j(s));
+export const checkEvent = (s: Session, id: string, body: { venue: boolean; catering: boolean; audioVisual: boolean; note?: string | null }) =>
+  apiRequest<EventCheck>(`/api/entries/${id}/event/check`, { method: "POST", session: s, body });
 export const getEventPriceList = (s: Session, id: string) => apiRequest<EventPriceList>(`/api/entries/${id}/event/price-list`, j(s));
 export const createEvent = (s: Session, body: { inquiryId: string; title: string; people: number; needs?: string | null; day?: HallDayInput | null }) =>
   apiRequest<{ entryId: string; hallRefused: string | null }>("/api/events", { method: "POST", session: s, body });
