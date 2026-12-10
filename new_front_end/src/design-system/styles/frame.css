@@ -3790,7 +3790,10 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .ds .desk-root .ev-rct .ev-sub { display: block; font-size: 11px; color: var(--ink-3); }
 .ds .desk-root .ev-rct tr.ev-hall-row td { background: var(--paper, #faf9f6); }
 .ds .desk-root .ev-rct .ev-count { font-weight: 700; padding: 0 6px; }
-.ds .desk-root .ev-rct .ev-x { width: 24px; height: 24px; border: 1px solid var(--line-2); border-radius: 3px; background: #fff; color: var(--ink-2); font-size: 15px; line-height: 1; cursor: pointer; }
+/* Take an item off: a small × at the item cell's right edge, quiet until the row is pointed at (2026-12-10). */
+.ds .desk-root .ev-rct td.ev-item { position: relative; padding-right: 30px; }
+.ds .desk-root .ev-rct .ev-x { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); width: 20px; height: 20px; padding: 0; border: 1px solid transparent; border-radius: 3px; background: transparent; color: var(--ink-3); font-size: 14px; line-height: 1; cursor: pointer; }
+.ds .desk-root .ev-rct tr:hover .ev-x, .ds .desk-root .ev-rct .ev-x:focus-visible { border-color: var(--line-2); background: #fff; color: var(--ink-2); }
 .ds .desk-root .ev-rct .ev-x:hover { border-color: var(--stop); color: var(--stop); }
 .ds .desk-root .ev-rct tr.ev-draft td { background: var(--accent-soft, #e9f0fb); vertical-align: top; padding-top: 6px; padding-bottom: 6px; }
 .ds .desk-root .ev-rct tr.ev-draft select.input { width: 100%; min-width: 220px; height: 28px; font-size: 12px; }

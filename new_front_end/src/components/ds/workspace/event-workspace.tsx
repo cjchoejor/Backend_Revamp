@@ -775,7 +775,7 @@ function HallsCard({ entry, ev, halls, editable, today, flow }: { entry: EntryDe
 // Meals and refreshments
 // ---------------------------------------------------------------------------------------------
 
-type LineDraft = { eventDate: string; time: string; itemId: string; name: string; kind: string; unit: string; rate: string; forWhom: string; expected: string };
+type LineDraft = { eventDate: string; time: string; itemId: string; name: string; kind: string; unit: string; rate: string; forWhom: string; expected: string; sc: boolean; foc: boolean };
 
 function ProgrammeCard({ entry, ev, items, editable, today, flow }: { entry: EntryDetail; ev: api.EventView; items: api.EventPriceList | undefined; editable: boolean; today: string | null; flow?: string }) {
   const { session } = useSession();
@@ -803,9 +803,10 @@ function ProgrammeCard({ entry, ev, items, editable, today, flow }: { entry: Ent
         kind: draft.itemId === "OWN" ? (draft.kind as api.CateringKind) : null,
         unit: draft.itemId === "OWN" ? (draft.unit as api.CateringUnit) : null,
         rate: draft.rate.trim() || null, forWhom: draft.forWhom.trim() || null, expected,
+        serviceChargeApplies: draft.sc, isFoc: draft.foc,
       });
     },
-    onSuccess: () => { toast.success("Added"); setDraft((d) => (d ? { ...d, itemId: "", name: "", rate: "", time: "" } : d)); void refresh(); },
+    onSuccess: () => { toast.success("Added"); setDraft((d) => (d ? { ...d, itemId: "", name: "", rate: "", time: "", sc: true, foc: false } : d)); void refresh(); },
     onError: (e) => toast.error(errWords(e)),
   });
   const removeLine = useMutation({
@@ -822,6 +823,18 @@ function ProgrammeCard({ entry, ev, items, editable, today, flow }: { entry: Ent
     onSuccess: () => void refresh(),
     onError: (e) => toast.error(errWords(e)),
   });
+  // A row's own terms, as a room's on the negotiation table (2026-12-10): its service charge, and free
+  // of charge. GST is always charged. Agreed before the event starts.
+  const lineTerms = useMutation({
+    mutationFn: (p: { lineId: string; body: { serviceChargeApplies?: boolean; isFoc?: boolean } }) => api.updateEventLine(session!, entry.id, p.lineId, p.body),
+    onSuccess: () => void refresh(),
+    onError: (e) => toast.error(errWords(e)),
+  });
+  const hallTerms = useMutation({
+    mutationFn: (p: { allocationId: string; body: { serviceChargeApplies?: boolean; isFoc?: boolean } }) => api.setHallTerms(session!, entry.id, p.allocationId, p.body),
+    onSuccess: () => void refresh(),
+    onError: (e) => toast.error(errWords(e)),
+  });
   const copyM = useMutation({
     mutationFn: () => api.copyEventDay(session!, entry.id, copy!.from, copy!.to),
     onSuccess: () => { toast.success("Day copied"); setCopy(null); void refresh(); },
@@ -829,10 +842,23 @@ function ProgrammeCard({ entry, ev, items, editable, today, flow }: { entry: Ent
   });
 
   const lineCount = days.reduce((n, d) => n + d.lines.length, 0);
-  const blankFor = (date: string): LineDraft => ({ eventDate: date, time: "", itemId: "", name: "", kind: "EXTRA", unit: "PER_HEAD", rate: "", forWhom: "Everyone", expected: String(ev.booking.people) });
+  const blankFor = (date: string): LineDraft => ({ eventDate: date, time: "", itemId: "", name: "", kind: "EXTRA", unit: "PER_HEAD", rate: "", forWhom: "Everyone", expected: String(ev.booking.people), sc: true, foc: false });
+  // The terms are agreed before the event starts (the server's own gate: assertTermsOpen).
+  const termsOpen = editable && stepNoOfStage(entry.currentStage ?? "S1") <= 5;
+  const termsLocked = termsOpen ? undefined : "Agreed before the event began";
+  const ck = (key: string, checked: boolean, can: boolean, onChange: (v: boolean) => void, title?: string) => (
+    <td key={key} className="ck" title={title}>
+      <input type="checkbox" checked={checked} disabled={!can} aria-label={key} onChange={(e) => onChange(e.target.checked)} />
+    </td>
+  );
+  const gstCell = (key: string) => (
+    <td key={key} className="ck" title="GST is charged on every row">
+      <input type="checkbox" checked disabled aria-label={key} />
+    </td>
+  );
   const set = (patch: Partial<LineDraft>) => setDraft((d) => (d ? { ...d, ...patch } : d));
   const ready = !!draft && !!draft.itemId && (draft.itemId !== "OWN" || (!!draft.name.trim() && !!draft.rate.trim()));
-  const COLS = 7;
+  const COLS = 9;
 
   return (
     <StepCard
@@ -852,8 +878,7 @@ function ProgrammeCard({ entry, ev, items, editable, today, flow }: { entry: Ent
                   <tr className="grp">
                     <th colSpan={3}>The item</th>
                     <th />
-                    <th colSpan={2}>Charges · before tax</th>
-                    <th />
+                    <th colSpan={5}>Charges</th>
                   </tr>
                   <tr>
                     <th className="l">Time</th>
@@ -861,8 +886,10 @@ function ProgrammeCard({ entry, ev, items, editable, today, flow }: { entry: Ent
                     <th className="l">For</th>
                     <th>How many</th>
                     <th>Rate</th>
-                    <th>Amount</th>
-                    <th />
+                    <th title="Before service charge and GST">Amount</th>
+                    <th title="Service charge">SC</th>
+                    <th>GST</th>
+                    <th title="Free of charge">FOC</th>
                   </tr>
                 </thead>
                 {days.map((d) => {
@@ -893,16 +920,23 @@ function ProgrammeCard({ entry, ev, items, editable, today, flow }: { entry: Ent
                           <td className="l">{plural(h.people ?? ev.booking.people, "person", "people")}</td>
                           <td className="mut">—</td>
                           <td className="num">{h.inDayPackage ? <span className="ok-ink">in the day package</span> : Number(h.rate) === 0 ? <span className="ok-ink">free</span> : money(h.rate)}</td>
-                          <td className="num">{h.inDayPackage || Number(h.rate) === 0 ? <span className="ok-ink">free</span> : money(h.net)}</td>
-                          <td />
+                          <td className="num">{h.isFoc ? <span className="ok-ink">FOC</span> : h.inDayPackage || Number(h.rate) === 0 ? <span className="ok-ink">free</span> : money(h.net)}</td>
+                          {ck(`SC · ${h.hall}`, h.serviceChargeApplies, termsOpen && !h.posted, (v) => hallTerms.mutate({ allocationId: h.allocationId, body: { serviceChargeApplies: v } }), termsLocked)}
+                          {gstCell(`GST · ${h.hall}`)}
+                          {ck(`FOC · ${h.hall}`, h.isFoc, termsOpen && !h.posted, (v) => hallTerms.mutate({ allocationId: h.allocationId, body: { isFoc: v } }), termsLocked)}
                         </tr>
                       ))}
                       {d.lines.map((l) => (
                         <tr key={l.id}>
                           <td className="l">{l.time ?? "All day"}</td>
-                          <td className="l">
+                          <td className="l ev-item">
                             <b>{l.name}</b>
                             {l.kind === "DAY_PACKAGE" && l.covers.length ? <span className="ev-sub">{l.covers.join(", ")}</span> : null}
+                            {open && !l.posted ? (
+                              <button type="button" className="ev-x" aria-label={`Take ${l.name} off`} title="Take it off" onClick={() => removeLine.mutate(l.id)}>
+                                ×
+                              </button>
+                            ) : null}
                           </td>
                           <td className="l">{l.forWhom ?? "—"}</td>
                           <td className={l.unit === "PER_HEAD" && l.billed > ev.booking.people ? "warn" : undefined} title={l.unit === "PER_HEAD" && l.billed > ev.booking.people ? `More than the event's ${ev.booking.people} people` : undefined}>
@@ -912,16 +946,10 @@ function ProgrammeCard({ entry, ev, items, editable, today, flow }: { entry: Ent
                             {money(l.rate)}
                             {l.rateTyped ? <span className="ev-sub">typed</span> : null}
                           </td>
-                          <td className="num">{money(l.net)}</td>
-                          <td className="acts">
-                            {open && !l.posted ? (
-                              <button type="button" className="ev-x" aria-label={`Take ${l.name} off`} title="Take it off" onClick={() => removeLine.mutate(l.id)}>
-                                ×
-                              </button>
-                            ) : l.posted ? (
-                              <span className="meta">on the bill</span>
-                            ) : null}
-                          </td>
+                          <td className="num">{l.isFoc ? <span className="ok-ink">FOC</span> : money(l.net)}</td>
+                          {ck(`SC · ${l.name}`, l.serviceChargeApplies, termsOpen && !l.posted, (v) => lineTerms.mutate({ lineId: l.id, body: { serviceChargeApplies: v } }), termsLocked)}
+                          {gstCell(`GST · ${l.name}`)}
+                          {ck(`FOC · ${l.name}`, l.isFoc, termsOpen && !l.posted, (v) => lineTerms.mutate({ lineId: l.id, body: { isFoc: v } }), termsLocked)}
                         </tr>
                       ))}
                       {adding && draft ? (
@@ -981,7 +1009,6 @@ function ProgrammeCard({ entry, ev, items, editable, today, flow }: { entry: Ent
                               onChange={(e) => set({ rate: e.target.value })}
                             />
                           </td>
-                          <td className="mut">—</td>
                           <td className="acts">
                             <Button
                               className={ready ? "go" : undefined}
@@ -997,6 +1024,9 @@ function ProgrammeCard({ entry, ev, items, editable, today, flow }: { entry: Ent
                               Done
                             </Button>
                           </td>
+                          {ck("SC · the new item", draft.sc, termsOpen, (v) => set({ sc: v }))}
+                          {gstCell("GST · the new item")}
+                          {ck("FOC · the new item", draft.foc, termsOpen, (v) => set({ foc: v }))}
                         </tr>
                       ) : null}
                       {open && !adding ? (
@@ -1025,6 +1055,8 @@ function ProgrammeCard({ entry, ev, items, editable, today, flow }: { entry: Ent
                     <td className="room">Σ</td>
                     <td colSpan={4} />
                     <td className="money">{money(t.net)}</td>
+                    <td className="money" title="Service charge">{money(t.serviceCharge)}</td>
+                    <td className="money" title="GST">{money(t.gst)}</td>
                     <td />
                   </tr>
                 </tfoot>
@@ -1908,9 +1940,10 @@ function EventPrice({ ev }: { ev: api.EventView }) {
                       <div className="meta">
                         {fmtDay(d.date)}
                         {h.startTime && h.endTime ? ` · ${h.startTime}–${h.endTime}` : ""}
+                        {h.isFoc ? " · free of charge" : !h.serviceChargeApplies ? " · no service charge" : ""}
                       </div>
                     </td>
-                    <td className="num">{h.inDayPackage ? <span className="ok-ink">in the day package</span> : Number(h.rate) === 0 ? <span className="ok-ink">free</span> : money(h.net)}</td>
+                    <td className="num">{h.isFoc ? <span className="ok-ink">FOC</span> : h.inDayPackage ? <span className="ok-ink">in the day package</span> : Number(h.rate) === 0 ? <span className="ok-ink">free</span> : money(h.net)}</td>
                   </tr>
                 ))}
                 {d.lines.map((l) => (
@@ -1920,9 +1953,10 @@ function EventPrice({ ev }: { ev: api.EventView }) {
                       <div className="meta">
                         {fmtDay(d.date)}
                         {l.time ? ` · ${l.time}` : ""} · {l.billed} × {money(l.rate)}
+                        {l.isFoc ? " · free of charge" : !l.serviceChargeApplies ? " · no service charge" : ""}
                       </div>
                     </td>
-                    <td className="num">{money(l.net)}</td>
+                    <td className="num">{l.isFoc ? <span className="ok-ink">FOC</span> : money(l.net)}</td>
                   </tr>
                 ))}
               </Fragment>

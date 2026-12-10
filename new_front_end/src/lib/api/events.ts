@@ -54,12 +54,15 @@ export type EventHallRow = {
   startTime: string | null; endTime: string | null; hours: string | null; units: string; people: number | null;
   setupStyle: string | null; state: HallState; rate: string; rateTyped: boolean; inDayPackage: boolean; posted: boolean;
   net: string; serviceCharge: string; gst: string; total: string;
+  /** The row's own terms (2026-12-10): its service charge waived (false), or free of charge. */
+  serviceChargeApplies: boolean; isFoc: boolean;
 };
 export type EventLineRow = {
   id: string; time: string | null; cateringItemId: string | null; kind: CateringKind; name: string; unit: CateringUnit;
   forWhom: string | null; description: string | null; covers: string[]; expected: number; finalCount: number | null;
   served: number | null; billed: number; rate: string; rateTyped: boolean; notes: string | null; posted: boolean;
   net: string; serviceCharge: string; gst: string; total: string;
+  serviceChargeApplies: boolean; isFoc: boolean;
 };
 export type EventDay = { date: string; halls: EventHallRow[]; lines: EventLineRow[]; net: string; total: string; posted: boolean };
 export type EventFigures = {
@@ -124,10 +127,13 @@ export const checkHall = (s: Session, body: HallDayInput & { entryId?: string | 
 export const addEventLine = (
   s: Session,
   id: string,
-  body: { eventDate: string; time?: string | null; cateringItemId?: string | null; name?: string | null; kind?: CateringKind | null; unit?: CateringUnit | null; rate?: string | null; forWhom?: string | null; expected: number; notes?: string | null },
+  body: { eventDate: string; time?: string | null; cateringItemId?: string | null; name?: string | null; kind?: CateringKind | null; unit?: CateringUnit | null; rate?: string | null; forWhom?: string | null; expected: number; notes?: string | null; serviceChargeApplies?: boolean; isFoc?: boolean },
 ) => apiRequest(`/api/entries/${id}/event/lines`, { method: "POST", session: s, body });
-export const updateEventLine = (s: Session, id: string, lineId: string, body: Partial<{ time: string | null; expected: number; finalCount: number | null; served: number | null; rate: string | null; forWhom: string | null; notes: string | null }>) =>
+export const updateEventLine = (s: Session, id: string, lineId: string, body: Partial<{ time: string | null; expected: number; finalCount: number | null; served: number | null; rate: string | null; forWhom: string | null; notes: string | null; serviceChargeApplies: boolean; isFoc: boolean }>) =>
   apiRequest(`/api/entries/${id}/event/lines/${lineId}`, { method: "PATCH", session: s, body });
+/** A hall's own terms (2026-12-10): its service charge waived, or the hire free of charge. */
+export const setHallTerms = (s: Session, id: string, allocationId: string, body: { serviceChargeApplies?: boolean; isFoc?: boolean }) =>
+  apiRequest(`/api/entries/${id}/event/halls/${allocationId}`, { method: "PATCH", session: s, body });
 export const removeEventLine = (s: Session, id: string, lineId: string) => apiRequest(`/api/entries/${id}/event/lines/${lineId}`, { method: "DELETE", session: s });
 export const copyEventDay = (s: Session, id: string, from: string, to: string) => apiRequest(`/api/entries/${id}/event/lines/copy-day`, { method: "POST", session: s, body: { from, to } });
 export const giveFinalNumbers = (s: Session, id: string, lines: Array<{ id: string; finalCount: number }>) =>
