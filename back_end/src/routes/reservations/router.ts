@@ -5,7 +5,6 @@ import { prisma } from "../../db.js";
 import {
   allocateConferenceSpaceRequestSchema,
   approveFocGmRequestSchema,
-  conferenceVerifyRequestSchema,
   confirmCoordinatorRequestSchema,
   confirmReservationRequestSchema,
   createRoomAssignmentRequestSchema,
@@ -303,30 +302,8 @@ reservationsRouter.post("/entries/:id/multi-booking/ack", requireActorLevel("L2"
   }
 });
 
-reservationsRouter.post("/entries/:id/conference/verify", requireActorLevel("L2"), validateBody(conferenceVerifyRequestSchema), async (req, res, next) => {
-  try {
-    const now = new Date();
-    await prisma.traceEvent.create({
-      data: {
-        eventType: "CONFERENCE.VERIFIED",
-        actorId: req.actor!.actorId,
-        actorLevel: req.actor!.level,
-        entityType: "Entry",
-        entityId: req.params.id,
-        operation: "VERIFY",
-        timestamp: now,
-        stageContext: Stage.S4,
-        inquiryId: null,
-        entryId: req.params.id,
-        payload: { entryId: req.params.id, checklist: req.body.checklist ?? null },
-        createdBy: req.actor!.actorId,
-      },
-    });
-    res.status(201).json({ ok: true });
-  } catch (e) {
-    next(e);
-  }
-});
+// The FOM's conference check (Policy 67) moved onto the event booking on 2026-12-10:
+// POST /api/entries/:id/event/check (routes/events/router.ts).
 
 reservationsRouter.patch("/pre-arrival-tasks/:id", requireActorLevel("L1"), validateBody(patchPreArrivalTaskRequestSchema), async (req, res, next) => {
   try {

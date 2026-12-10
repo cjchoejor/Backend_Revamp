@@ -35,10 +35,6 @@ export const multiBookingAckRequestSchema = z.object({
 });
 export type MultiBookingAckRequestDto = z.infer<typeof multiBookingAckRequestSchema>;
 
-export const conferenceVerifyRequestSchema = z.object({
-  checklist: z.unknown().optional(),
-});
-export type ConferenceVerifyRequestDto = z.infer<typeof conferenceVerifyRequestSchema>;
 
 export const patchPreArrivalTaskRequestSchema = z.object({
   action: z.enum(["COMPLETE", "WAIVE"]),

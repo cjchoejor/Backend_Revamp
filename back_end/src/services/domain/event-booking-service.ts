@@ -37,6 +37,8 @@ import { allocateReadableId } from "../../lib/readable-id.js";
 import { getActiveConfigEntry } from "../../lib/config-store.js";
 import { addUtcDays, hotelLocalTimeOn, hotelTodayUtc, ymdUtc } from "../../lib/stay-dates.js";
 import { enforceEntryNotSealedForWorkingAction } from "../../policies/01-availability/p01-entry-progression-stage-gates.js";
+import { EVENT_CHECKED, readEventCheck } from "../../policies/27-work-order/p67-conference-verification-required.js";
+import { enforceMayApprove, readApprovalRoles } from "../../lib/approval-roles.js";
 import { eventPackageForEntry, eventTaxRule, hallRateFor, HIRE_WORD } from "../../lib/event-price-list.js";
 import { lineTax } from "../../lib/stay-posting.js";
 import { round2 } from "../../lib/money.js";
@@ -721,9 +723,19 @@ export async function eventReadiness(db: Db, entryId: string) {
       items.push({ label: "Record the guest's yes to the quotation", met: q?.state === QuotationState.ACCEPTED });
       break;
     }
-    case Stage.S3:
+    case Stage.S3: {
       items.push({ label: "Say who pays the event's bill", met: !!e.folio?.billingModel });
+      // The hall, catering and audio-visual checked before Reserve (Policy 67, on the event since 2026-12-10).
+      const check = await readEventCheck(db, entryId);
+      const who = (await readApprovalRoles(db, "EVENT_CHECK")).words;
+      items.push({
+        label: check.stale
+          ? `The hall or the programme changed after it was checked — have ${who} check it again`
+          : `Have ${who} check the hall, catering and audio-visual`,
+        met: check.checked && !check.stale,
+      });
       break;
+    }
     case Stage.S5:
       items.push({ label: `Wait for the event's first day (${dates[0] ? dayWord(new Date(`${dates[0]}T00:00:00Z`)) : "—"})`, met: !!dates[0] && dates[0] <= ymdUtc(today) });
       break;
@@ -741,6 +753,45 @@ export async function eventReadiness(db: Db, entryId: string) {
       break;
   }
   return { stage: e.currentStage, items };
+}
+
+/**
+ * The check before Reserve (Policy 67, 2026-12-10): the hall, the catering and the audio-visual, each
+ * confirmed — or none needed — by those Admin › Who approves names for `EVENT_CHECK`. At Negotiation
+ * or Set up only; once reserved the kitchen's order carries any change. Recorded with what was checked.
+ */
+export async function checkEvent(
+  prisma: PrismaClient,
+  actor: Actor,
+  entryId: string,
+  input: { venue?: boolean; catering?: boolean; audioVisual?: boolean; note?: string | null },
+) {
+  const e = await loadEvent(prisma, entryId);
+  enforceEntryNotSealedForWorkingAction({ status: e.status });
+  if (e.currentStage !== Stage.S2 && e.currentStage !== Stage.S3) {
+    throw new PolicyGateBlockedError(
+      `NOT_AT_S3`,
+      STAGE_NO[e.currentStage] < 2
+        ? "The event is checked once it reaches Negotiation — add its hall and move it on first"
+        : "The event is reserved already — a change now goes on the kitchen's order",
+    );
+  }
+  await enforceMayApprove(prisma, "EVENT_CHECK", actor.actorLevel);
+  if (!input.venue || !input.catering || !input.audioVisual) {
+    throw new ValidationError("Tick all three — the hall, the catering and the audio-visual — once each is confirmed");
+  }
+  if (!e.spaceAllocations.length) throw new ValidationError("The event has no hall yet — add one before it is checked");
+  const note = input.note?.trim() || null;
+  if (note && note.length > 500) throw new ValidationError("The note is longer than 500 characters — shorten it");
+  await trace(prisma, e, actor, EVENT_CHECKED, {
+    checklist: { venue: true, catering: true, audioVisual: true },
+    note,
+    people: e.eventBooking?.people ?? null,
+    needs: e.eventBooking?.needs ?? null,
+    halls: e.spaceAllocations.map((a) => ({ hall: a.space.name, day: a.eventDate ? ymdUtc(a.eventDate) : null, from: a.startTime, to: a.endTime })),
+    programmeLines: e.eventProgrammeLines.length,
+  }, "UPDATE");
+  return readEventCheck(prisma, entryId);
 }
 
 const NEXT: Partial<Record<Stage, Stage>> = { S1: Stage.S2, S2: Stage.S3, S3: Stage.S4, S4: Stage.S5, S5: Stage.S7, S7: Stage.S8, S8: Stage.S9 };

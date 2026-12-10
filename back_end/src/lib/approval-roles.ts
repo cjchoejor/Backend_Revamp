@@ -30,7 +30,8 @@ export type ApprovalAct =
   | "CHECKIN_WITHOUT_ID"
   | "CHECKOUT_WITHOUT_ID"
   | "PACKAGE_CHANGE"
-  | "PACKAGE_CHANGE_IN_HOUSE";
+  | "PACKAGE_CHANGE_IN_HOUSE"
+  | "EVENT_CHECK";
 
 export const APPROVAL_ACTS: Record<ApprovalAct, { key: string; defaults: Level[]; what: string }> = {
   LEAVE_OWING: { key: "approvals.leaveOwing.roles", defaults: ["L2", "L3"], what: "Letting a guest leave owing" },
@@ -49,6 +50,9 @@ export const APPROVAL_ACTS: Record<ApprovalAct, { key: string; defaults: Level[]
   // guest is in"; "make it in admin console, where admin can change the authority").
   PACKAGE_CHANGE: { key: "approvals.packageChange.roles", defaults: ["L2", "L3"], what: "Changing the package before the guests are in" },
   PACKAGE_CHANGE_IN_HOUSE: { key: "approvals.packageChangeInHouse.roles", defaults: ["L3"], what: "Changing the package once the guests are in" },
+  // An event's hall, catering and audio-visual checked before Reserve (2026-12-10, operator: "move it
+  // onto the event booking" — the FOM's conference check, SIG-S4 §1.5 exit 8, Policy 67).
+  EVENT_CHECK: { key: "approvals.eventCheck.roles", defaults: ["L2", "L3"], what: "Checking an event's hall, catering and audio-visual before Reserve" },
 };
 
 export const APPROVAL_KEYS = Object.values(APPROVAL_ACTS).map((a) => a.key);

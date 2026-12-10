@@ -2,6 +2,7 @@
  * Halls, event bookings, and their meals and refreshments (2026-12-10).
  * docs/claude-notes/events-and-catering.md
  */
+import { readEventCheck } from "../../policies/27-work-order/p67-conference-verification-required.js";
 import { Router } from "express";
 import { prisma } from "../../db.js";
 import { requireActorLevel } from "../../middleware/auth.js";
@@ -85,7 +86,7 @@ eventsRouter.get("/entries/:id/event", L1, async (req, res, next) => {
   try {
     const id = String(req.params.id);
     const e = await ev.loadEvent(prisma, id);
-    const [figures, readiness, due, orderOutOfDate, quotations, folio] = await Promise.all([
+    const [figures, readiness, due, orderOutOfDate, quotations, folio, check] = await Promise.all([
       ev.eventFigures(prisma, id),
       ev.eventReadiness(prisma, id),
       ev.finalNumbersDueAt(prisma, e),
@@ -95,6 +96,7 @@ eventsRouter.get("/entries/:id/event", L1, async (req, res, next) => {
         select: { id: true, referenceNumber: true, versionNumber: true, state: true, totalAmount: true, sentAt: true, sentTo: true, acceptedAt: true, createdAt: true, supersededAt: true },
       }),
       e.folio ? prisma.folio.findUnique({ where: { id: e.folio.id }, select: { id: true, state: true, billingModel: true, outstandingBalance: true } }) : null,
+      readEventCheck(prisma, id),
     ]);
     const party = e.inquiry.corporateAccountId ? "CORPORATE" : e.inquiry.travelAgentId ? "TRAVEL_AGENT" : null;
     res.set("Cache-Control", "no-store");
@@ -108,8 +110,20 @@ eventsRouter.get("/entries/:id/event", L1, async (req, res, next) => {
       folio: folio ? { ...folio, outstandingBalance: folio.outstandingBalance.toFixed(2) } : null,
       payerChoices: party ? ["DIRECT_BILL", "GUEST_PAY"] : ["GUEST_PAY"],
       party,
+      check,
     });
   } catch (e) { next(e); }
+});
+
+// The check before Reserve (Policy 67, 2026-12-10) — who may is set in Admin › Who approves.
+const checkSchema = z.object({
+  venue: z.boolean().optional(),
+  catering: z.boolean().optional(),
+  audioVisual: z.boolean().optional(),
+  note: z.string().trim().max(500, "The note is longer than 500 characters — shorten it").optional().nullable(),
+});
+eventsRouter.post("/entries/:id/event/check", L1, validateBody(checkSchema), async (req, res, next) => {
+  try { res.json(await ev.checkEvent(prisma, actorOf(req), String(req.params.id), req.body)); } catch (e) { next(e); }
 });
 
 eventsRouter.get("/entries/:id/event/price-list", L1, async (req, res, next) => {

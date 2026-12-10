@@ -512,6 +512,16 @@ export async function buildHistoryFacts(
         ]);
         break;
       }
+      case "CONFERENCE.VERIFIED": {
+        // The event checked before Reserve (Policy 67, on the event since 2026-12-10).
+        const halls = Array.isArray(p.halls) ? (p.halls as Array<{ hall?: string; day?: string; from?: string; to?: string }>) : [];
+        put(ev.id, [
+          "Hall, catering and audio-visual confirmed",
+          ...halls.slice(0, 6).map((h) => `${h.hall ?? "Hall"} · ${day(h.day) ?? h.day ?? ""}${h.from && h.to ? ` ${h.from}–${h.to}` : ""}`),
+          typeof p.note === "string" && p.note ? `Note: ${p.note}` : null,
+        ]);
+        break;
+      }
       case "INQUIRY.COMPANY_PO_SET": {
         // The company's PO, asked before its bill (2026-12-10).
         const side = (v: unknown) => {

@@ -19,7 +19,6 @@ import { enforceHighValueConfirmationAuthority } from "../../policies/16-confirm
 import { enforceMultiBookingAcknowledgedIfOverlappingReservationExists } from "../../policies/04-duplicate-detection/p13-multi-booking-ack-required.js";
 import { enforceFocReverificationBeforeConfirmation } from "../../policies/15-foc/p39-foc-reverify-before-confirmation.js";
 import { enforceOverbookingRequiresGmMitigationBeforeConfirmation } from "../../policies/17-overbooking/p41-overbooking-requires-gm-mitigation.js";
-import { enforceConferenceVerificationBeforeConfirmation } from "../../policies/27-work-order/p67-conference-verification-required.js";
 import { enforceCancellationDisclosurePresent } from "../../policies/14-cancellation/p34-cancellation-terms-disclosure-required.js";
 import {
   enforceQuotationPresentForS4Confirmation,
@@ -230,7 +229,8 @@ async function confirmReservationInner(
     await enforceFocReverificationBeforeConfirmation(prisma, { entryId, useType: entry.useType, roomsRequested, focRoomsRequested });
   }
 
-  await enforceConferenceVerificationBeforeConfirmation(prisma, { entryId, useType: entry.useType });
+  // The FOM's conference check (Policy 67) moved onto the event booking on 2026-12-10 — a room booking
+  // holds only rooms; its hall, catering and audio-visual are checked on its event before Reserve.
 
   // S4 readiness: H1 checklist must exist
   const h1Checklist = await requireActiveConfigValue<any>(prisma, "handoff.H1.checklist");
