@@ -1425,6 +1425,31 @@ entriesRouter.post(
 );
 
 /**
+ * The company's PO, or that they gave none (2026-12-10) — asked before the company's bill, no longer
+ * at Inquiry. **L1**, any step until the booking ends; kept on the enquiry for the whole trip.
+ */
+entriesRouter.post(
+  "/:id/company-po",
+  requireActorLevel("L1"),
+  validateBody(
+    z.object({
+      reference: z.string().trim().max(200, "The PO is longer than 200 characters — shorten it").optional().nullable(),
+      none: z.boolean().optional().nullable(),
+    }),
+  ),
+  async (req, res, next) => {
+    try {
+      const { setCompanyPo } = await import("../../services/domain/company-po-service.js");
+      res.json(
+        await setCompanyPo(prisma, { actorId: req.actor!.actorId, actorLevel: req.actor!.level as "L1" | "L2" | "L3" | "L4" }, { entryId: req.params.id, ...req.body }),
+      );
+    } catch (e) {
+      next(e);
+    }
+  },
+);
+
+/**
  * Approve or turn down a waiting configuration change (2026-09-30). **L2** — approving IS
  * applying, and the whole governed act runs again as the approver, so its own gates get the last
  * word on whether the proposal still holds.

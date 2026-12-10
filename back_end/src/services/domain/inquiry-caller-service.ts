@@ -487,6 +487,8 @@ export async function updateEntrySource(prisma: PrismaClient, actor: Actor, entr
         corporateClientRef: corporate ? t(input.corporateClientRef) : null,
         corporateCoordinator: corporate ? t(input.corporateCoordinator) : null,
         ...(corporate && t(input.corporateClientRef) ? { corporateContextCapturedAt: now, corporateContextCapturedBy: actor.actorId } : {}),
+        // A PO typed answers the question; "they gave none" goes with the company too (2026-12-10).
+        ...(!corporate || t(input.corporateClientRef) ? { corporateClientRefNoneAt: null, corporateClientRefNoneBy: null } : {}),
       } as any,
     });
     await tx.entry.updateMany({

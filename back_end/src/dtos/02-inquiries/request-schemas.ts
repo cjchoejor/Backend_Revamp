@@ -90,7 +90,8 @@ export const parkInquiryRequestSchema = z.object({
 export type ParkInquiryRequestDto = z.infer<typeof parkInquiryRequestSchema>;
 
 export const captureCorporateContextRequestSchema = z.object({
-  corporateClientRef: z.string().min(1),
+  // The company's PO is asked before its bill, not here (2026-12-10) — it may be left out.
+  corporateClientRef: z.string().trim().max(200).optional().nullable(),
   corporateCoordinator: z.string().min(1),
 });
 export type CaptureCorporateContextRequestDto = z.infer<typeof captureCorporateContextRequestSchema>;

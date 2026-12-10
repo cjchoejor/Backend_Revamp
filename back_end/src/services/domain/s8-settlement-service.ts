@@ -1,3 +1,4 @@
+import { enforceCompanyPoAnsweredForBill } from "../../lib/company-po.js";
 import { bookingInvoiceLinesLeft, enforceBookingInvoiceHasCharges } from "../../lib/room-tax-invoices.js";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { cleanPaymentBank } from "../../lib/payment-bank.js";
@@ -130,6 +131,8 @@ export async function issueInvoiceAtS8(
 
   // The rooms' own tax invoices may already carry every charge (2026-12-03).
   await enforceBookingInvoiceHasCharges(prisma, folioId, targetBucket);
+  // The company's bill waits for its PO, or the desk's word that they gave none (2026-12-10).
+  await enforceCompanyPoAnsweredForBill(prisma, input.entryId, targetBucket ?? folio.billingModel);
 
   const now = new Date();
   return prisma.$transaction(async (tx) => {
@@ -263,6 +266,9 @@ export async function initiateSettlement(
   if (isBucketScoped && outstandingDecScoped.lte(0)) {
     throw new ValidationError(`Nothing is owed on ${payerShareWord(targetBucket)} share — it is settled already`);
   }
+  // Settling what the company owes makes its bill: its PO is asked first, or the desk says they gave
+  // none (2026-12-10, operator: "make it optional and ask before the bill"). A share at nil makes no bill.
+  if (outstandingDecScoped.gt(0)) await enforceCompanyPoAnsweredForBill(prisma, entry.id, targetBucket);
 
   // Early departure (2026-08-22): a shortened stay settles over the nights actually slept -
   // the effective checkout, never the frozen one (which would demand audits for, and room

@@ -421,15 +421,16 @@ export async function captureCorporateContext(
   prisma: PrismaClient,
   inquiryId: string,
   actorId: string,
-  input: { corporateClientRef: string; corporateCoordinator: string },
+  input: { corporateClientRef?: string | null; corporateCoordinator: string },
 ) {
-  if (!input.corporateClientRef?.trim()) throw new ValidationError("Type the company's reference for this booking");
+  // The company's PO may be left for later (2026-12-10): it is asked before the company's bill.
   if (!input.corporateCoordinator?.trim()) throw new ValidationError("Name the company's coordinator for this booking");
+  const ref = input.corporateClientRef?.trim() || null;
   const now = new Date();
   const updated = await prisma.inquiry.update({
     where: { id: inquiryId },
     data: {
-      corporateClientRef: input.corporateClientRef.trim(),
+      ...(ref ? { corporateClientRef: ref, corporateClientRefNoneAt: null, corporateClientRefNoneBy: null } : {}),
       corporateCoordinator: input.corporateCoordinator.trim(),
       corporateContextCapturedAt: now,
       corporateContextCapturedBy: actorId,

@@ -512,6 +512,18 @@ export async function buildHistoryFacts(
         ]);
         break;
       }
+      case "INQUIRY.COMPANY_PO_SET": {
+        // The company's PO, asked before its bill (2026-12-10).
+        const side = (v: unknown) => {
+          const o = (v ?? {}) as { reference?: string | null; none?: boolean };
+          return o.reference ? o.reference : o.none ? "they gave none" : "not asked";
+        };
+        put(ev.id, [
+          typeof p.company === "string" ? `Company: ${p.company}` : null,
+          `PO: ${side(p.from)} → ${side(p.to)}`,
+        ]);
+        break;
+      }
       case "INQUIRY.CALLER_UPDATED":
       case "INQUIRY.SOURCE_CHANGED": {
         const after = (p.after ?? p.to ?? p) as Record<string, unknown>;

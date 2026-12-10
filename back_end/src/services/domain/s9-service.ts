@@ -1,3 +1,4 @@
+import { enforceCompanyPoAnsweredForBill } from "../../lib/company-po.js";
 import { enforceBookingInvoiceHasCharges } from "../../lib/room-tax-invoices.js";
 import { nuWords } from "./checkin-payment-service.js";
 import { paperNumber, printedProformaNumber, printedQuotationNumber, proformaNumberOf } from "../../lib/document-numbers.js";
@@ -121,6 +122,8 @@ export async function issueInvoiceAtS9(
   // on WhatsApp and never made into a PDF is made now — and is marked replaced, pointing at the new.
   // The rooms' own tax invoices may already carry every charge (2026-12-03).
   await enforceBookingInvoiceHasCharges(prisma, folioId, targetBucket);
+  // The company's bill waits for its PO, or the desk's word that they gave none (2026-12-10).
+  await enforceCompanyPoAnsweredForBill(prisma, input.entryId, targetBucket ?? folio.billingModel);
   // The booking's own invoice is replaced — never a room's own (2026-12-03).
   const earlier = await prisma.invoice.findMany({
     where: { folioId, invoiceType: InvoiceType.FINAL, state: { not: InvoiceState.SUPERSEDED }, billingModel: targetBucket, roomId: null },

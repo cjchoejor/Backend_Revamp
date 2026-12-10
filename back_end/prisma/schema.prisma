@@ -1110,6 +1110,11 @@ model Inquiry {
   corporateCoordinator       String?
   corporateContextCapturedAt DateTime?
   corporateContextCapturedBy String?
+  /// The company gave no PO for its bill (2026-12-10, operator: "make it optional and ask before the
+  /// bill"): the PO is no longer asked at Inquiry; the company's bill waits until the PO is typed or
+  /// the desk says they gave none. Typing a PO clears it.
+  corporateClientRefNoneAt   DateTime?
+  corporateClientRefNoneBy   String?
   /// Phase B/C — link to a Phase-B TravelAgent or CorporateAccount. At most ONE of these two
   /// is set per inquiry; the booking inherits that party's negotiated RateCard at quotation.
   /// The legacy `agentProfileId` and `corporateClientRef` fields stay for backward compat with
