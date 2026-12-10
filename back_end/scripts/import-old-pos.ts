@@ -7,6 +7,10 @@
  *   npx tsx scripts/import-old-pos.ts <pms-import.json> <photos dir>            # dry run
  *   npx tsx scripts/import-old-pos.ts <pms-import.json> <photos dir> --commit
  *   options: --outlet OUT-…  (default: the outlet named "Restaurant")
+ *            --till-prefix OLDK --till-name "Old POS (Kharpandi)"  (default: OLD, "Old POS (Main)") —
+ *            the till the old bills sit under; another outlet's old POS gets its own (2026-12-10)
+ *            --service-charge-bp 0  (default 1000 = 10%) — the outlet's service charge, for bills that kept
+ *            only their total (Kharpandi charges none: its old bills are the dishes plus 5% GST)
  *
  * The JSON is made from a copy of the old app's data (docs/claude-notes/pos.md): `menu` in the shape a
  * till sends (TillMenuUpload — the new POS's own codes, so its later "Send the menu" matches), `photos`
@@ -15,12 +19,13 @@
  * - The menu replaces the outlet's through the till path (items not listed are switched off, never
  *   deleted); photos through storeMenuImage (re-encoded, the same photo again is a no-op).
  * - The bills go in under a till of their own, "Old POS (Main)" (prefix OLD, switched off, never
- *   paired), as closed bills with their lines and, when paid, one payment. Never a chit, never a folio
+ *   paired; for another outlet the till named by --till-prefix / --till-name), as closed bills with their lines and, when paid, one payment. Never a chit, never a folio
  *   line: they were settled long ago, and room bills were keyed in at the desk at the time. A bill already
  *   in the PMS is skipped, so it can run again.
  * - Bills from before the old app recorded payments (until late May 2026) keep no payment: their mode
  *   and status are left empty. Where the old app kept only the total, the sub-total is the dishes and
- *   the service charge 10% of it; GST is what remains to the stored total, so every bill adds up to it.
+ *   the service charge the outlet's rate of it (10%, or --service-charge-bp); GST is what remains to the
+ *   stored total, so every bill adds up to it.
  */
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
@@ -33,8 +38,14 @@ import type { RequestTill } from "../src/types/express.js";
 const prisma = new PrismaClient();
 const argv = process.argv.slice(2);
 const COMMIT = argv.includes("--commit");
-const [jsonPath, photoDir] = argv.filter((a) => !a.startsWith("--") && !/^OUT-/.test(a));
-const outletArg = argv[argv.indexOf("--outlet") + 1];
+const OPTION_VALUES = new Set(["--outlet", "--till-prefix", "--till-name", "--service-charge-bp"].flatMap((o) => (argv.includes(o) ? [argv[argv.indexOf(o) + 1]] : [])));
+const [jsonPath, photoDir] = argv.filter((a) => !a.startsWith("--") && !OPTION_VALUES.has(a));
+const optionOf = (name: string) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
+const outletArg = optionOf("--outlet");
+const TILL_PREFIX = (optionOf("--till-prefix") ?? "OLD").toUpperCase();
+const TILL_NAME = optionOf("--till-name") ?? "Old POS (Main)";
+const SC_BP = Number(optionOf("--service-charge-bp") ?? 1000);
+if (!Number.isInteger(SC_BP) || SC_BP < 0 || SC_BP > 10000) throw new Error("--service-charge-bp is a whole number of basis points: 1000 = 10%, 0 = none");
 
 type OldLine = { menuId: string; name: string; category: string | null; destination: string | null; unitPrice: number; quantity: number; amount: number };
 type OldBill = {
@@ -64,7 +75,7 @@ const blank = (s: string | null | undefined) => (s && s.trim() && s.trim() !== "
 const localTime = (s: string) => new Date(`${s.slice(0, 23)}+06:00`);
 
 async function main() {
-  if (!jsonPath || !photoDir) throw new Error("usage: import-old-pos.ts <pms-import.json> <photos dir> [--commit] [--outlet OUT-…]");
+  if (!jsonPath || !photoDir) throw new Error('usage: import-old-pos.ts <pms-import.json> <photos dir> [--commit] [--outlet OUT-…] [--till-prefix OLDK --till-name "Old POS (Kharpandi)"]');
   const data = JSON.parse(readFileSync(jsonPath, "utf8")) as { menu: TillMenuUpload; photos: Record<string, string>; bills: OldBill[] };
   const db = (await prisma.$queryRawUnsafe<Array<{ d: string }>>("select current_database() as d"))[0].d;
   const outlet = outletArg && /^OUT-/.test(outletArg)
@@ -75,7 +86,7 @@ async function main() {
   const existing = new Set((await prisma.posBill.findMany({ where: { id: { in: data.bills.map((b) => b.id) } }, select: { id: true } })).map((b) => b.id));
   const fresh = data.bills.filter((b) => !existing.has(b.id));
   const photoFiles = Object.entries(data.photos).filter(([, f]) => existsSync(path.join(photoDir, f)));
-  console.log(`database ${db} · outlet ${outlet.id} ${outlet.name}`);
+  console.log(`database ${db} · outlet ${outlet.id} ${outlet.name} · the old bills under till prefix ${TILL_PREFIX} ("${TILL_NAME}") · service charge ${SC_BP / 100}% where a bill kept only its total`);
   console.log(`menu: ${data.menu.categories.length} categories, ${data.menu.items.length} items, ${photoFiles.length} photos`);
   console.log(`bills: ${data.bills.length} in the file, ${existing.size} already in the PMS, ${fresh.length} to add (${fresh.reduce((n, b) => n + b.lines.length, 0)} lines)`);
   if (!COMMIT) {
@@ -84,11 +95,14 @@ async function main() {
   }
 
   // The till the old bills (and this menu) belong to: switched off, never paired.
-  let till = await prisma.posTill.findUnique({ where: { billPrefix: "OLD" } });
+  let till = await prisma.posTill.findUnique({ where: { billPrefix: TILL_PREFIX } });
+  if (till && till.outletId !== outlet.id) {
+    throw new Error(`The till with prefix ${TILL_PREFIX} (${till.name}) belongs to another outlet — give this outlet's old POS its own: --till-prefix … --till-name "…"`);
+  }
   if (!till) {
     till = await prisma.$transaction(async (tx) => {
       const id = await allocateReadableId(tx, "POS_TILL");
-      return tx.posTill.create({ data: { id, outletId: outlet.id, name: "Old POS (Main)", billPrefix: "OLD", isActive: false, createdBy: "SYSTEM" } });
+      return tx.posTill.create({ data: { id, outletId: outlet.id, name: TILL_NAME, billPrefix: TILL_PREFIX, isActive: false, createdBy: "SYSTEM" } });
     });
   }
   const ctx: RequestTill = {
@@ -128,8 +142,10 @@ async function main() {
       const gross = b.subTotal ?? dishes;
       const discount = b.discount ?? 0;
       const net = gross - discount;
-      const sc = b.serviceCharge ?? Math.round(net * 0.1);
-      const gst = b.gst ?? b.total - net - sc;
+      const sc = b.serviceCharge ?? Math.round((net * SC_BP) / 10000);
+      // The old app kept unrounded figures (GST 50.405 on a total of 1,058.505): rounded apart, GST and
+      // the total can land a chhertum apart. The total is what was paid, so GST takes the chhertum.
+      const gst = b.gst == null || Math.abs(net + sc + b.gst - b.total) <= 1 ? b.total - net - sc : b.gst;
       const status = b.status === "PENDING" ? "CREDIT" : b.status;
       const mode = b.mode ? (MODE[b.mode] ?? b.mode) : null;
       const owing = status === "CREDIT";
@@ -154,7 +170,7 @@ async function main() {
         total: money(b.total),
         discountPercentBp: 0,
         discountFixed: money(discount),
-        serviceChargeBp: 1000,
+        serviceChargeBp: SC_BP,
         gstBp: 500,
         paymentMode: mode,
         paymentStatus: status,
