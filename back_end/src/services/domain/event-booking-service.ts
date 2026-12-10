@@ -701,30 +701,35 @@ async function stepTx(tx: Prisma.TransactionClient, e: { id: string; inquiryId: 
   });
 }
 
-/** What still holds the event at its step: the desk lists these, and the move refuses with the first. */
+/**
+ * What still holds the event at its step: the desk lists these, and the move refuses with the first.
+ * `card` names the section of the event's page where it is done (2026-12-10, the page drawn as a
+ * booking's is: numbered sections, the step line's list); an item with none is a wait, said beside
+ * the move.
+ */
 export async function eventReadiness(db: Db, entryId: string) {
   const e = await loadEvent(db, entryId);
-  const items: Array<{ label: string; met: boolean }> = [];
+  const items: Array<{ label: string; met: boolean; card?: string }> = [];
   const today = hotelTodayUtc();
   const halls = e.spaceAllocations;
   const dates = [...new Set(halls.map((a) => ymdUtc(a.eventDate!)))].sort();
   switch (e.currentStage) {
     case Stage.S1: {
-      items.push({ label: "Add a hall for the event", met: halls.length > 0 });
-      items.push({ label: "Move every day to today or later", met: halls.every((a) => a.eventDate! >= today) });
+      items.push({ label: "Add a hall for the event", met: halls.length > 0, card: "halls" });
+      items.push({ label: "Move every day to today or later", met: halls.every((a) => a.eventDate! >= today), card: "halls" });
       const inq = await db.inquiry.findUnique({ where: { id: e.inquiryId }, select: { callerPhone: true, callerEmail: true, travelAgentId: true, corporateAccountId: true } });
-      items.push({ label: "Add a phone number or email to reach them", met: !!(inq?.callerPhone || inq?.callerEmail || e.contactPersonPhone || e.contactPersonEmail || inq?.travelAgentId || inq?.corporateAccountId) });
+      items.push({ label: "Add a phone number or email to reach them", met: !!(inq?.callerPhone || inq?.callerEmail || e.contactPersonPhone || e.contactPersonEmail || inq?.travelAgentId || inq?.corporateAccountId), card: "event" });
       break;
     }
     case Stage.S2: {
       const q = await db.quotation.findFirst({ where: { entryId, supersededAt: null }, orderBy: { createdAt: "desc" }, select: { state: true } });
-      items.push({ label: "Put the meals and refreshments on the programme", met: e.eventProgrammeLines.length > 0 || halls.length > 0 });
-      items.push({ label: "Send the quotation", met: !!q && (q.state === QuotationState.SENT || q.state === QuotationState.ACCEPTED) });
-      items.push({ label: "Record the guest's yes to the quotation", met: q?.state === QuotationState.ACCEPTED });
+      items.push({ label: "Put the meals and refreshments on the programme", met: e.eventProgrammeLines.length > 0 || halls.length > 0, card: "programme" });
+      items.push({ label: "Send the quotation", met: !!q && (q.state === QuotationState.SENT || q.state === QuotationState.ACCEPTED), card: "quotation" });
+      items.push({ label: "Record the guest's yes to the quotation", met: q?.state === QuotationState.ACCEPTED, card: "quotation" });
       break;
     }
     case Stage.S3: {
-      items.push({ label: "Say who pays the event's bill", met: !!e.folio?.billingModel });
+      items.push({ label: "Say who pays the event's bill", met: !!e.folio?.billingModel, card: "payer" });
       // The hall, catering and audio-visual checked before Reserve (Policy 67, on the event since 2026-12-10).
       const check = await readEventCheck(db, entryId);
       const who = (await readApprovalRoles(db, "EVENT_CHECK")).words;
@@ -733,6 +738,7 @@ export async function eventReadiness(db: Db, entryId: string) {
           ? `The hall or the programme changed after it was checked — have ${who} check it again`
           : `Have ${who} check the hall, catering and audio-visual`,
         met: check.checked && !check.stale,
+        card: "check",
       });
       break;
     }
@@ -741,12 +747,12 @@ export async function eventReadiness(db: Db, entryId: string) {
       break;
     case Stage.S7: {
       const unposted = dates.filter((d) => halls.some((a) => ymdUtc(a.eventDate!) === d && !a.postedAt));
-      items.push({ label: unposted.length ? `Put every day on the bill (${unposted.length} not yet)` : "Put every day on the bill", met: unposted.length === 0 });
+      items.push({ label: unposted.length ? `Put every day on the bill (${unposted.length} not yet)` : "Put every day on the bill", met: unposted.length === 0, card: "days" });
       break;
     }
     case Stage.S8: {
       const folio = e.folio ? await db.folio.findUnique({ where: { id: e.folio.id }, select: { state: true, outstandingBalance: true } }) : null;
-      items.push({ label: "Settle the bill, or send it to whom pays", met: !!folio && (folio.state === FolioState.SETTLED || folio.state === FolioState.OUTSTANDING) });
+      items.push({ label: "Settle the bill, or send it to whom pays", met: !!folio && (folio.state === FolioState.SETTLED || folio.state === FolioState.OUTSTANDING), card: "settle" });
       break;
     }
     default:
