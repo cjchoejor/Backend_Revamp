@@ -11,6 +11,7 @@ The plan the operator approved is [docs/corporate-events-plan.html](../corporate
 - What is not built
 - The check before Reserve moved onto the event (2026-12-10)
 - The event's page drawn as a booking's (2026-12-10)
+- Meals typed into the table; the quotation worked as a booking's (2026-12-10)
 
 ## The operator's rulings (from the plan's answers)
 
@@ -122,4 +123,43 @@ The plan the operator approved is [docs/corporate-events-plan.html](../corporate
 - `ev/p9flow.cjs` by clicks: Change booking › Add an event on ENT-20261210-0005 → the event page at Inquiry (picker and file present) → Negotiation (an item added, the quotation made, sent and accepted) → Set up (who pays, the check) → Reserve (the kitchen's order) → Arrival. `scrollY` unchanged on a file tab switch.
 - `ev/p8ui.cjs` again. Its text checks for the old foot list now read the step line's menu, which names the check.
 - The test events made on the way were cancelled (ENT-20261210-0012, -0013 — made under the operator's enquiry INQ-20261210-0005 — -0015, -0016).
+
+## Meals typed into the table; the quotation worked as a booking's (2026-12-10)
+
+**Asked.** On the operator's event ENT-20261210-0017: "need tabular format for this" (the add-an-item form under the meals table), "also the quotation needs some working, like how it done in room booking, even the view opens a new tab instead".
+
+**Meals and refreshments.** Each day's table ends with **Add an item**. It opens a typing row inside the table, under the same headings:
+- Time (`TimeInput`, "All day" when blank).
+- Item: a pick from their list or the hotel's, or "Something not on a list…" with its name, a head or a piece, and its kind.
+- For, How many, and Price (blank takes the list's price, shown as the placeholder).
+- **Add** (green once an item is picked), and **Done**.
+
+The row stays open for the next item. Enter adds and Escape closes. The table's other columns show "—" until the server prices the line. Copy a day stays a pop-up, now with an X.
+
+**The quotation** (`QuotationCard`, `EventQuotationSendDialog`):
+- **Title and state.** "Quotation · QUO-… · vN" with its standing (made · not sent, sent · awaiting the answer, accepted, replaced).
+- **Preview** opens the paper in the side drawer beside the page; there is no new tab.
+- **Send** opens a box with the paper beside it:
+  - email or WhatsApp, the address or number starting at the backend's own default (`useInvoiceRecipient`, the company's contact);
+  - Print instead, and Send now (green).
+- **On the card:**
+  - when it was made, with the amount;
+  - when it was sent and to whom;
+  - a red line when the event changed since ("it is Nu 5,544.00 now. Make it again before sending"). Send is then held with "make it again first", and **Make it again** is offered.
+- **The guest's answer.** "Awaiting their answer", then **Record the answer**: they wrote to us, or they told us, with what they said, which a spoken answer requires. Then "Accepted · when".
+- **Earlier versions** are listed under the card, each with Preview.
+- **The kitchen's order and the Papers tab** preview in the same drawer.
+- **The drawer.** `PaperRef` gained `event-quotation` and `event-order`. They are read from their PDFs (`PdfPaperPreview` → `FrozenPdfFrame`; a draft is rendered, not stored). The drawer's PDF and Print still open the browser's own viewer, as for every paper.
+- **Charges › The price** says "As on the programme now — QUO-… quoted Nu X" when the event moved on since its quotation. It no longer says "As quoted" over a figure that was not quoted.
+
+**Verified.**
+- `ev/p10ui.cjs`, 23 checks in the browser on a TEST company event (ENT-20261210-0018, cancelled afterwards):
+  - the typing row is a row of the table (9 cells under 9 headings);
+  - Add, the row staying open, and Enter adding the second item;
+  - the quotation made and titled;
+  - Preview in the drawer, with the browser's tab count unchanged, here and from the Papers tab;
+  - the send box with the paper beside it, sent on WhatsApp, "Sent … · to WhatsApp +975 …";
+  - the answer recorded, Accepted on the card;
+  - no page errors.
+- The operator's ENT-20261210-0017 was looked at only, not changed: v2 made, not sent, the red change line, Make it again, Send held, and the price card's new words.
 
