@@ -144,6 +144,10 @@ eventsRouter.patch("/entries/:id/event", L1, validateBody(detailsSchema), async 
 eventsRouter.post("/entries/:id/event/halls", L1, validateBody(hallDay.extend({ allocationId: z.string().trim().min(1).optional().nullable() })), async (req, res, next) => {
   try { res.json(await ev.setEventHall(prisma, actorOf(req), String(req.params.id), req.body)); } catch (e) { next(e); }
 });
+// A hall's own terms (2026-12-10): its service charge waived, or the hire free of charge.
+eventsRouter.patch("/entries/:id/event/halls/:allocationId", L1, validateBody(z.object({ serviceChargeApplies: z.boolean().optional(), isFoc: z.boolean().optional() })), async (req, res, next) => {
+  try { res.json(await ev.setHallTerms(prisma, actorOf(req), String(req.params.id), String(req.params.allocationId), req.body)); } catch (e) { next(e); }
+});
 eventsRouter.delete("/entries/:id/event/halls/:allocationId", L1, async (req, res, next) => {
   try { res.json(await ev.removeEventHall(prisma, actorOf(req), String(req.params.id), String(req.params.allocationId))); } catch (e) { next(e); }
 });
@@ -159,6 +163,8 @@ const lineSchema = z.object({
   forWhom: z.string().trim().max(80).optional().nullable(),
   expected: z.number().int().min(1, "Say how many"),
   notes: z.string().trim().max(300).optional().nullable(),
+  serviceChargeApplies: z.boolean().optional().nullable(),
+  isFoc: z.boolean().optional().nullable(),
 });
 eventsRouter.post("/entries/:id/event/lines", L1, validateBody(lineSchema), async (req, res, next) => {
   try { res.status(201).json(await ev.addProgrammeLine(prisma, actorOf(req), String(req.params.id), req.body)); } catch (e) { next(e); }
@@ -171,6 +177,8 @@ const linePatch = z.object({
   rate: amount.optional().nullable(),
   forWhom: z.string().trim().max(80).optional().nullable(),
   notes: z.string().trim().max(300).optional().nullable(),
+  serviceChargeApplies: z.boolean().optional(),
+  isFoc: z.boolean().optional(),
 });
 eventsRouter.patch("/entries/:id/event/lines/:lineId", L1, validateBody(linePatch), async (req, res, next) => {
   try { res.json(await ev.updateProgrammeLine(prisma, actorOf(req), String(req.params.id), String(req.params.lineId), req.body)); } catch (e) { next(e); }

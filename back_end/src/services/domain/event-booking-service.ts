@@ -374,6 +374,9 @@ export type ProgrammeLineInput = {
   kind?: CateringItemKind | null;
   unit?: CateringUnit | null;
   rate?: string | number | null;
+  /** The line's own terms (2026-12-10): its service charge waived (false), or free of charge. */
+  serviceChargeApplies?: boolean | null;
+  isFoc?: boolean | null;
   forWhom?: string | null;
   expected: number;
   notes?: string | null;
@@ -436,11 +439,12 @@ export async function addProgrammeLine(prisma: PrismaClient, actor: Actor, entry
       data: {
         entryId, eventDate: date, time: cleanTime(input.time), cateringItemId: itemId, kind, name, unit,
         forWhom: input.forWhom?.trim() || null, expected, rate, rateTyped, notes: input.notes?.trim() || null,
+        serviceChargeApplies: input.serviceChargeApplies ?? true, isFoc: input.isFoc ?? false,
         sortOrder: (last._max.sortOrder ?? 0) + 1, createdBy: actor.actorId,
       },
     });
     await tx.entry.update({ where: { id: entryId }, data: { version: { increment: 1 } } });
-    await trace(tx, e, actor, "EVENT.PROGRAMME_LINE_ADDED", { lineId: line.id, day: ymdUtc(date), time: line.time, name, expected, rate: rate.toFixed(2), rateTyped });
+    await trace(tx, e, actor, "EVENT.PROGRAMME_LINE_ADDED", { lineId: line.id, day: ymdUtc(date), time: line.time, name, expected, rate: rate.toFixed(2), rateTyped, serviceChargeApplies: line.serviceChargeApplies, isFoc: line.isFoc });
     return line;
   });
 }
@@ -450,13 +454,14 @@ export async function updateProgrammeLine(
   actor: Actor,
   entryId: string,
   lineId: string,
-  patch: Partial<{ time: string | null; expected: number; finalCount: number | null; served: number | null; rate: string | number | null; forWhom: string | null; notes: string | null }>,
+  patch: Partial<{ time: string | null; expected: number; finalCount: number | null; served: number | null; rate: string | number | null; forWhom: string | null; notes: string | null; serviceChargeApplies: boolean; isFoc: boolean }>,
 ) {
   return prisma.$transaction(async (tx) => {
     const e = await loadEvent(tx, entryId);
     assertWorkable(e);
     const before = e.eventProgrammeLines.find((l) => l.id === lineId);
     if (!before) throw new NotFoundError("EventProgrammeLine");
+    if (patch.serviceChargeApplies !== undefined || patch.isFoc !== undefined) assertTermsOpen(e, before.name);
     if (before.postedFolioLineId || before.postedAt) throw new ValidationError(`${before.name} on ${dayWord(before.eventDate)} is on the bill already — correct it on the bill`);
     if (patch.served !== undefined && patch.served !== null && before.eventDate > hotelTodayUtc()) {
       throw new ValidationError(`${before.name} is on ${dayWord(before.eventDate)} — what was served is written on the day`);
@@ -483,11 +488,49 @@ export async function updateProgrammeLine(
         rate, rateTyped,
         forWhom: patch.forWhom === undefined ? undefined : patch.forWhom?.trim() || null,
         notes: patch.notes === undefined ? undefined : patch.notes?.trim() || null,
+        serviceChargeApplies: patch.serviceChargeApplies,
+        isFoc: patch.isFoc,
       },
     });
     await tx.entry.update({ where: { id: entryId }, data: { version: { increment: 1 } } });
-    const view = (l: typeof before) => ({ time: l.time, expected: l.expected, finalCount: l.finalCount, served: l.served, rate: l.rate.toFixed(2), rateTyped: l.rateTyped, forWhom: l.forWhom, notes: l.notes });
+    const view = (l: typeof before) => ({ time: l.time, expected: l.expected, finalCount: l.finalCount, served: l.served, rate: l.rate.toFixed(2), rateTyped: l.rateTyped, forWhom: l.forWhom, notes: l.notes, serviceChargeApplies: l.serviceChargeApplies, isFoc: l.isFoc });
     await trace(tx, e, actor, "EVENT.PROGRAMME_LINE_CHANGED", { lineId, name: before.name, day: ymdUtc(before.eventDate), from: view(before), to: view(after) });
+    return after;
+  });
+}
+
+/**
+ * A row's service charge and free-of-charge terms are agreed before the event starts (2026-12-10), as a
+ * room's are before the guests are in: once the event is on, waiving them is not a desk edit.
+ */
+function assertTermsOpen(e: { currentStage: Stage }, what: string) {
+  if (STAGE_NO[e.currentStage] >= 7) {
+    throw new ValidationError(`The event has started — ${what}'s service charge and free of charge were agreed before it began`);
+  }
+}
+
+/** A hall's own terms (2026-12-10): its service charge waived, or the hire free of charge. */
+export async function setHallTerms(
+  prisma: PrismaClient,
+  actor: Actor,
+  entryId: string,
+  allocationId: string,
+  input: { serviceChargeApplies?: boolean; isFoc?: boolean },
+) {
+  return prisma.$transaction(async (tx) => {
+    const e = await loadEvent(tx, entryId);
+    assertWorkable(e);
+    const a = e.spaceAllocations.find((x) => x.id === allocationId);
+    if (!a) throw new NotFoundError("SpaceAllocation");
+    if (a.postedAt) throw new ValidationError(`${a.space.name} on ${dayWord(a.eventDate!)} is on the bill already — correct it on the bill`);
+    assertTermsOpen(e, a.space.name);
+    const after = await tx.spaceAllocation.update({
+      where: { id: allocationId },
+      data: { serviceChargeApplies: input.serviceChargeApplies, isFoc: input.isFoc },
+    });
+    await tx.entry.update({ where: { id: entryId }, data: { version: { increment: 1 } } });
+    const view = (x: { serviceChargeApplies: boolean; isFoc: boolean }) => ({ serviceChargeApplies: x.serviceChargeApplies, isFoc: x.isFoc });
+    await trace(tx, e, actor, "EVENT.HALL_CHANGED", { allocationId, hall: a.space.name, day: ymdUtc(a.eventDate!), from: view(a), to: view(after) });
     return after;
   });
 }
@@ -524,6 +567,7 @@ export async function copyProgrammeDay(prisma: PrismaClient, actor: Actor, entry
         data: {
           entryId, eventDate: to, time: l.time, cateringItemId: l.cateringItemId, kind: l.kind, name: l.name, unit: l.unit, forWhom: l.forWhom,
           expected: l.expected, rate: l.rate, rateTyped: l.rateTyped, notes: l.notes, sortOrder: l.sortOrder, createdBy: actor.actorId,
+          serviceChargeApplies: l.serviceChargeApplies, isFoc: l.isFoc,
         },
       });
       n++;
@@ -558,8 +602,9 @@ export async function eventFigures(db: Db, entryId: string) {
   const itemInfo = new Map(items.map((i) => [i.id, i]));
   const pkg = await eventPackageForEntry(db, entryId);
 
-  const taxed = (net: Prisma.Decimal) => {
-    const t = lineTax(net, rule);
+  // A row's own terms (2026-12-10): its service charge waived, or the row free of charge. GST always.
+  const taxed = (net: Prisma.Decimal, serviceChargeApplies = true) => {
+    const t = lineTax(net, { ...rule, serviceChargeApplies: rule.serviceChargeApplies && serviceChargeApplies });
     return { net: net.toFixed(2), serviceCharge: t.serviceCharge.toFixed(2), gst: t.gst.toFixed(2), total: net.add(t.serviceCharge).add(t.gst).toFixed(2), _n: net, _sc: t.serviceCharge, _g: t.gst };
   };
   const dates = [...new Set(e.spaceAllocations.map((a) => ymdUtc(a.eventDate!)))].sort();
@@ -571,13 +616,14 @@ export async function eventFigures(db: Db, entryId: string) {
       .map((a) => {
         const inPackage = dayPackageCoversHall(e.eventProgrammeLines, includesHall, date);
         const units = a.hireKind === HallHireKind.HOURLY ? new Prisma.Decimal(a.hours ?? 0) : new Prisma.Decimal(1);
-        const amount = inPackage ? ZERO : round2((a.rate ?? ZERO).mul(units));
-        const f = taxed(amount);
+        const amount = inPackage || a.isFoc ? ZERO : round2((a.rate ?? ZERO).mul(units));
+        const f = taxed(amount, a.serviceChargeApplies);
         net = net.add(f._n); sc = sc.add(f._sc); gst = gst.add(f._g);
         return {
           allocationId: a.id, spaceId: a.spaceId, hall: a.space.name, capacity: a.space.capacity, hireKind: a.hireKind, startTime: a.startTime, endTime: a.endTime,
           hours: a.hours?.toFixed(2) ?? null, units: units.toFixed(2), people: a.people, setupStyle: a.setupStyle, state: a.state,
           rate: (a.rate ?? ZERO).toFixed(2), rateTyped: a.rateTyped, inDayPackage: inPackage, posted: !!a.postedAt,
+          serviceChargeApplies: a.serviceChargeApplies, isFoc: a.isFoc,
           net: f.net, serviceCharge: f.serviceCharge, gst: f.gst, total: f.total,
         };
       });
@@ -585,8 +631,8 @@ export async function eventFigures(db: Db, entryId: string) {
       .filter((l) => ymdUtc(l.eventDate) === d)
       .map((l) => {
         const qty = billedCount(l);
-        const amount = round2(l.rate.mul(qty));
-        const f = taxed(amount);
+        const amount = l.isFoc ? ZERO : round2(l.rate.mul(qty));
+        const f = taxed(amount, l.serviceChargeApplies);
         net = net.add(f._n); sc = sc.add(f._sc); gst = gst.add(f._g);
         const info = l.cateringItemId ? itemInfo.get(l.cateringItemId) : undefined;
         return {
@@ -594,6 +640,7 @@ export async function eventFigures(db: Db, entryId: string) {
           description: info?.description ?? null, covers: info?.covers ?? [],
           expected: l.expected, finalCount: l.finalCount, served: l.served, billed: qty, rate: l.rate.toFixed(2), rateTyped: l.rateTyped, notes: l.notes,
           posted: !!l.postedAt, net: f.net, serviceCharge: f.serviceCharge, gst: f.gst, total: f.total,
+          serviceChargeApplies: l.serviceChargeApplies, isFoc: l.isFoc,
         };
       });
     const dayNet = [...halls.map((h) => new Prisma.Decimal(h.net)), ...lines.map((l) => new Prisma.Decimal(l.net))].reduce((s, x) => s.add(x), ZERO);

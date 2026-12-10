@@ -1700,6 +1700,10 @@ model SpaceAllocation {
   /// typed on the booking (rateTyped). A day covered by a day package with the hall in it is 0.
   rate              Decimal?      @db.Decimal(10, 2)
   rateTyped         Boolean       @default(false)
+  /// The hire's service charge waived (false), and the hire free of charge (isFoc) — an event row's
+  /// own terms, as a room's on the negotiation table (2026-12-10). GST is always charged.
+  serviceChargeApplies Boolean  @default(true)
+  isFoc                Boolean  @default(false)
   /// Set once the hire is on the bill (the night audit or the desk's post for that day).
   postedFolioLineId String?       @unique
   postedAt          DateTime?
@@ -5009,6 +5013,10 @@ model EventProgrammeLine {
   /// A rate typed on the booking keeps its price; otherwise it follows the price list until the
   /// event is quoted.
   rateTyped         Boolean          @default(false)
+  /// The line's service charge waived (false), and the line free of charge (isFoc), as a room's on
+  /// the negotiation table (2026-12-10). GST is always charged.
+  serviceChargeApplies Boolean     @default(true)
+  isFoc                Boolean     @default(false)
   notes             String?
   sortOrder         Int              @default(0)
   postedFolioLineId String?          @unique

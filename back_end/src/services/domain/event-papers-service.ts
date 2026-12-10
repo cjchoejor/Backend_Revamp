@@ -71,8 +71,9 @@ export async function makeEventQuotation(prisma: PrismaClient, actor: Actor, ent
   const rule = await eventTaxRule(prisma);
   const perUnit: Terms["perUnit"] = {};
   for (const d of figures.days) {
-    for (const h of d.halls) perUnit[h.allocationId] = withTaxFigures(h.rate, rule);
-    for (const l of d.lines) perUnit[l.id] = withTaxFigures(l.rate, rule);
+    // Each row's own terms (2026-12-10): a waived service charge shows none.
+    for (const h of d.halls) perUnit[h.allocationId] = withTaxFigures(h.rate, { ...rule, serviceChargeApplies: rule.serviceChargeApplies && h.serviceChargeApplies !== false });
+    for (const l of d.lines) perUnit[l.id] = withTaxFigures(l.rate, { ...rule, serviceChargeApplies: rule.serviceChargeApplies && l.serviceChargeApplies !== false });
   }
   return prisma.$transaction(async (tx) => {
     const e = await loadEvent(tx, entryId);
@@ -126,9 +127,9 @@ async function quotationPaper(prisma: PrismaClient, q: { id: string; entryId: st
           detail: `${h.startTime}–${h.endTime}${h.setupStyle ? ` · ${h.setupStyle}` : ""}${h.inDayPackage ? " · in the day package" : ""}`,
           per: HIRE_PER[h.hireKind ?? ""] ?? "",
           qty: h.hireKind === "HOURLY" ? Number(h.units).toString() : "1",
-          rate: Number(h.rate) === 0 ? "Free" : formatMoney(h.rate),
-          withSc: Number(h.rate) === 0 ? "—" : formatMoney(terms.perUnit[h.allocationId]?.withServiceCharge),
-          withGst: Number(h.rate) === 0 ? "—" : formatMoney(terms.perUnit[h.allocationId]?.withGst),
+          rate: h.isFoc ? "Free of charge" : Number(h.rate) === 0 ? "Free" : formatMoney(h.rate),
+          withSc: h.isFoc || Number(h.rate) === 0 ? "—" : formatMoney(terms.perUnit[h.allocationId]?.withServiceCharge),
+          withGst: h.isFoc || Number(h.rate) === 0 ? "—" : formatMoney(terms.perUnit[h.allocationId]?.withGst),
           amount: Number(h.net) === 0 ? "—" : formatMoney(h.net),
         })),
         ...d.lines.map((l) => ({
@@ -136,10 +137,10 @@ async function quotationPaper(prisma: PrismaClient, q: { id: string; entryId: st
           detail: l.kind === "DAY_PACKAGE" ? (l.covers.join(", ") || null) : l.forWhom,
           per: l.unit === "PER_PIECE" ? "piece" : "head",
           qty: String(l.billed),
-          rate: formatMoney(l.rate),
-          withSc: formatMoney(terms.perUnit[l.id]?.withServiceCharge),
-          withGst: formatMoney(terms.perUnit[l.id]?.withGst),
-          amount: formatMoney(l.net),
+          rate: l.isFoc ? "Free of charge" : formatMoney(l.rate),
+          withSc: l.isFoc ? "—" : formatMoney(terms.perUnit[l.id]?.withServiceCharge),
+          withGst: l.isFoc ? "—" : formatMoney(terms.perUnit[l.id]?.withGst),
+          amount: l.isFoc ? "—" : formatMoney(l.net),
         })),
       ],
     })),

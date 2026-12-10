@@ -962,15 +962,16 @@ async function main() {
 
   // A24 (2026-12-10, events and catering): every part of an event day marked posted is on its bill
   // once, at the figure its own numbers give — a hall at its rate × its units, a programme line at
-  // max(number promised, number served) × its rate — with its service charge and GST; and an event
-  // past Stay has every day of its halls on the bill. Tests the facts, not the posting code.
+  // max(number promised, number served) × its rate, nothing for a row free of charge — with its
+  // service charge (none where the row waived it) and GST; and an event past Stay has every day of
+  // its halls on the bill. Tests the facts, not the posting code.
   {
     const allocs = await prisma.spaceAllocation.findMany({
       where: { postedAt: { not: null }, entry: { kind: "EVENT" } },
       include: { space: { select: { name: true } }, entry: { select: { id: true, eventProgrammeLines: { select: { eventDate: true, kind: true, cateringItem: { select: { includesHall: true } } } } } } },
     });
     const lines = await prisma.eventProgrammeLine.findMany({ where: { postedAt: { not: null } } });
-    const checkPosted = async (tag: string, folioLineId: string | null, expected: Prisma.Decimal) => {
+    const checkPosted = async (tag: string, folioLineId: string | null, expected: Prisma.Decimal, serviceChargeApplies = true) => {
       if (!folioLineId) {
         if (expected.gt(0)) add("CRITICAL", "A24_EVENT_POSTING", tag, `marked posted with nothing on the bill, but it comes to ${money(expected)}`);
         return;
@@ -984,7 +985,7 @@ async function main() {
       });
       const sc = sumMoney(comps.filter((c) => c.description.startsWith(SERVICE_CHARGE_DESCRIPTION_PREFIX)).map((c) => c.amount));
       const gst = sumMoney(comps.filter((c) => c.description.startsWith(GST_DESCRIPTION_PREFIX)).map((c) => c.amount));
-      const wantSc = D(l.amount).mul(scRate).toDecimalPlaces(2);
+      const wantSc = serviceChargeApplies ? D(l.amount).mul(scRate).toDecimalPlaces(2) : D(0);
       const wantGst = D(l.amount).add(wantSc).mul(gstRate).toDecimalPlaces(2);
       if (!sc.eq(wantSc) || !gst.eq(wantGst)) add("CRITICAL", "A24_EVENT_POSTING", tag, `service charge ${money(sc)} and GST ${money(gst)} on the bill; ${money(wantSc)} and ${money(wantGst)} due on ${money(D(l.amount))}`);
     };
@@ -992,12 +993,12 @@ async function main() {
       const day = a.eventDate ? a.eventDate.toISOString().slice(0, 10) : "?";
       const inPackage = a.entry.eventProgrammeLines.some((x) => x.eventDate.getTime() === a.eventDate?.getTime() && x.kind === "DAY_PACKAGE" && x.cateringItem?.includesHall);
       const units = a.hireKind === "HOURLY" ? D(a.hours ?? 0) : D(1);
-      const expected = inPackage ? D(0) : D(a.rate ?? 0).mul(units).toDecimalPlaces(2);
-      await checkPosted(`${a.entryId} ${a.space.name} ${day}`, a.postedFolioLineId, expected);
+      const expected = inPackage || a.isFoc ? D(0) : D(a.rate ?? 0).mul(units).toDecimalPlaces(2);
+      await checkPosted(`${a.entryId} ${a.space.name} ${day}`, a.postedFolioLineId, expected, a.serviceChargeApplies);
     }
     for (const l of lines) {
       const qty = Math.max(l.finalCount ?? l.expected, l.served ?? 0);
-      await checkPosted(`${l.entryId} ${l.name} ${l.eventDate.toISOString().slice(0, 10)}`, l.postedFolioLineId, D(l.rate).mul(qty).toDecimalPlaces(2));
+      await checkPosted(`${l.entryId} ${l.name} ${l.eventDate.toISOString().slice(0, 10)}`, l.postedFolioLineId, l.isFoc ? D(0) : D(l.rate).mul(qty).toDecimalPlaces(2), l.serviceChargeApplies);
     }
     const pastStay = await prisma.spaceAllocation.findMany({
       where: { postedAt: null, state: { not: "RELEASED" }, entry: { kind: "EVENT", currentStage: { in: ["S8", "S9"] }, status: { notIn: ["CANCELLED", "EXPIRED"] } } },

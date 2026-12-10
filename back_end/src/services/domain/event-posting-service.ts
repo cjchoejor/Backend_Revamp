@@ -59,7 +59,7 @@ export async function postEventDay(prisma: PrismaClient, actor: Actor, entryId: 
     // Descriptions already on this bill for this day — a companion finds its charge by its words.
     for (const l of await tx.folioLine.findMany({ where: { folioId, chargeDate: date }, select: { description: true } })) usedDescriptions.add(l.description);
 
-    const writeLine = async (lineType: FolioLineType, description: string, amount: Prisma.Decimal, spaceId: string | null) => {
+    const writeLine = async (lineType: FolioLineType, description: string, amount: Prisma.Decimal, spaceId: string | null, serviceCharge = true) => {
       const line = await tx.folioLine.create({
         data: {
           id: await allocateFolioLineId(tx, folioId), folioId, lineType, description, amount, currency: "BTN", chargeDate: date,
@@ -69,6 +69,8 @@ export async function postEventDay(prisma: PrismaClient, actor: Actor, entryId: 
       await postChargeTaxCompanionsTx(tx, {
         folioId, baseAmount: Number(amount.toFixed(2)), description, currency: "BTN", chargeDate: date, stage: Stage.S7,
         actorId: actor.actorId, billingModel, spaceId,
+        // The row's own terms (2026-12-10): its service charge waived; GST always.
+        serviceCharge,
       });
       return line;
     };
@@ -77,25 +79,25 @@ export async function postEventDay(prisma: PrismaClient, actor: Actor, entryId: 
     for (const a of e.spaceAllocations) {
       if (a.postedAt) continue;
       const units = a.hireKind === HallHireKind.HOURLY ? new Prisma.Decimal(a.hours ?? 0) : new Prisma.Decimal(1);
-      const amount = packageHasHall ? new Prisma.Decimal(0) : round2((a.rate ?? new Prisma.Decimal(0)).mul(units));
+      const amount = packageHasHall || a.isFoc ? new Prisma.Decimal(0) : round2((a.rate ?? new Prisma.Decimal(0)).mul(units));
       const what = `${a.space.name} hire · ${a.hireKind ? HIRE[a.hireKind] : ""} ${a.startTime}–${a.endTime}${a.hireKind === HallHireKind.HOURLY ? ` (${units.toFixed(2)} h)` : ""}`.replace(/\s+/g, " ");
       let lineId: string | null = null;
-      if (amount.gt(0)) lineId = (await writeLine(FolioLineType.SERVICE, unique(what), amount, a.spaceId)).id;
+      if (amount.gt(0)) lineId = (await writeLine(FolioLineType.SERVICE, unique(what), amount, a.spaceId, a.serviceChargeApplies)).id;
       const marked = await tx.spaceAllocation.updateMany({ where: { id: a.id, postedAt: null }, data: { postedAt: now, postedFolioLineId: lineId } });
       if (marked.count !== 1) throw new ValidationError("This day was put on the bill on another screen — read the bill again");
-      posted.push({ what: amount.gt(0) ? what : `${what} — ${packageHasHall ? "in the day package" : "free"}`, amount: amount.toFixed(2), lineId });
+      posted.push({ what: amount.gt(0) ? what : `${what} — ${packageHasHall ? "in the day package" : a.isFoc ? "free of charge" : "free"}`, amount: amount.toFixed(2), lineId });
     }
     const daySpace = e.spaceAllocations[0]?.spaceId ?? null;
     for (const l of e.eventProgrammeLines) {
       if (l.postedAt) continue;
       const qty = billedCount(l);
-      const amount = round2(l.rate.mul(qty));
+      const amount = l.isFoc ? new Prisma.Decimal(0) : round2(l.rate.mul(qty));
       const what = `${l.time ? `${l.time} ` : ""}${l.name} × ${qty}`;
       let lineId: string | null = null;
-      if (amount.gt(0)) lineId = (await writeLine(folioLineTypeFor(l.kind) as FolioLineType, unique(what), amount, daySpace)).id;
+      if (amount.gt(0)) lineId = (await writeLine(folioLineTypeFor(l.kind) as FolioLineType, unique(what), amount, daySpace, l.serviceChargeApplies)).id;
       const marked = await tx.eventProgrammeLine.updateMany({ where: { id: l.id, postedAt: null }, data: { postedAt: now, postedFolioLineId: lineId } });
       if (marked.count !== 1) throw new ValidationError("This day was put on the bill on another screen — read the bill again");
-      posted.push({ what, amount: amount.toFixed(2), lineId });
+      posted.push({ what: l.isFoc ? `${what} — free of charge` : what, amount: amount.toFixed(2), lineId });
     }
     await recomputeFolioOutstandingBalance(tx, folioId);
     await tx.entry.update({ where: { id: entryId }, data: { version: { increment: 1 } } });

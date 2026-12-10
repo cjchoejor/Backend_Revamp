@@ -77,7 +77,8 @@ export function renderEventQuotationHtml(p: EventQuotationPaper): string {
     row(p.totals.serviceChargeLabel, p.totals.serviceCharge),
     row(p.totals.gstLabel, p.totals.gst),
     row("Total", `Nu ${p.totals.total}`, { total: true, boldValue: true }),
-    note("Meals and refreshments are billed at the number given as final, more if more are served. Rates are per head unless said otherwise."),
+    // One count a line since 2026-12-10: the bill takes the number as it stands on the day.
+    note("Meals and refreshments are billed at the numbers served on the day. Rates are per head unless said otherwise."),
     footer([p.number, p.bookingRef, "E&OE"]),
   ].join("\n");
   return renderDocumentPage({ documentTitle: `Quotation ${p.number}`, family: "commercial", body });
