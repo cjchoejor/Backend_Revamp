@@ -185,7 +185,8 @@ eventsRouter.post("/entries/:id/event/lines/copy-day", L1, validateBody(z.object
 eventsRouter.post(
   "/entries/:id/event/final-numbers",
   L1,
-  validateBody(z.object({ lines: z.array(z.object({ id: z.string().trim().min(1), finalCount: z.number().int().min(0) })).min(1, "Give at least one number") })),
+  // The numbers may be marked final as they stand (2026-12-10): the desk keeps one count a line, How many.
+  validateBody(z.object({ lines: z.array(z.object({ id: z.string().trim().min(1), finalCount: z.number().int().min(0) })).default([]) })),
   async (req, res, next) => {
     try { res.json(await ev.giveFinalNumbers(prisma, actorOf(req), String(req.params.id), req.body.lines)); } catch (e) { next(e); }
   },

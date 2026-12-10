@@ -633,7 +633,12 @@ export async function finalNumbersDueAt(db: Db, e: { eventBooking: { finalNumber
 }
 
 /** The final numbers given: each line's number, and when and by whom. */
-export async function giveFinalNumbers(prisma: PrismaClient, actor: Actor, entryId: string, lines: Array<{ id: string; finalCount: number }>) {
+/**
+ * The final numbers given (SIG: the event's numbers by the time the hotel sets). Since 2026-12-10 the
+ * desk keeps one count a line — How many — and marks them final as they stand (`lines` empty); a
+ * count sent here is still recorded as the line's final number, for callers that send one.
+ */
+export async function giveFinalNumbers(prisma: PrismaClient, actor: Actor, entryId: string, lines: Array<{ id: string; finalCount: number }> = []) {
   return prisma.$transaction(async (tx) => {
     const e = await loadEvent(tx, entryId);
     assertWorkable(e);
