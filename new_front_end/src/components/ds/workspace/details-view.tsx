@@ -32,6 +32,7 @@ import { HelpHere } from "@/components/ds/help";
 import { DeskTagText } from "@/components/ds/desk-tag";
 import { GuestDetailsDialog } from "./guest-details-dialog";
 import { ApartmentAmenitiesCard } from "@/components/ds/steps/apartment-amenities";
+import { CompanyPoAsk } from "@/components/ds/steps/company-po";
 
 type Scalars = { corporateClientRef?: string | null };
 type Contact = { contactPersonName?: string | null; contactPersonPhone?: string | null };
@@ -192,9 +193,12 @@ export function DetailsView({
               </Fact>
             ) : null}
             <Fact k="Reservation">{res?.id}</Fact>
-            <Fact k="Their reference">{inq.corporateClientRef}</Fact>
             {(entry.segmentNumber ?? 1) > 1 ? <Fact k="Pass">{entry.segmentNumber}</Fact> : null}
           </Facts>
+          {/* The company's PO, recorded at any step until the booking ends (2026-12-10). */}
+          <div style={{ marginTop: 12 }}>
+            <CompanyPoAsk entry={entry} editable={!sealed} />
+          </div>
         </StepCard>
 
         <StepCard

@@ -30,6 +30,8 @@ import { Choice, DsDialog, StepCard } from "@/components/ds/steps/kit";
 import { BankFields, useBankEntry } from "@/components/ds/bank-fields";
 import { ChargesView, NotesView } from "@/components/ds/workspace/booking-tabs";
 import { HistoryView } from "@/components/ds/workspace/history-view";
+import { CompanyPoAsk } from "@/components/ds/steps/company-po";
+import { companyPoWaiting } from "@/lib/desk/company-po";
 import type { EntryDetail } from "@/types/api";
 import type { EntryBillingSummary } from "@/lib/api/entries";
 
@@ -1073,6 +1075,9 @@ function SettleCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView }) {
   const direct = ev.folio?.billingModel === "DIRECT_BILL";
   const party = entry.inquiry?.corporateAccount?.displayName ?? entry.inquiry?.travelAgent?.displayName ?? "the account";
   const settled = ev.folio && (ev.folio.state === "SETTLED" || ev.folio.state === "OUTSTANDING");
+  // The company's bill waits for its PO, or the word that they gave none (2026-12-10).
+  const owes = Number(ev.folio?.outstandingBalance ?? 0) > 0;
+  const poWaiting = owes && companyPoWaiting(entry, ev.folio?.billingModel);
   const settle = useMutation({
     mutationFn: async () => {
       const { apiRequest } = await import("@/lib/api/client");
@@ -1100,8 +1105,17 @@ function SettleCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView }) {
         direct ? (
           <div className="ev-form">
             <p className="wide">The bill goes to <b>{party}</b>: its invoice is made and kept in Documents to send.</p>
+            <div className="wide"><CompanyPoAsk entry={entry} waiting={poWaiting} /></div>
             <div className="ev-form-acts">
-              <Button kind="primary" className="go" state={settle.isPending ? "inert" : "default"} onClick={() => settle.mutate()}>Make out the bill to {party}</Button>
+              <Button
+                kind="primary"
+                className={poWaiting ? undefined : "go"}
+                state={settle.isPending || poWaiting ? "inert" : "default"}
+                reason={poWaiting ? "their PO first" : undefined}
+                onClick={() => settle.mutate()}
+              >
+                Make out the bill to {party}
+              </Button>
             </div>
           </div>
         ) : (

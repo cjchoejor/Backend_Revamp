@@ -366,7 +366,13 @@ export function TheCaller({ entry, editable }: { entry: EntryDetail; editable: b
                 ) : null}
                 {isCorp ? (
                   <div className="field">
-                    <label>Their PO or authorisation</label>
+                    <label>
+                      Their PO or authorisation
+                      <Help label="About the PO">
+                        The company&rsquo;s purchase order or approval number. It prints on their tax invoice. Leave it if they have none
+                        yet — it is asked before their bill.
+                      </Help>
+                    </label>
                     <input className="input" readOnly={!editable} value={d.ref} maxLength={200} placeholder="none given" onChange={(e) => set({ ref: e.target.value })} />
                   </div>
                 ) : null}

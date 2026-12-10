@@ -11,6 +11,7 @@
  * it renders "—" and the fix belongs in the backend, not here — the production frontend consumes
  * the same endpoints and must not have to re-derive it.
  */
+import { companyNameOf, companyPoAnswered, companyPoAsked, isCompanyShare } from "./company-po";
 import type { EntryDetail, PaymentStatusSummary, QuotationSummary } from "@/types/api";
 import { DESK_STEPS, nightsBetween, stepForStage, type DeskStep } from "./model";
 
@@ -810,6 +811,11 @@ export function s8Readiness(
     },
     inspectionLine,
     ...(opts.damage?.any ? [{ label: "Damage answered", met: opts.damage.unanswered.length === 0, card: "damage" } as Precondition] : []),
+    // The company's bill waits for its PO, or the word that they gave none (2026-12-10) — listed only
+    // while the bill is open and owes, as the backend asks it (enforceCompanyPoAnsweredForBill).
+    ...(folioOpenAndOwes(folio) && companyPoAsked(entry) && isCompanyShare(folio?.billingModel)
+      ? [{ label: `${companyNameOf(entry)}'s PO, or that they gave none`, met: companyPoAnswered(entry), card: "settle" } as Precondition]
+      : []),
     // A written-off folio owes nothing and leaves Check-out too (Policy 33, 2026-10-12).
     { label: "Folio settled", met: folio?.state === "SETTLED" || folio?.state === "OUTSTANDING" || folio?.state === "WRITTEN_OFF", card: "settle" },
     {
@@ -822,6 +828,13 @@ export function s8Readiness(
     ...(opts.ids ? [{ label: "ID documents collected, or the GM's word", met: opts.ids.met } as Precondition] : []),
     { label: "No open disputes", met: openDisputes.length === 0 },
   ];
+}
+
+/** The bill is still open and something is owed on it — a comparison with the server's figure only. */
+function folioOpenAndOwes(folio: EntryDetail["folio"] | null | undefined): boolean {
+  if (!folio) return false;
+  if (folio.state === "SETTLED" || folio.state === "OUTSTANDING" || folio.state === "WRITTEN_OFF") return false;
+  return Number(folio.outstandingBalance ?? 0) > 0;
 }
 
 export function canProgressS8(entry: EntryDetail, opts: Parameters<typeof s8Readiness>[1] = {}): boolean {

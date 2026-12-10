@@ -78,6 +78,8 @@ import {
 } from "./kit";
 import { BillFigures, BillLines } from "./s8-checkout";
 import { TaxInvoiceSendDialog } from "./tax-invoice-send";
+import { CompanyPoAsk } from "./company-po";
+import { companyPoAsked, companyPoWaiting, isCompanyShare } from "@/lib/desk/company-po";
 import {
   BillByPart,
   DisputesCard,
@@ -875,6 +877,9 @@ function IssueTaxInvoice({ entry, open, onDone, hasOne }: { entry: EntryDetail; 
   const issueSend = useIssueAndSend(entry, "final-v1");
   const [sendTo, setSendTo] = useSendTo(entry);
   const replyAsked = useReplyAsked(entry.id, "FINAL_INVOICE");
+  // The company's tax invoice waits for its PO, or the word that they gave none (2026-12-10).
+  const toCompany = isCompanyShare(entry.folio?.billingModel) && companyPoAsked(entry);
+  const poWaiting = toCompany && companyPoWaiting(entry, entry.folio?.billingModel);
   return (
     <DsDialog
       open={open}
@@ -885,7 +890,14 @@ function IssueTaxInvoice({ entry, open, onDone, hasOne }: { entry: EntryDetail; 
       footer={
         <>
           <NotNow onClick={onDone} busy={issueSend.isPending} />
-          <Button className="go" icon="lock" state={issueSend.isPending ? "working" : "default"} workingLabel="Issuing…" onClick={() => issueSend.mutate(sendTo, { onSettled: onDone })}>
+          <Button
+            className={poWaiting ? undefined : "go"}
+            icon="lock"
+            state={issueSend.isPending ? "working" : poWaiting ? "inert" : "default"}
+            reason={poWaiting ? "their PO first" : undefined}
+            workingLabel="Issuing…"
+            onClick={() => issueSend.mutate(sendTo, { onSettled: onDone })}
+          >
             Issue and send
           </Button>
         </>
@@ -898,6 +910,11 @@ function IssueTaxInvoice({ entry, open, onDone, hasOne }: { entry: EntryDetail; 
         <li>It is emailed straight away{replyAsked ? ", and their answer is waited for like any paper" : ""}.</li>
         <li>An invoice sent before stays exactly as it was — that is the file they received.</li>
       </ul>
+      {toCompany ? (
+        <div style={{ marginTop: 10 }}>
+          <CompanyPoAsk entry={entry} waiting={poWaiting} />
+        </div>
+      ) : null}
       <div className="form2" style={{ marginTop: 10 }}>
         <SendToField entry={entry} value={sendTo} onChange={setSendTo} />
       </div>

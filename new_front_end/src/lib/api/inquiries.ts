@@ -135,7 +135,7 @@ export async function createInquiry(
 export async function captureCorporateContext(
   session: Session,
   inquiryId: string,
-  body: { corporateClientRef: string; corporateCoordinator: string },
+  body: { corporateClientRef?: string | null; corporateCoordinator: string },
 ) {
   return apiRequest<InquiryListItem>(`/api/inquiries/${inquiryId}/corporate-context`, {
     method: "PATCH",

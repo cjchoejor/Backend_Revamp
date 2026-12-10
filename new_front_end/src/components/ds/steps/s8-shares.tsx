@@ -24,6 +24,8 @@ import type { EntryDetail } from "@/types/api";
 import { DsDialog, Live, NotSentChip, atLeast, toastRefusal, useRefreshEntry, words } from "./kit";
 import { ledgerKey, useBookedBy } from "./s8-parts";
 import { TaxInvoiceSendDialog } from "./tax-invoice-send";
+import { CompanyPoAsk } from "./company-po";
+import { companyPoWaiting, isCompanyShare } from "@/lib/desk/company-po";
 import { useUnansweredDamage } from "./damage-card";
 import { Help } from "@/components/ds/help";
 import { ReqMark } from "./new-inquiry-parts";
@@ -248,11 +250,15 @@ function ShareRow({
   const bank = useBankEntry();
   const bankWait = takesMoney ? bank.missing(method) : null;
   const damage = useUnansweredDamage(entry);
+  // The company's bill waits for its PO, or the word that they gave none (2026-12-10).
+  const poWaiting = owes > 0 && companyPoWaiting(entry, share.billingModel);
 
   const reason = !live
     ? "only while the booking is at Check-out"
     : damage.unanswered.length
       ? `answer the damage found in ${damage.unanswered.length > 1 ? `Rooms ${damage.unanswered.join(", ")}` : `Room ${damage.unanswered[0]}`} first`
+      : poWaiting
+      ? "their PO first"
       : partialLocked
       ? "a part-payment needs the FOM or a credit extension"
       : method === "VOUCHER" && !voucherValid
@@ -380,6 +386,11 @@ function ShareRow({
             )}
           </div>
           {takesMoney ? <BankFields entry={bank} method={method} /> : null}
+          {isCompanyShare(share.billingModel) ? (
+            <div style={{ marginTop: 10 }}>
+              <CompanyPoAsk entry={entry} waiting={poWaiting} />
+            </div>
+          ) : null}
           {partialLocked ? (
             <div style={{ marginTop: 10 }}>
               <Refusal

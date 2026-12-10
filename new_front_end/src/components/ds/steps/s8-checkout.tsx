@@ -107,6 +107,8 @@ import {
   type SettleMethod,
 } from "./s8-shares";
 import { Help } from "@/components/ds/help";
+import { CompanyPoAsk } from "./company-po";
+import { companyPoWaiting, isCompanyShare } from "@/lib/desk/company-po";
 import { PayLaterNote } from "./s6-balance";
 import { CorrectionDialog, CreditNoteDialog, PostChargeDialog } from "./s7-folio";
 
@@ -1019,10 +1021,14 @@ function HowSettled({
         : typed > balanceNum + 0.004
           ? `more than the ${money(balance, cur)} still owed`
           : undefined;
+  // The company's bill waits for its PO, or the word that they gave none (2026-12-10).
+  const poWaiting = !paidInFull && balanceNum > 0 && companyPoWaiting(entry, folio?.billingModel);
   const settleReason = !folioLive
     ? "the bill must be live to settle"
     : damageWhy
       ? damageWhy
+      : poWaiting
+      ? "their PO first"
       : partialLocked
       ? "a part-payment needs the FOM or a credit extension"
       : !folio?.billingModel
@@ -1326,6 +1332,11 @@ function HowSettled({
             ) : null}
               </>
             )}
+            {!paidInFull && isCompanyShare(folio?.billingModel) ? (
+              <div style={{ marginTop: 10 }}>
+                <CompanyPoAsk entry={entry} waiting={poWaiting} />
+              </div>
+            ) : null}
             {!paidInFull ? (
               <LeaveOwingStatus entry={entry} standing={leaveOwing.data} cur={cur} tz={tz} live={live} fom={fom} guest={guest} onDecided={refresh} />
             ) : null}

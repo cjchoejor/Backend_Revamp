@@ -768,6 +768,8 @@ export type EntryDetail = EntryListItem & {
     /** Every package chosen, the primary first (2026-11-13). */
     ratePackageIds?: string[] | null;
     corporateClientRef?: string | null;
+    /** The company gave no PO (2026-12-10) — the PO is asked before the company's bill, not at Inquiry. */
+    corporateClientRefNoneAt?: string | null;
     /** Every contact person on the enquiry, first one first (2026-11-05). Null on one from before. */
     partyContacts?: Array<{ title?: string | null; name: string; phone?: string | null; email?: string | null }> | null;
     guestProfileId?: string | null;

@@ -16,6 +16,8 @@ import { usePhoneRules } from "@/hooks/use-phone-rules";
 import { problemOfPhone } from "@/lib/ds/phone";
 import { PhoneField } from "@/components/ds/phone-field";
 import { issueFinalInvoice } from "@/lib/api/checkout";
+import { companyPoAsked, companyPoWaiting, companyPoWords, isCompanyShare } from "@/lib/desk/company-po";
+import { CompanyPoAsk } from "./company-po";
 import { dispatchInvoice } from "@/lib/api/reservation-setup";
 import { openInvoicePdf, saveInvoicePdf } from "@/lib/api/documents";
 import type { EntryDetail, InvoiceSummary } from "@/types/api";
@@ -76,7 +78,10 @@ export function TaxInvoiceSendDialog({
   const typed = to.trim();
   const emailish = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(typed);
   const numberBad = channel === "WHATSAPP" ? problemOfPhone(phoneRules, typed) : null;
-  const ok = channel === "HAND" ? true : channel === "WHATSAPP" ? typed.length > 0 && !numberBad : emailish;
+  // Issuing the company's tax invoice waits for its PO, or the word that they gave none (2026-12-10).
+  const issuingToCompany = !target && !roomGuest && isCompanyShare(entry.folio?.billingModel) && companyPoAsked(entry);
+  const poWaiting = issuingToCompany && companyPoWaiting(entry, entry.folio?.billingModel);
+  const ok = !poWaiting && (channel === "HAND" ? true : channel === "WHATSAPP" ? typed.length > 0 && !numberBad : emailish);
   const send = useMutation({
     mutationFn: async () => {
       let id = target?.id ?? null;
@@ -115,7 +120,7 @@ export function TaxInvoiceSendDialog({
   });
   const paper: PaperRef = target
     ? { kind: "invoice", id: target.id, label: `Tax invoice ${invoiceLabel(target)}`, issued: true, invoiceType: "FINAL" }
-    : { kind: "folio", entryId: entry.id, doc: "tax-invoice", label: "Tax invoice · not issued yet", refreshKey: `${entry.updatedAt}|${index.data?.asAt ?? ""}` };
+    : { kind: "folio", entryId: entry.id, doc: "tax-invoice", label: "Tax invoice · not issued yet", refreshKey: `${entry.updatedAt}|${index.data?.asAt ?? ""}|${companyPoWords(entry) ?? ""}` };
   const hint = roomGuest
     ? channel === "WHATSAPP"
       ? `${roomGuest.name}'s number — send it on WhatsApp yourself; the desk records the send with this number`
@@ -165,7 +170,7 @@ export function TaxInvoiceSendDialog({
             className="go"
             icon={target ? "send" : "lock"}
             state={send.isPending ? "working" : ok ? "default" : "inert"}
-            title={ok ? undefined : channel === "WHATSAPP" ? (numberBad ?? "put in the WhatsApp number") : "type an email address"}
+            title={ok ? undefined : poWaiting ? "their PO first" : channel === "WHATSAPP" ? (numberBad ?? "put in the WhatsApp number") : "type an email address"}
             workingLabel={target ? "Sending…" : "Issuing…"}
             onClick={() => send.mutate()}
           >
@@ -180,6 +185,7 @@ export function TaxInvoiceSendDialog({
           receive.
         </p>
       ) : null}
+      {issuingToCompany ? <CompanyPoAsk entry={entry} waiting={poWaiting} /> : null}
       <div className="field">
         <label>Send via</label>
         <Choice

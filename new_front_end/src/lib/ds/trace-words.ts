@@ -166,6 +166,7 @@ const WORDS: Record<string, string> = {
   "GUEST_PROFILE.DETAILS_CORRECTED": "Guest's details changed",
   "CHECK_IN.AGE_MISMATCH_ACCEPTED": "Checked in with dates of birth that do not fit their rows",
   "INQUIRY.DESK_TAG_SET": "Tag changed",
+  "INQUIRY.COMPANY_PO_SET": "Company's PO recorded",
   "INQUIRY.SPECIAL_PREFERENCE_UPDATED": "Preference changed",
   "PRE_ARRIVAL_TASK.COMPLETED": "Arrival task done",
   "EARLY_DEPARTURE.RECORDED": "Left early",
@@ -498,6 +499,14 @@ export function traceDetail(ev: TraceEvent, names?: Partial<HistoryNames>): stri
     if (p.via === "ANOTHER_BOOKING" && str("changedOn")) parts.push(`changed on ${str("changedOn")}`);
     if (Array.isArray(p.arrivingUpdated) && (p.arrivingUpdated as unknown[]).length) parts.push("who is arriving followed");
     return parts.join(" · ") || null;
+  }
+  // The company's PO, asked before its bill (2026-12-10).
+  if (ev.eventType === "INQUIRY.COMPANY_PO_SET") {
+    const side = (v: unknown) => {
+      const o = (v ?? {}) as { reference?: string | null; none?: boolean };
+      return o.reference ? o.reference : o.none ? "they gave none" : "not asked";
+    };
+    return `${side(p.from)} → ${side(p.to)}`;
   }
   if (ev.eventType === "INQUIRY.DESK_TAG_SET") {
     const from = str("from");

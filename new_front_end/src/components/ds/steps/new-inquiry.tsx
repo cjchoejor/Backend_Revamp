@@ -567,7 +567,9 @@ export function NewInquiryCanvas() {
       : "the caller";
 
   /* ---------------------------------------------------------------- what stops the save */
-  const corpComplete = !needsCorp || (corpRef.trim() !== "" && !!partyContact?.name?.trim());
+  // The company's PO may wait (2026-12-10, operator: "make it optional and ask before the bill") —
+  // it is asked before the company's bill. A contact person is still needed.
+  const corpComplete = !needsCorp || !!partyContact?.name?.trim();
   // An event (a hall, 2026-12-10) has no rooms: only how many people, and the day.
   const isEvent = useType === "EVENT";
   const partyOk = isEvent
@@ -609,7 +611,7 @@ export function NewInquiryCanvas() {
   if (!partyKind && phoneBad) saveBlockers.push(`the phone: ${phoneBad}`);
   if (arrivingBad) saveBlockers.push(`who is arriving: ${arrivingBad}`);
   if (!partyKind && emailBad) saveBlockers.push("an email address that reads as one — or leave it empty");
-  if (!corpComplete) saveBlockers.push("the company's reference and a contact person");
+  if (!corpComplete) saveBlockers.push("a contact person at the company");
   if (!partyOk && partyHow) saveBlockers.push(partyHow);
   if (dateProblem) saveBlockers.push(dateProblem);
   if (aptCountProblem) saveBlockers.push(aptCountProblem);
@@ -680,7 +682,7 @@ export function NewInquiryCanvas() {
       }
       if (needsCorp) {
         await captureCorporateContext(session, inquiryId, {
-          corporateClientRef: corpRef.trim(),
+          corporateClientRef: corpRef.trim() || null,
           // For a company the contact person IS the coordinator — named once, not twice.
           corporateCoordinator: partyContact?.name?.trim() ?? "",
         });
@@ -761,7 +763,7 @@ export function NewInquiryCanvas() {
   const flowItems = numberFlow([
     { label: guestLineLabel, met: guestOk, card: "caller" },
     { label: "Use type", met: !!useType, card: "caller" },
-    ...(needsCorp ? [{ label: "The company's reference", met: corpComplete, card: "caller" }] : []),
+    ...(needsCorp ? [{ label: "A contact person at the company", met: corpComplete, card: "caller" }] : []),
     { label: "Dates set", met: datesSet && !dateProblem, card: "stay" },
     { label: isApartment ? "Guests, how many apartments, and how they are let" : "Rooms and guests set", met: roomsGuestsSet, card: "stay" },
   ], { bySection: true });
@@ -904,7 +906,10 @@ export function NewInquiryCanvas() {
                               <div className="field">
                                 <label>
                                   Their PO or authorisation
-                                  <Help label="About the PO">The company is billed on it.</Help>
+                                  <Help label="About the PO">
+                                    The company&rsquo;s purchase order or approval number. It prints on their tax invoice. Leave it if they have none
+                                    yet — it is asked before their bill.
+                                  </Help>
                                 </label>
                                 {(party.contractRefs ?? []).length > 0 ? (
                                   <select className="input" value={corpRef} onChange={(e) => setCorpRef(e.target.value)}>
@@ -918,7 +923,6 @@ export function NewInquiryCanvas() {
                                 ) : (
                                   <input className="input" value={corpRef} placeholder="PO, account or authorisation" onChange={(e) => setCorpRef(e.target.value)} />
                                 )}
-                                {corpRef.trim() ? null : <span className="hint warn-ink">needed</span>}
                               </div>
                             ) : null}
                           </div>
