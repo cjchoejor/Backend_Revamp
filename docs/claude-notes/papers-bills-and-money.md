@@ -38,6 +38,7 @@ When you change this area, add the new entry **here**, under the right part, and
 - Still owed after the stay has Open bills' columns (same day, operator: "this needs column names like in open bills")
 - A room's own tax invoice, made out to the guest staying in it (2026-12-03, operator: "customers … ask for different invoice per room … with the guest name directed to the person staying in that room").
 - …the booking's draft names whose it is; an issued invoice emailed again and saved as a PDF as often as asked (same day).
+- The company's PO is asked before its bill, no longer at Inquiry (2026-12-10, operator: "make it optional and ask before the bill").
 
 ---
 
@@ -233,4 +234,27 @@ Each renders on-demand if the artifact hasn't been stored yet (internal preview 
 - **The kind of a correction — left as it is, by design.** A correction adjusts the charge picked, so it stays that charge's kind: its taxes, its payer's share, its room tab and the settle check depend on it. The hotel's "food" went on a room night because a correction was used to add a new charge; the correction box now says so when a room charge is raised ("This raises a room charge, and it stays a room charge on the bill and the tax invoice. To charge food or anything else, post it as its own charge."). **Open for the operator**: Post a charge has no "room" kind (food, service, other), which is likely why a correction was used for "additional room charge" money.
 - **The money audit (A6) tied each tax line to its night.** Every night of a stay is worded alike, so a corrected night on a multi-night stay summed every night's taxes against one night and warned on a correct bill; the charge's own taxes are now matched by its date, a correction's by its date and its own posting (within 5 s). Proved: 0 warnings on dev2; a wrong service charge on a correction put in by hand raised A6 (and the balance check) and cleared when put back.
 - **Verified** on dev2 (TEST-ED-CORR-ENT, TEST-ED-DLG-ENT): the corrections over HTTP (5 of 6, the sixth a date written "7 Dec 2026" where the check expected "7 Dec"); History on the desk showing both corrections in words; the correction box warning on a raised room charge and not on a lowered one; no page errors. Money audit 0 critical, 0 warnings.
+
+### The company's PO is asked before its bill, no longer at Inquiry (2026-12-10)
+
+**Asked.** On a corporate enquiry the operator asked "what is PO" (the box "Their PO or authorisation", marked "needed"), then: **"make it optional and ask before the bill"**.
+
+**What it is.** The company's purchase order or approval number (`Inquiry.corporateClientRef`). It prints on the company's tax invoice as **"Your ref"** (`taxInvoicePartiesFromEntry`, the B1 face) and nowhere else, so it matters only to that paper. Policy 17 (SIG-S1 slice) refused to leave Inquiry without it.
+
+**What changed.**
+- **Inquiry.** Policy 17 now asks only for the company's contact person (`MISSING_CORP_COORDINATOR` stays; `MISSING_CORP_CLIENT_REF` is gone). `PATCH /inquiries/:id/corporate-context` takes the PO as optional. On the new enquiry the box no longer says "needed", Save no longer waits for it, the list item reads "A contact person at the company", and the "?" explains what a PO is.
+- **The rule** (`lib/company-po.ts`, mirrored by the desk's `lib/desk/company-po.ts`). The company's bill waits until the PO is typed **or** the desk says they gave none. "Company's bill" means the enquiry has a company and the share is not the guest's own (`GUEST_PAY` never waits). `enforceCompanyPoAnsweredForBill` is called by `initiateSettlement` (only when something is owed; a share at nil makes no bill), by `issueInvoiceAtS8` and by `issueInvoiceAtS9`. The refusal is 409 `COMPANY_PO_NOT_ASKED`: "Ask TEST Ministry of Agriculture & Livestock for their PO before their bill is made — type it, or say they gave none".
+- **"They gave none"** is an answer of its own: `Inquiry.corporateClientRefNoneAt` / `…NoneBy` (migration `20261210150000_company_po_asked_before_bill`). Typing a PO clears it, here and in the Inquiry caller section.
+- **`POST /api/entries/:id/company-po`** `{reference}` or `{none: true}` (L1, at any step until the booking ends). It is kept on the enquiry, so one answer serves every stay and event of the trip. It writes `INQUIRY.COMPANY_PO_SET` with from → to, and History reads it as "PO: they gave none → PO/TEST/77". A tax invoice whose PDF is already made keeps the PO it printed (stored papers are write-once); the answer lists those papers (`papersKept`) and the desk says so.
+- **On the desk** (`components/ds/steps/company-po.tsx`, `CompanyPoAsk`). The box shows on the company's share at Check-out (per-share and single-payer), in the tax invoice's "Issue and send" boxes (Check-out and Closed), on the event's bill when the company pays, and on the booking's details under Numbers (changeable until the booking ends; it replaces the old "Their reference" fact). While waiting it has a red mark and a bold red line, `role="alert"`, and the Settle / Make out / Issue button is inert with "their PO first". Check-out's list carries "<company>'s PO, or that they gave none" while the bill is open and owes. The not-yet-issued invoice preview redraws when the PO changes.
+
+**Verified** (dev2).
+- `ev/p7.cjs`, 24 checks over HTTP on a company event: no PO at the enquiry; settle and issue refused with the plain message; empty, both, and over-200 answers refused; "none" lets the bill through; a PO typed later replaces "none"; the PDF prints "Your ref PO/MOAL/2026/118"; a later change names INV-20261210-0001 as kept; three History records with their words; a guest-pays share never waits; no-company and closed bookings refused.
+- 8 direct checks of Policy 17 and the bill rule.
+- `ev/p7ui.cjs` in the browser on TEST-ED-PO-ENT (two shares: the company's package Nu 4,620.00, the guest's laundry Nu 346.50) and the event ENT-20261210-0004. The box sits on the company's share only, with the red line and Settle held. "They gave none" then a typed PO, with `scrollY` unchanged on both. History, details, the event's "Make out the bill" held, the new enquiry without "needed"; no page errors.
+- Money audit before and after: 8 critical (the old A23 till chits) · 0 warnings · 2 informational. No figure moved; only whether a bill may be made yet.
+
+**Left as test data.** ENT-20261210-0001 (PO answered, invoice held), -0002 (guest paid), -0003 (cancelled), **-0004 (company event at Check-out, PO not asked — to try it)**, TEST-ED-PO-ENT (at Check-out, PO answered, not settled).
+
+**Found on the way (not changed).** `POST /folios/:id/charges` does not check `lineType` against the enum: a wrong type is a 500 rather than a plain refusal. The desk only sends valid types.
 

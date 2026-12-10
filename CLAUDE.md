@@ -324,6 +324,7 @@ These were written inside feature entries that now live in `docs/claude-notes/` 
 | `operativeRoomCompositions`, `seatPartyByComposition` | `resolveCompositionBasis`, `seatPartyRooms` (`lib/party-seating.ts`) |
 | `apartmentGroupsOf` | `apartmentGroupsFromTerms` (`lib/party-seating.ts`) |
 | `optionSelectedRoomIds` (`types/api.ts`) | `readOptionSelected` (`lib/option-selected-reader.ts`) |
+| `companyPoWaiting` (`lib/desk/company-po.ts`) | `enforceCompanyPoAnsweredForBill` (`lib/company-po.ts`) — the company's bill waits for its PO or "they gave none" (2026-12-10) |
 | `isTaxCompanion` and the fold (`components/desk/workspace/folio-lines.tsx`) | `classifyFolioLine` and the descriptions (`lib/folio-tax-lines.ts`) |
 | `lib/ds/contact-email.ts` | `cleanContactEmail` (`lib/admin/contact-list.ts`) |
 | Arrival's by-night hand-out when the plan names more than one room (`s5-rooms.tsx`) | `HAND_OUT_BY_NIGHT` (`assignRoom`) |
