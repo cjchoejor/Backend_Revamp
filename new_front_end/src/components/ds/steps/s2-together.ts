@@ -1,5 +1,6 @@
 "use client";
 
+import { roomStays } from "@/lib/ds/trip-stays";
 import { useCallback, useSyncExternalStore } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useSession } from "@/hooks/use-session";
@@ -65,7 +66,7 @@ export function tripStamp(entry: EntryDetail | null | undefined): string {
  */
 export function useStaysTogether(entry: EntryDetail | null) {
   const { session } = useSession();
-  const many = (entry?.inquiry?.entries ?? []).length > 1;
+  const many = roomStays(entry?.inquiry?.entries).length > 1;
   const q = useQuery({
     queryKey: ["trip-together", entry?.id, tripStamp(entry)],
     queryFn: () => getStaysTogether(session!, entry!.id),
@@ -88,7 +89,7 @@ export function useStaysTogether(entry: EntryDetail | null) {
   });
   const [view, setView] = useTripView(entry?.inquiry?.id);
   const others = reads.map((r) => r.data).filter((x): x is EntryDetail => !!x);
-  const all = entry?.inquiry?.entries ?? [];
+  const all = roomStays(entry?.inquiry?.entries);
   const stayNoOf = (id: string) => all.findIndex((s) => s.id === id) + 1;
   const canBeTogether = stayIds.length > 1;
   const loaded = others.length === otherIds.length;

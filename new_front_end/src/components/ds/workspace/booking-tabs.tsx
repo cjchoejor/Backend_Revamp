@@ -19,7 +19,7 @@ import { EmailsView } from "@/components/ds/workspace/booking-emails";
 import { useConversation } from "@/hooks/use-conversation";
 import { payerChoiceWord, payerPartyOf } from "@/lib/ds/payer-words";
 import { BookingRateSheet } from "@/components/ds/rate-sheet";
-import { Fragment, useState } from "react";
+import { type ReactNode, Fragment, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button, Chip, EmptyState } from "@/design-system";
@@ -107,13 +107,16 @@ export function ChargesView({
   tz,
   onPaymentHistory,
   forEvent = false,
+  eventPrice,
 }: {
   entry: EntryDetail;
   billing: EntryBillingSummary | null;
   tz: string;
   onPaymentHistory: () => void;
-  /** An event booking (2026-12-10): its price is on its own page; the bill and the money in here. */
+  /** An event booking (2026-12-10): no package tab; its price is the event's own (`eventPrice`). */
   forEvent?: boolean;
+  /** The event's price, drawn by its page from the event's own figures — The price tab on an event. */
+  eventPrice?: ReactNode;
 }) {
   const pay = usePaymentStatus(entry.id, { enabled: !!entry.folio });
   // The price as it stands — the table or the picks while nothing is saved (2026-10-12).
@@ -154,7 +157,7 @@ export function ChargesView({
         <SubTabs
           label="Charges & payments"
           tabs={[
-            forEvent ? null : {
+            forEvent ? (eventPrice ? { key: "price", label: "The price", content: eventPrice } : null) : {
               key: "price",
               label: "The price",
               content: (

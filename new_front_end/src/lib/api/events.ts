@@ -77,7 +77,8 @@ export type EventQuotationRow = {
 export type EventView = {
   booking: { entryId: string; title: string; people: number; needs: string | null; teamNotes: string | null; finalNumbersDueAt: string | null; finalNumbersGivenAt: string | null; startedAt: string | null; orderVersion: number };
   figures: EventFigures;
-  readiness: { stage: string; items: Array<{ label: string; met: boolean }> };
+  /** `card` names the section of the event's page where an item is done; none — a wait. */
+  readiness: { stage: string; items: Array<{ label: string; met: boolean; card?: string }> };
   finalNumbers: { dueAt: string | null; own: boolean; givenAt: string | null; past: boolean };
   order: { version: number; outOfDate: boolean };
   quotations: EventQuotationRow[];

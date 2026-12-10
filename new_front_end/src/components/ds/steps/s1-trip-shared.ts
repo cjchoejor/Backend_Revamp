@@ -1,5 +1,6 @@
 "use client";
 
+import { roomStays } from "@/lib/ds/trip-stays";
 import { useQueries } from "@tanstack/react-query";
 import { useSession } from "@/hooks/use-session";
 import { getEntry } from "@/lib/api/entries";
@@ -16,7 +17,7 @@ export type StaySaved = { checkInDate: string; checkOutDate: string; guestCount?
  */
 export function useTripAtInquiry(entry: EntryDetail | null) {
   const { session } = useSession();
-  const live = (entry?.inquiry?.entries ?? []).filter((s) => s.status === "ACTIVE" || s.status === "PARKED");
+  const live = roomStays(entry?.inquiry?.entries).filter((s) => s.status === "ACTIVE" || s.status === "PARKED");
   const atInquiry = entry?.currentStage === "S1" ? live.filter((s) => s.currentStage === "S1") : [];
   const otherIds = atInquiry.filter((s) => s.id !== entry?.id).map((s) => s.id);
   const reads = useQueries({

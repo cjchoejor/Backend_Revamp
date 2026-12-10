@@ -12,8 +12,7 @@
  *
  * Every figure is the server's (GET /api/entries/:id/event); nothing is added up here.
  */
-import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/design-system";
@@ -26,15 +25,21 @@ import type { EventDay, EventLineRow, HallHireKind, PriceListItem } from "@/lib/
 import { money, fmtDay, fmtStamp, plural } from "@/lib/ds/format";
 import { useMayApprove } from "@/hooks/use-approvals";
 import { STEP_NAMES, stepNoOfStage } from "@/lib/ds/steps";
+import { timerLabel } from "@/lib/ds/timers";
+import { channelWord } from "@/lib/ds/status";
 import { DateInput, DateTimeInput, TimeInput } from "@/components/ds/date-input";
-import { Choice, DsDialog, StepCard } from "@/components/ds/steps/kit";
+import { ChangeBookingMenu, Choice, DsDialog, FlowProgress, StepCanvas, StepCard, StepFlow, anchorFor, numberFlow, revealCard, type ChangeBookingItem } from "@/components/ds/steps/kit";
+import { Help, QuietScreen } from "@/components/ds/help";
+import { Chip } from "@/design-system";
+import { StayPicker } from "@/components/ds/workspace/return-stay";
+import { HeaderClock } from "@/components/ds/workspace/side-timer";
 import { BankFields, useBankEntry } from "@/components/ds/bank-fields";
 import { ChargesView, NotesView } from "@/components/ds/workspace/booking-tabs";
 import { HistoryView } from "@/components/ds/workspace/history-view";
 import { CompanyPoAsk } from "@/components/ds/steps/company-po";
 import { companyPoWaiting } from "@/lib/desk/company-po";
 import type { EntryDetail } from "@/types/api";
-import type { EntryBillingSummary } from "@/lib/api/entries";
+import { getEntryTimers, type EntryBillingSummary, type TimerRecordSummary } from "@/lib/api/entries";
 
 const HIRE_WORDS: Array<readonly [HallHireKind, string]> = [
   ["FULL_DAY", "Full day"],
@@ -64,6 +69,8 @@ const MOVE_WORD: Record<string, string> = {
 };
 const dayLong = (ymd: string) =>
   new Date(`${ymd}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const dayWithYear = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "—";
 const errWords = (e: unknown) => (e instanceof ApiError ? e.message : e instanceof Error ? e.message : "That did not go through");
 
 function useEventActs(entryId: string) {
@@ -75,6 +82,43 @@ function useEventActs(entryId: string) {
 
 // ---------------------------------------------------------------------------------------------
 
+/** What each step is for, on an event (the "?" beside the step's name). */
+const EVENT_STEP_NEEDS: Record<number, string> = {
+  1: "The event's hall and day, and how to reach them.",
+  2: "What they eat and drink, the quotation sent, and their yes.",
+  3: "Who pays, and the hall, catering and audio-visual checked before Reserve.",
+  4: "The hall is confirmed; the kitchen's order is made.",
+  5: "The final numbers, before the day.",
+  7: "The event is on: what was served, and each day on the bill.",
+  8: "The bill settled, or sent to whom pays.",
+  9: "The event is closed.",
+};
+/** The sections' names, as the step line lists them. */
+const SECTION_NAMES: Record<string, string> = {
+  event: "The event",
+  halls: "Halls and days",
+  programme: "Meals and refreshments",
+  quotation: "The quotation",
+  payer: "Who pays",
+  check: "Checked before Reserve",
+  days: "Each day on the bill",
+  settle: "The bill",
+};
+type EventFileTab = "event" | "money" | "docs" | "notes" | "history";
+const EVENT_FILE_TABS: Array<readonly [EventFileTab, string]> = [
+  ["event", "Event"],
+  ["money", "Charges"],
+  ["docs", "Papers"],
+  ["notes", "Notes"],
+  ["history", "History"],
+];
+
+/**
+ * The event's page, drawn as a booking's is (2026-12-10, operator: "the UI page for the events is not
+ * done well like how we do for the bookings of rooms"): the head with the enquiry and the picker of
+ * its bookings, the step's line with its sections and Change booking, the sections numbered and
+ * opening in turn, the move floating at the foot, and the booking file on the right with its clocks.
+ */
 export function EventWorkspace({ entry, billing, tz }: { entry: EntryDetail; billing: EntryBillingSummary | null; tz: string }) {
   const { session } = useSession();
   const day = useHotelDay();
@@ -82,19 +126,18 @@ export function EventWorkspace({ entry, billing, tz }: { entry: EntryDetail; bil
   const q = useQuery({ queryKey: ["event", entry.id], queryFn: () => api.getEvent(session!, entry.id), enabled: !!session, refetchInterval: 30_000 });
   const pl = useQuery({ queryKey: ["event-price-list", entry.id], queryFn: () => api.getEventPriceList(session!, entry.id), enabled: !!session });
   const spaces = useQuery({ queryKey: ["spaces"], queryFn: () => listSpaces(session!), enabled: !!session });
+  const timers = useQuery({ queryKey: ["entry-timers", entry.id], queryFn: () => getEntryTimers(session!, entry.id), enabled: !!session, refetchInterval: 30_000 });
   const halls = (spaces.data?.items ?? []).filter((s) => s.spaceType === "HALL" && s.isAvailable);
   const { refresh } = useEventActs(entry.id);
-  const [fileTab, setFileTab] = useState<"money" | "history" | "notes">("money");
+  const [fileTab, setFileTab] = useState<EventFileTab>("money");
   const [cancelOpen, setCancelOpen] = useState(false);
 
   const ev = q.data;
   const stage = entry.currentStage ?? "S1";
   const stepNo = stepNoOfStage(stage);
   const sealed = entry.status !== "ACTIVE" && entry.status !== "PARKED";
-  const unmet = ev?.readiness.items.filter((i) => !i.met) ?? [];
   const next = NEXT_STAGE[stage];
   const party = entry.inquiry?.corporateAccount?.displayName ?? entry.inquiry?.travelAgent?.displayName ?? null;
-  const others = (entry.inquiry?.entries ?? []).filter((x) => x.id !== entry.id);
 
   const move = useMutation({
     mutationFn: () => api.moveEvent(session!, entry.id, next, entry.version),
@@ -105,132 +148,345 @@ export function EventWorkspace({ entry, billing, tz }: { entry: EntryDetail; bil
     onError: (e) => toast.error(errWords(e)),
   });
 
+  const items = ev?.readiness.items ?? [];
+  const flowItems = useMemo(() => numberFlow(items, { bySection: true }), [items]);
+  const goToCard = (card?: string) => {
+    if (!card) return;
+    let tries = 0;
+    const attempt = () => {
+      const el = document.getElementById(anchorFor(card));
+      if (!el || el.closest("[hidden]")) {
+        if (tries++ < 20) window.setTimeout(attempt, 60);
+        return;
+      }
+      revealCard(el);
+    };
+    window.requestAnimationFrame(attempt);
+  };
+
   if (q.isLoading || !ev) {
     return (
-      <div className="page">
-        <p className="meta">{q.error ? errWords(q.error) : "Reading the event…"}</p>
+      <div className="ws ws-top ws-cols theme-blue">
+        <div className="ws-main">
+          <p className="meta" style={{ padding: 24 }}>{q.error ? errWords(q.error) : "Reading the event…"}</p>
+        </div>
       </div>
     );
   }
   const f = ev.figures;
   const editable = !sealed && stepNo <= 7;
+  const unmet = items.filter((i) => !i.met);
+  const held = unmet.filter((i) => !i.card);
+  const ready = !sealed && !!next && unmet.length === 0;
+  const lineCount = f.days.reduce((n, d) => n + d.lines.length, 0);
+  const papersCount = ev.quotations.length + ev.order.version;
+
+  // The file's clocks: the enquiry's own, and the final numbers' time once the event is set up.
+  const running = (timers.data?.items ?? []).filter((t) => t.status === "SCHEDULED");
+  const clocks: Array<{ t: TimerRecordSummary; label: string }> = running
+    .map((t) => ({ t, label: timerLabel(t) }))
+    .filter((x): x is { t: TimerRecordSummary; label: string } => !!x.label)
+    .sort((a, b) => a.t.firesAt.localeCompare(b.t.firesAt));
+  if (!sealed && stepNo >= 3 && stepNo <= 5 && ev.finalNumbers.dueAt && !ev.finalNumbers.givenAt) {
+    clocks.push({
+      t: { id: "final-numbers", timerType: "FINAL_NUMBERS", timerCode: "FINAL_NUMBERS", stageContext: stage, firesAt: ev.finalNumbers.dueAt, warningAt: null, criticalAt: null, status: "SCHEDULED", createdAt: entry.updatedAt ?? new Date().toISOString() },
+      label: "Final numbers due",
+    });
+  }
+  const cameIn = `${channelWord(entry.inquiry?.sourceChannel)}${party ? ` · ${party}` : ""}`;
+
+  const changeItems: ChangeBookingItem[] = sealed
+    ? []
+    : [
+        {
+          key: "details",
+          label: "Change the event's details",
+          note: "What it is, how many people, what they need, and notes for the team.",
+          onSelect: () => setFileTab("event"),
+        },
+        {
+          key: "cancel",
+          label: "Cancel the event",
+          note: "Its halls are given back. Money paid on it is refunded first.",
+          danger: true,
+          reason: stepNo >= 7 ? "The event has started — it is settled at Check-out" : undefined,
+          onSelect: () => setCancelOpen(true),
+        },
+      ];
 
   return (
-    <div className="page ev-page">
-      <div className="ev-head">
-        <div>
-          <h2>{ev.booking.title}</h2>
-          <div className="ev-chips">
-            <span className="chip ev-kind">Event</span>
-            <span className="chip">{entry.id}</span>
-            <span className="chip">Enquiry {entry.inquiryId}</span>
-            {party ? <span className="chip">{party}</span> : null}
-            <span className="chip">{plural(ev.booking.people, "person", "people")}</span>
-            {sealed ? <span className="chip stop">{entry.status === "CANCELLED" ? "Cancelled" : "Closed"}</span> : null}
+    <StepFlow items={flowItems} on={!sealed} doneBar={false}>
+      <div className="ws ws-top ws-cols theme-blue ev-ws">
+        <div className="ws-main">
+          <div className="ws-topstick">
+            <div className="ws-head">
+              <div className="who">
+                <h2 className="name-i">{ev.booking.title}</h2>
+                <span className="refno" title="The enquiry's number">
+                  <b>{entry.inquiry?.id ?? entry.inquiryId}</b>
+                </span>
+                <StayPicker entry={entry} />
+                <Chip tone="accent">Event</Chip>
+                {entry.status === "CANCELLED" ? <Chip tone="danger">Cancelled</Chip> : entry.status === "CLOSED" ? <Chip>Closed</Chip> : null}
+              </div>
+              <div className="hacts" />
+            </div>
+            <div className="stagebar">
+              <h3>
+                {stepNo} · {STEP_NAMES[stepNo - 1]}
+                <Help label={`What ${STEP_NAMES[stepNo - 1]} is for`}>{EVENT_STEP_NEEDS[stepNo] ?? ""}</Help>
+              </h3>
+              {sealed ? null : <FlowProgress names={SECTION_NAMES} onGo={goToCard} />}
+              <span className="stage-right">
+                <span className="stage-acts">{changeItems.length ? <ChangeBookingMenu items={changeItems} /> : null}</span>
+              </span>
+            </div>
           </div>
-          {others.length ? (
-            <div className="ev-trip">
-              <span className="meta">This enquiry:</span>
-              {others.map((o) => (
-                <Link key={o.id} href={`/bookings/${o.id}`} className="chip link">
-                  {o.kind === "EVENT" ? `Event · ${o.eventBooking?.title ?? o.id}` : `Rooms · ${o.id}`} · {STEP_NAMES[stepNoOfStage(o.currentStage ?? "S1") - 1]}
-                </Link>
-              ))}
-            </div>
-          ) : null}
+
+          <div className="canvas">
+            <QuietScreen>
+              <StepCanvas past={sealed}>
+                {entry.status === "CANCELLED" ? (
+                  <div className="notice stop" role="status">
+                    <b>This event was cancelled</b>
+                    {entry.closedReason ? <> — {entry.closedReason}</> : null}. Its halls were given back.
+                  </div>
+                ) : null}
+                {f.outsideValidity && f.package && stepNo <= 3 && !sealed ? (
+                  <div className="notice warn" role="status">
+                    <b>
+                      The event falls outside {f.package.name}, agreed for {dayWithYear(f.package.validFrom)} to {dayWithYear(f.package.validTo)}.
+                    </b>{" "}
+                    Check the prices with them before quoting.
+                  </div>
+                ) : null}
+
+                {stepNo === 1 && !sealed ? (
+                  <>
+                    <EventDetailsCard entry={entry} ev={ev} editable={editable} flow="event" />
+                    <HallsCard entry={entry} ev={ev} halls={halls} editable={editable} today={today} flow="halls" />
+                  </>
+                ) : null}
+                {stepNo === 2 && !sealed ? (
+                  <>
+                    <ProgrammeCard entry={entry} ev={ev} items={pl.data} editable={editable} today={today} flow="programme" />
+                    <QuotationCard entry={entry} ev={ev} flow="quotation" />
+                    <HallsCard entry={entry} ev={ev} halls={halls} editable={editable} today={today} />
+                    <CheckCard entry={entry} ev={ev} tz={tz} />
+                  </>
+                ) : null}
+                {stepNo === 3 && !sealed ? (
+                  <>
+                    <PayerCard entry={entry} ev={ev} flow="payer" />
+                    <CheckCard entry={entry} ev={ev} tz={tz} flow="check" />
+                    <HallsCard entry={entry} ev={ev} halls={halls} editable={editable} today={today} />
+                    <ProgrammeCard entry={entry} ev={ev} items={pl.data} editable={editable} today={today} />
+                  </>
+                ) : null}
+                {stepNo === 4 && !sealed ? (
+                  <>
+                    <OrderCard entry={entry} ev={ev} />
+                    {ev.finalNumbers.dueAt ? <FinalNumbersCard entry={entry} ev={ev} /> : null}
+                    <ProgrammeCard entry={entry} ev={ev} items={pl.data} editable={editable} today={today} />
+                    <HallsCard entry={entry} ev={ev} halls={halls} editable={editable} today={today} />
+                    <PayerCard entry={entry} ev={ev} />
+                  </>
+                ) : null}
+                {stepNo === 5 && !sealed ? (
+                  <>
+                    <FinalNumbersCard entry={entry} ev={ev} />
+                    <ProgrammeCard entry={entry} ev={ev} items={pl.data} editable={editable} today={today} />
+                    <OrderCard entry={entry} ev={ev} />
+                    <HallsCard entry={entry} ev={ev} halls={halls} editable={editable} today={today} />
+                    <PayerCard entry={entry} ev={ev} />
+                  </>
+                ) : null}
+                {stepNo === 7 && !sealed ? (
+                  <>
+                    <DaysOnBillCard entry={entry} ev={ev} today={today} flow="days" />
+                    <ProgrammeCard entry={entry} ev={ev} items={pl.data} editable={editable} today={today} />
+                    <HallsCard entry={entry} ev={ev} halls={halls} editable={editable} today={today} />
+                  </>
+                ) : null}
+                {stepNo === 8 && !sealed ? (
+                  <>
+                    <SettleCard entry={entry} ev={ev} flow="settle" />
+                    <ProgrammeCard entry={entry} ev={ev} items={pl.data} editable={false} today={today} />
+                  </>
+                ) : null}
+                {(stepNo === 9 || sealed) && entry.status !== "CANCELLED" ? (
+                  <>
+                    <ClosedCard entry={entry} ev={ev} />
+                    <ProgrammeCard entry={entry} ev={ev} items={pl.data} editable={false} today={today} />
+                    <HallsCard entry={entry} ev={ev} halls={halls} editable={false} today={today} />
+                  </>
+                ) : null}
+              </StepCanvas>
+            </QuietScreen>
+          </div>
+
+          {/* The move floats at the work's foot once nothing holds it, as on a booking's page. */}
+          <div className="move-dock">
+            {ready ? (
+              <div className="move-float" role="region" aria-label="Move on">
+                <Button className="go" state={move.isPending ? "working" : "default"} workingLabel="Moving…" onClick={() => move.mutate()}>
+                  {MOVE_WORD[stage]}
+                </Button>
+              </div>
+            ) : !sealed && next && held.length && unmet.every((i) => !i.card) ? (
+              <div className="move-float move-held" role="status">
+                To move on: {held.map((i) => i.label).join(" · ")}
+              </div>
+            ) : null}
+          </div>
+          <CancelDialog entry={entry} open={cancelOpen} onClose={() => setCancelOpen(false)} />
         </div>
-        {!sealed && stepNo <= 5 ? (
-          <Button kind="quiet" compact onClick={() => setCancelOpen(true)}>
-            Cancel the event
-          </Button>
-        ) : null}
-      </div>
 
-      <ol className="ev-steps" aria-label="Steps">
-        {STEP_NAMES.map((n, i) => {
-          const no = i + 1;
-          const cls = no < stepNo ? "done" : no === stepNo ? "on" : "";
-          return (
-            <li key={n} className={cls} aria-current={no === stepNo ? "step" : undefined}>
-              {n}
-            </li>
-          );
-        })}
-      </ol>
-
-      <div className="ev-cols">
-        <main className="ev-main">
-          {f.outsideValidity && f.package ? (
-            <div className="notice warn" role="status">
-              <b>
-                The event falls outside {f.package.name} ({fmtDay(f.package.validFrom)} to {fmtDay(f.package.validTo)}).
-              </b>{" "}
-              Check the prices with them before quoting.
+        <aside className="file" aria-label="Booking file">
+          <div className="fhead">
+            <div className="fclocks">
+              {clocks.length ? clocks.map(({ t, label }) => <HeaderClock key={t.id} timer={t} label={label} />) : <span className="meta">No clock running</span>}
             </div>
-          ) : null}
-
-          <EventDetailsCard entry={entry} ev={ev} editable={!sealed && stepNo <= 8} />
-          <HallsCard entry={entry} ev={ev} halls={halls} editable={editable && stepNo <= 7} today={today} />
-          {stepNo >= 2 || f.days.some((d) => d.lines.length) ? (
-            <ProgrammeCard entry={entry} ev={ev} items={pl.data} editable={editable} today={today} />
-          ) : null}
-          {stepNo === 2 ? <QuotationCard entry={entry} ev={ev} /> : null}
-          {stepNo >= 3 && !sealed && stepNo <= 8 ? <PayerCard entry={entry} ev={ev} /> : null}
-          {(stepNo === 2 || stepNo === 3) && !sealed ? <CheckCard entry={entry} ev={ev} tz={tz} /> : null}
-          {stepNo >= 4 && stepNo <= 7 ? <OrderCard entry={entry} ev={ev} /> : null}
-          {stepNo === 5 || (stepNo === 4 && ev.finalNumbers.dueAt) ? <FinalNumbersCard entry={entry} ev={ev} /> : null}
-          {stepNo === 7 ? <DaysOnBillCard entry={entry} ev={ev} today={today} /> : null}
-          {stepNo === 8 && !sealed ? <SettleCard entry={entry} ev={ev} /> : null}
-          <TotalsCard ev={ev} />
-
-          {!sealed && next ? (
-            <div className="ev-move">
-              {unmet.length ? (
-                <ul className="ev-unmet" role="status">
-                  {unmet.map((u) => (
-                    <li key={u.label}>{u.label}</li>
-                  ))}
-                </ul>
-              ) : null}
-              <Button className="go" kind="primary" state={unmet.length || move.isPending ? "inert" : "default"} onClick={() => !unmet.length && move.mutate()}>
-                {move.isPending ? "Moving…" : MOVE_WORD[stage]}
-              </Button>
+            <div className="fstay">
+              {f.days.length ? (
+                f.days.map((d) => (
+                  <div key={d.date} className="fstay-row ev-fday">
+                    <b>{dayLong(d.date)}</b>
+                    <span className="fstay-n">
+                      {d.halls.map((h) => `${h.hall}${h.startTime && h.endTime ? ` ${h.startTime}–${h.endTime}` : ""}`).join(" · ") || "no hall"}
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <span className="meta">No day yet</span>
+              )}
+              <div className="ffacts-line">
+                <span>
+                  <b>{plural(ev.booking.people, "person", "people")}</b>
+                </span>
+                <span>
+                  <b>{lineCount ? plural(lineCount, "item") : "No meals yet"}</b>
+                </span>
+                <span className="camein">{cameIn}</span>
+              </div>
             </div>
-          ) : null}
-        </main>
-
-        <aside className="ev-file" aria-label="Booking file">
+          </div>
           <div className="ftabs" role="tablist">
-            {(
-              [
-                ["money", "Charges & payments"],
-                ["history", "History"],
-                ["notes", "Notes"],
-              ] as const
-            ).map(([k, label]) => (
-              <button key={k} type="button" role="tab" className="ftab" aria-selected={fileTab === k} onClick={() => setFileTab(k)}>
-                {label}
+            {EVENT_FILE_TABS.map(([k, label]) => (
+              <button key={k} type="button" role="tab" className="ftab" title={label} aria-selected={fileTab === k} onClick={() => setFileTab(k)}>
+                <span className="ft-long">{label}</span>
+                <span className="ft-short">{label}</span>
+                {k === "docs" && papersCount ? <span className="tab-n">{papersCount}</span> : null}
               </button>
             ))}
           </div>
           <div className="fbody">
-            <div hidden={fileTab !== "money"}>
-              {entry.folio ? (
-                <ChargesView entry={entry} billing={billing} tz={tz} onPaymentHistory={() => setFileTab("history")} forEvent />
-              ) : (
-                <p className="meta">The bill is made at Set up.</p>
-              )}
-            </div>
-            <div hidden={fileTab !== "history"}>{fileTab === "history" ? <HistoryView entry={entry} tz={tz} onOpenedPass={() => {}} /> : null}</div>
-            <div hidden={fileTab !== "notes"}>
+            {fileTab === "event" ? (
+              <>
+                <EventDetailsCard entry={entry} ev={ev} editable={editable} />
+                <EventNumbersCard entry={entry} ev={ev} />
+              </>
+            ) : fileTab === "money" ? (
+              <ChargesView entry={entry} billing={billing} tz={tz} onPaymentHistory={() => setFileTab("history")} forEvent eventPrice={<EventPrice ev={ev} />} />
+            ) : fileTab === "docs" ? (
+              <EventPapers entry={entry} ev={ev} tz={tz} />
+            ) : fileTab === "notes" ? (
               <NotesView entry={entry} tz={tz} />
-            </div>
+            ) : (
+              <HistoryView entry={entry} tz={tz} onOpenedPass={() => {}} />
+            )}
           </div>
         </aside>
       </div>
+    </StepFlow>
+  );
+}
 
-      <CancelDialog entry={entry} open={cancelOpen} onClose={() => setCancelOpen(false)} />
-    </div>
+/** Where a closed event's bill ended: settled, or sent to whom pays and still owed. */
+function ClosedCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView }) {
+  const party = entry.inquiry?.corporateAccount?.displayName ?? entry.inquiry?.travelAgent?.displayName ?? "the account";
+  const fo = ev.folio;
+  return (
+    <StepCard
+      title="The event is closed"
+      status={
+        !fo ? (
+          "No bill"
+        ) : fo.state === "SETTLED" ? (
+          <span className="ok-ink">The bill is settled · {money(ev.figures.totals.total)}</span>
+        ) : fo.state === "OUTSTANDING" ? (
+          <b className="warn-ink">
+            Sent to {party} · {money(fo.outstandingBalance)} still owed
+          </b>
+        ) : (
+          fo.state
+        )
+      }
+    />
+  );
+}
+
+/** The event's numbers and where it stands, on the file's Event tab. */
+function EventNumbersCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView }) {
+  const dueWords = ev.finalNumbers.dueAt
+    ? new Date(ev.finalNumbers.dueAt).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Thimphu" })
+    : null;
+  return (
+    <StepCard title="Numbers">
+      <dl className="ev-facts">
+        <dt>Enquiry</dt>
+        <dd>{entry.inquiry?.id ?? entry.inquiryId}</dd>
+        <dt>Event booking</dt>
+        <dd>{entry.id}</dd>
+        <dt>Final numbers</dt>
+        <dd>{ev.finalNumbers.givenAt ? "given" : dueWords ? `due by ${dueWords}${ev.finalNumbers.own ? " (its own time)" : ""}` : "—"}</dd>
+        <dt>Kitchen&rsquo;s order</dt>
+        <dd>{ev.order.version ? `version ${ev.order.version}${ev.order.outOfDate ? " — the event changed since" : ""}` : "not made yet"}</dd>
+      </dl>
+    </StepCard>
+  );
+}
+
+/** The event's papers — its quotations and the kitchen's orders — on the file's Papers tab. */
+function EventPapers({ entry, ev, tz }: { entry: EntryDetail; ev: api.EventView; tz: string }) {
+  const { session } = useSession();
+  const open = (path: string) => api.openEventPdf(session!, path).catch((e) => toast.error(errWords(e)));
+  const stateWord: Record<string, string> = { DRAFT: "made, not sent", SENT: "sent", ACCEPTED: "accepted", EXPIRED: "lapsed", SUPERSEDED: "replaced" };
+  const orders = Array.from({ length: ev.order.version }, (_, i) => ev.order.version - i);
+  return (
+    <>
+      <StepCard title="Quotations" status={ev.quotations.length ? plural(ev.quotations.length, "version") : "None made yet"}>
+        {ev.quotations.length ? (
+          <ul className="ev-papers">
+            {ev.quotations.map((qq) => (
+              <li key={qq.id}>
+                <span>
+                  <b>{qq.referenceNumber}{qq.versionNumber > 1 ? ` · v${qq.versionNumber}` : ""}</b> · {money(qq.totalAmount)} ·{" "}
+                  <span className={qq.state === "ACCEPTED" ? "ok-ink" : qq.state === "SUPERSEDED" || qq.supersededAt ? "meta" : undefined}>{qq.supersededAt ? "replaced" : stateWord[qq.state] ?? qq.state}</span>
+                  <span className="meta"> · {fmtStamp(qq.sentAt ?? qq.createdAt, tz)}</span>
+                </span>
+                <Button kind="quiet" compact onClick={() => open(`/api/event-quotations/${qq.id}/pdf`)}>View</Button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </StepCard>
+      <StepCard title="The kitchen's order" status={ev.order.version ? plural(ev.order.version, "version") : "Not made yet"}>
+        {orders.length ? (
+          <ul className="ev-papers">
+            {orders.map((v) => (
+              <li key={v}>
+                <span>
+                  <b>Version {v}</b>
+                  {v === ev.order.version && ev.order.outOfDate ? <span className="warn-ink"> · the event changed since</span> : null}
+                </span>
+                <Button kind="quiet" compact onClick={() => open(`/api/entries/${entry.id}/event/order/${v}/pdf`)}>View</Button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </StepCard>
+    </>
   );
 }
 
@@ -238,7 +494,7 @@ export function EventWorkspace({ entry, billing, tz }: { entry: EntryDetail; bil
 // The event: what it is
 // ---------------------------------------------------------------------------------------------
 
-function EventDetailsCard({ entry, ev, editable }: { entry: EntryDetail; ev: api.EventView; editable: boolean }) {
+function EventDetailsCard({ entry, ev, editable, flow }: { entry: EntryDetail; ev: api.EventView; editable: boolean; flow?: string }) {
   const { session } = useSession();
   const { refresh } = useEventActs(entry.id);
   const [open, setOpen] = useState(false);
@@ -258,6 +514,7 @@ function EventDetailsCard({ entry, ev, editable }: { entry: EntryDetail; ev: api
   });
   return (
     <StepCard
+      flow={flow}
       title="The event"
       status={`${ev.booking.title} · ${plural(ev.booking.people, "person", "people")}`}
       acts={editable && !open ? <Button kind="secondary" compact onClick={() => setOpen(true)}>Edit</Button> : null}
@@ -316,7 +573,7 @@ function EventDetailsCard({ entry, ev, editable }: { entry: EntryDetail; ev: api
 
 type HallDraft = { allocationId: string | null; date: string; spaceId: string; hireKind: HallHireKind; startTime: string; endTime: string; people: string; setupStyle: string; rate: string };
 
-function HallsCard({ entry, ev, halls, editable, today }: { entry: EntryDetail; ev: api.EventView; halls: Array<{ id: string; name: string; capacity: number }>; editable: boolean; today: string | null }) {
+function HallsCard({ entry, ev, halls, editable, today, flow }: { entry: EntryDetail; ev: api.EventView; halls: Array<{ id: string; name: string; capacity: number }>; editable: boolean; today: string | null; flow?: string }) {
   const { session } = useSession();
   const { refresh } = useEventActs(entry.id);
   const blank = (): HallDraft => ({
@@ -371,6 +628,7 @@ function HallsCard({ entry, ev, halls, editable, today }: { entry: EntryDetail; 
 
   return (
     <StepCard
+      flow={flow}
       title="Halls and days"
       status={rows.length ? `${plural(ev.figures.days.length, "day")} · ${[...new Set(rows.map((r) => r.h.hall))].join(", ")}` : <b className="stop-ink">No hall yet</b>}
       acts={editable && !draft ? <Button kind="secondary" compact onClick={() => setDraft(blank())}>Add a day</Button> : null}
@@ -510,7 +768,7 @@ function HallsCard({ entry, ev, halls, editable, today }: { entry: EntryDetail; 
 
 type LineDraft = { eventDate: string; time: string; itemId: string; name: string; kind: string; unit: string; rate: string; forWhom: string; expected: string };
 
-function ProgrammeCard({ entry, ev, items, editable, today }: { entry: EntryDetail; ev: api.EventView; items: api.EventPriceList | undefined; editable: boolean; today: string | null }) {
+function ProgrammeCard({ entry, ev, items, editable, today, flow }: { entry: EntryDetail; ev: api.EventView; items: api.EventPriceList | undefined; editable: boolean; today: string | null; flow?: string }) {
   const { session } = useSession();
   const { refresh } = useEventActs(entry.id);
   const days = ev.figures.days;
@@ -562,8 +820,9 @@ function ProgrammeCard({ entry, ev, items, editable, today }: { entry: EntryDeta
 
   return (
     <StepCard
+      flow={flow}
       title="Meals and refreshments"
-      status={lineCount ? `${plural(lineCount, "item")} over ${plural(days.length, "day")}` : days.length ? <b className="stop-ink">Nothing on the programme yet</b> : "Add the days first"}
+      status={lineCount ? `${plural(lineCount, "item")} over ${plural(days.length, "day")}` : days.length ? "Nothing on the programme yet — a hall alone is fine" : "Add the days first"}
       acts={
         editable && days.length && !draft ? (
           <>
@@ -763,7 +1022,7 @@ function LineRow({ l, day, editable, inStay, today, onPatch, onRemove }: {
 // The quotation
 // ---------------------------------------------------------------------------------------------
 
-function QuotationCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView }) {
+function QuotationCard({ entry, ev, flow }: { entry: EntryDetail; ev: api.EventView; flow?: string }) {
   const { session } = useSession();
   const { refresh } = useEventActs(entry.id);
   const current = ev.quotations.find((x) => x.state !== "SUPERSEDED" && !x.supersededAt) ?? null;
@@ -796,17 +1055,18 @@ function QuotationCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView })
 
   return (
     <StepCard
+      flow={flow} flowAfter={flow ? "programme" : undefined}
       title="The quotation"
       status={current ? <>{number} · {money(current.totalAmount)} · <b className={current.state === "ACCEPTED" ? "ok-ink" : undefined}>{stateWord}</b></> : <b className="stop-ink">Not made yet</b>}
       acts={
         <>
           {current ? <Button kind="quiet" compact onClick={open}>View</Button> : null}
           {!current || changed || current.state === "ACCEPTED" ? (
-            <Button kind={current ? "secondary" : "primary"} compact state={make.isPending ? "inert" : "default"} onClick={() => make.mutate()}>
+            <Button kind={current ? "secondary" : "primary"} className={current ? undefined : "go"} compact state={make.isPending ? "inert" : "default"} onClick={() => make.mutate()}>
               {current ? "Make it again" : "Make the quotation"}
             </Button>
           ) : null}
-          {current && current.state === "DRAFT" ? <Button kind="primary" compact onClick={() => setSendOpen(true)}>Send</Button> : null}
+          {current && current.state === "DRAFT" ? <Button kind="primary" className="go" compact onClick={() => setSendOpen(true)}>Send</Button> : null}
           {current && current.state === "SENT" ? <Button kind="primary" className="go" compact onClick={() => setYesOpen(true)}>They said yes</Button> : null}
         </>
       }
@@ -867,7 +1127,7 @@ function QuotationCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView })
 // Who pays, and money before the event
 // ---------------------------------------------------------------------------------------------
 
-function PayerCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView }) {
+function PayerCard({ entry, ev, flow }: { entry: EntryDetail; ev: api.EventView; flow?: string }) {
   const { session } = useSession();
   const { refresh } = useEventActs(entry.id);
   const bank = useBankEntry();
@@ -898,6 +1158,7 @@ function PayerCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView }) {
   const options = ev.payerChoices.map((p) => [p, p === "DIRECT_BILL" ? `${party ?? "The account"} pays` : "The guest pays"] as const);
   return (
     <StepCard
+      flow={flow}
       title="Who pays"
       status={ev.folio?.billingModel ? (ev.folio.billingModel === "DIRECT_BILL" ? `${party ?? "The account"} — the bill goes to them` : "The guest") : <b className="stop-ink">Not said yet</b>}
       acts={ev.folio && ev.folio.state === "PROVISIONAL" && stepNo >= 3 && stepNo <= 6 ? <Button kind="secondary" compact onClick={() => setPayOpen(true)}>Take a payment</Button> : null}
@@ -1001,7 +1262,7 @@ function FinalNumbersCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView
       }
       acts={<Button kind="quiet" compact onClick={() => setOwnOpen(true)}>Change the time</Button>}
     >
-      <p className="meta">Type each item&rsquo;s final number in the table above (Final). What is billed is the final number, more if more are served.</p>
+      <p className="meta">Type each item&rsquo;s final number in the table below (Final). What is billed is the final number, more if more are served.</p>
       <DsDialog
         open={ownOpen}
         onClose={() => setOwnOpen(false)}
@@ -1028,7 +1289,7 @@ function FinalNumbersCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView
 // Stay: each day on the bill
 // ---------------------------------------------------------------------------------------------
 
-function DaysOnBillCard({ entry, ev, today }: { entry: EntryDetail; ev: api.EventView; today: string | null }) {
+function DaysOnBillCard({ entry, ev, today, flow }: { entry: EntryDetail; ev: api.EventView; today: string | null; flow?: string }) {
   const { session } = useSession();
   const { refresh } = useEventActs(entry.id);
   const post = useMutation({
@@ -1039,6 +1300,7 @@ function DaysOnBillCard({ entry, ev, today }: { entry: EntryDetail; ev: api.Even
   const waiting = ev.figures.days.filter((d) => !d.posted);
   return (
     <StepCard
+      flow={flow}
       title="Each day on the bill"
       status={waiting.length ? <b className="warn-ink">{plural(waiting.length, "day")} not on the bill yet</b> : <span className="ok-ink">Every day is on the bill</span>}
     >
@@ -1069,7 +1331,7 @@ function DaysOnBillCard({ entry, ev, today }: { entry: EntryDetail; ev: api.Even
 // 2026-12-10, operator: "move it onto the event booking"). Who may check is Admin › Who approves.
 // ---------------------------------------------------------------------------------------------
 
-function CheckCard({ entry, ev, tz }: { entry: EntryDetail; ev: api.EventView; tz: string }) {
+function CheckCard({ entry, ev, tz, flow }: { entry: EntryDetail; ev: api.EventView; tz: string; flow?: string }) {
   const { session } = useSession();
   const { refresh } = useEventActs(entry.id);
   const rule = useMayApprove("EVENT_CHECK", session?.actorLevel === "L2" || session?.actorLevel === "L3" || session?.actorLevel === "L4");
@@ -1109,6 +1371,7 @@ function CheckCard({ entry, ev, tz }: { entry: EntryDetail; ev: api.EventView; t
   );
   return (
     <StepCard
+      flow={flow}
       title="Checked before Reserve"
       status={
         done ? (
@@ -1185,7 +1448,7 @@ function CheckCard({ entry, ev, tz }: { entry: EntryDetail; ev: api.EventView; t
 // Check-out: settle
 // ---------------------------------------------------------------------------------------------
 
-function SettleCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView }) {
+function SettleCard({ entry, ev, flow }: { entry: EntryDetail; ev: api.EventView; flow?: string }) {
   const { session } = useSession();
   const { refresh } = useEventActs(entry.id);
   const bank = useBankEntry();
@@ -1217,6 +1480,7 @@ function SettleCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView }) {
   });
   return (
     <StepCard
+      flow={flow}
       title="The bill"
       status={settled ? <span className="ok-ink">{ev.folio!.state === "SETTLED" ? "Settled" : `Sent to ${party}, ${money(ev.folio!.outstandingBalance)} owed`}</span> : <b className="warn-ink">{money(ev.folio?.outstandingBalance)} to settle</b>}
     >
@@ -1264,21 +1528,88 @@ function SettleCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView }) {
 // The total
 // ---------------------------------------------------------------------------------------------
 
-function TotalsCard({ ev }: { ev: api.EventView }) {
-  const t = ev.figures.totals;
+/**
+ * The event's price, drawn as a booking's price is (2026-12-10): the total in the blue band, then
+ * each day's hall and items, the net, the service charge, the GST and the total — every figure the
+ * server's own (`eventFigures`). On the file's Charges › The price, and on the Closed step.
+ */
+function EventPrice({ ev }: { ev: api.EventView }) {
+  const f = ev.figures;
+  const t = f.totals;
   const pct = (r: number) => `${Number((r * 100).toFixed(2))}%`;
+  const quoted = ev.quotations.find((x) => x.state !== "SUPERSEDED" && !x.supersededAt) ?? null;
   return (
-    <StepCard title="The event's total" status={<b className="big-ink">{money(t.total)}</b>}>
-      <dl className="ev-facts ev-totals">
-        <dt>Before tax</dt>
-        <dd className="num">{money(t.net)}</dd>
-        <dt>Service charge {pct(ev.figures.rates.serviceChargeRate)}</dt>
-        <dd className="num">{money(t.serviceCharge)}</dd>
-        <dt>GST {pct(ev.figures.rates.gstRate)}</dt>
-        <dd className="num">{money(t.gst)}</dd>
-        <dt><b>Total</b></dt>
-        <dd className="num"><b>{money(t.total)}</b></dd>
-      </dl>
+    <StepCard title="The price" className="price-card" status={quoted ? `As quoted · ${quoted.referenceNumber}${quoted.versionNumber > 1 ? ` v${quoted.versionNumber}` : ""}` : "As on the programme"}>
+      <div className="bigfig">
+        <span className="meta">Event total</span>
+        <b>{money(t.total)}</b>
+      </div>
+      {f.days.length ? (
+        <table className="ev-table ev-price">
+          <thead>
+            <tr>
+              <th>Description</th>
+              <th className="num">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {f.days.map((d) => (
+              <Fragment key={d.date}>
+                {d.halls.map((h) => (
+                  <tr key={h.allocationId}>
+                    <td>
+                      <b>
+                        {h.hall} · {h.hireKind ? HIRE_ONE[h.hireKind] : "hire"}
+                      </b>
+                      <div className="meta">
+                        {fmtDay(d.date)}
+                        {h.startTime && h.endTime ? ` · ${h.startTime}–${h.endTime}` : ""}
+                      </div>
+                    </td>
+                    <td className="num">{h.inDayPackage ? <span className="ok-ink">in the day package</span> : Number(h.rate) === 0 ? <span className="ok-ink">free</span> : money(h.net)}</td>
+                  </tr>
+                ))}
+                {d.lines.map((l) => (
+                  <tr key={l.id}>
+                    <td>
+                      <b>{l.name}</b>
+                      <div className="meta">
+                        {fmtDay(d.date)}
+                        {l.time ? ` · ${l.time}` : ""} · {l.billed} × {money(l.rate)}
+                      </div>
+                    </td>
+                    <td className="num">{money(l.net)}</td>
+                  </tr>
+                ))}
+              </Fragment>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td className="num">Net value</td>
+              <td className="num">{money(t.net)}</td>
+            </tr>
+            <tr>
+              <td className="num">Service charge {pct(f.rates.serviceChargeRate)} of net value</td>
+              <td className="num">{money(t.serviceCharge)}</td>
+            </tr>
+            <tr>
+              <td className="num">GST @ {pct(f.rates.gstRate)} of net + service charge</td>
+              <td className="num">{money(t.gst)}</td>
+            </tr>
+            <tr className="ev-price-total">
+              <td className="num">
+                <b>Total</b>
+              </td>
+              <td className="num">
+                <b>{money(t.total)}</b>
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      ) : (
+        <p className="meta">No day yet.</p>
+      )}
     </StepCard>
   );
 }

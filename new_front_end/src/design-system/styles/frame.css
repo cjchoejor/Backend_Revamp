@@ -3771,30 +3771,25 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .ds .hall-legend .lg.asked { background: #fff; border: 1px dashed var(--rs-pick-line); }
 
 /* ===== An event booking's page (2026-12-10, docs/claude-notes/events-and-catering.md) ===== */
-.ds .ev-page { display: grid; gap: var(--s3); }
-.ds .ev-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s3); }
-.ds .ev-head h2 { margin: 0 0 var(--s1); }
-.ds .ev-chips, .ds .ev-trip { display: flex; flex-wrap: wrap; gap: var(--s1); align-items: center; }
-.ds .ev-trip { margin-top: var(--s2); }
-.ds .ev-chips .ev-kind { background: var(--accent-soft, #e3ecf7); border-color: var(--accent); color: var(--accent-ink, #1d4f91); font-weight: 600; }
-.ds .ev-trip .chip.link { text-decoration: none; color: inherit; }
-.ds .ev-trip .chip.link:hover { background: var(--surface-2); }
 .ds .chip.stop { color: var(--danger); border-color: var(--danger); }
 .ds .chip.ok { color: var(--success); border-color: var(--success); }
-.ds .ev-steps { display: flex; list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; font-size: var(--t-sm); background: var(--surface); }
-.ds .ev-steps li { padding: 6px 10px; border-right: 1px solid var(--line); color: var(--ink-2); }
-.ds .ev-steps li:last-child { border-right: 0; }
-.ds .ev-steps li.done { color: var(--success); }
-.ds .ev-steps li.on { background: var(--accent); color: #fff; font-weight: 700; }
-.ds .ev-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); gap: var(--s3); align-items: start; }
-@media (max-width: 1200px) { .ds .ev-cols { grid-template-columns: 1fr; } }
-.ds .ev-main { display: grid; gap: var(--s3); min-width: 0; }
-.ds .ev-file { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); position: sticky; top: var(--s3); max-height: calc(100vh - 120px); overflow: auto; }
-.ds .ev-file .ftabs { display: flex; flex-wrap: wrap; gap: 2px var(--s1); padding: var(--s2) var(--s3) 0; border-bottom: 1px solid var(--line); }
-.ds .ev-file .ftab { padding: 6px 10px; border: 0; border-bottom: 3px solid transparent; background: none; font: inherit; font-size: var(--t-sm); font-weight: 500; color: var(--ink-2); cursor: pointer; }
-.ds .ev-file .ftab:hover { color: var(--ink); background: var(--surface-2); }
-.ds .ev-file .ftab[aria-selected="true"] { color: var(--accent-ink); font-weight: 700; border-bottom-color: var(--accent); }
-.ds .ev-file .fbody { padding: var(--s3); }
+/* The event's page in the booking's own frame (2026-12-10): the picker's Events, the file's papers. */
+.ds .stay-menu-head { padding: 10px 10px 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-2); border-top: 1px solid var(--line); margin-top: 4px; }
+.ds .ev-papers { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.ds .ev-papers li { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); padding: 6px 0; border-bottom: 1px solid var(--line); font-size: var(--t-sm); }
+.ds .ev-papers li:last-child { border-bottom: 0; }
+.ds .ev-fday { display: flex; gap: var(--s2); align-items: baseline; flex-wrap: wrap; }
+.ds .ev-ws .ev-table input.ev-num { height: 30px; width: 76px; min-width: 0; }
+/* A message in a form keeps its own colour: the form's label rule must not grey it. */
+.ds .ev-form .field > span.stop-ink { color: var(--danger); font-weight: 700; font-size: var(--t-sm); }
+.ds .ev-form .field > span.warn-ink { color: var(--warning-ink, #974f0c); font-weight: 700; }
+.ds .ev-form .field > span.ok-ink { color: var(--success); }
+.ds .ev-price { margin-top: var(--s3); }
+.ds .ev-price tbody td { vertical-align: top; }
+.ds .ev-price tfoot td { border-bottom: 0; padding: 4px 8px; }
+.ds .ev-price tfoot td.num:first-child { color: var(--ink-2); }
+.ds .ev-price tfoot tr:first-child td { padding-top: var(--s3); }
+.ds .ev-price .ev-price-total td { border-top: 2px solid var(--ink); padding-top: 8px; }
 .ds .ev-table { width: 100%; border-collapse: collapse; font-size: var(--t-sm); }
 .ds .ev-table th { text-align: left; font-weight: 600; color: var(--ink-2); padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .ds .ev-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
@@ -3817,8 +3812,6 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .ds .ev-facts dd { margin: 0; }
 .ds .ev-totals { grid-template-columns: 1fr max-content; max-width: 360px; margin-left: auto; }
 .ds .big-ink { font-size: var(--t-lg, 18px); }
-.ds .ev-move { display: flex; justify-content: flex-end; align-items: center; gap: var(--s3); padding: var(--s2) 0; position: sticky; bottom: 0; background: var(--canvas, #f2f3f0); border-top: 1px solid var(--line); }
-.ds .ev-unmet { margin: 0; padding-left: 18px; color: var(--danger); font-weight: 600; font-size: var(--t-sm); }
 .ds .ev-days-bill { list-style: none; margin: 0 0 var(--s2); padding: 0; display: grid; gap: var(--s1); }
 .ds .ev-days-bill li { display: flex; gap: var(--s3); align-items: center; }
 .ds .ev-days-bill li .num { margin-left: auto; font-variant-numeric: tabular-nums; }

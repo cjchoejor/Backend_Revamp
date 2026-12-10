@@ -1,5 +1,6 @@
 "use client";
 
+import { roomStays } from "@/lib/ds/trip-stays";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -30,7 +31,7 @@ export function TripCancelWay(props: { entry: EntryDetail; word?: "booking" | "i
 
 /** The stays of this booking's enquiry still going — a booking with two or more asks which to cancel. */
 export function liveTripStays(entry: EntryDetail): TripStaySummary[] {
-  return (entry.inquiry?.entries ?? []).filter((s) => s.status === "ACTIVE" || s.status === "PARKED");
+  return roomStays(entry.inquiry?.entries).filter((s) => s.status === "ACTIVE" || s.status === "PARKED");
 }
 
 export function tripCancelApplies(entry: EntryDetail): boolean {
@@ -61,7 +62,7 @@ function TripCancelForm({ entry, word = "booking", onClose }: { entry: EntryDeta
   const refresh = useRefreshEntry(entry.id);
   const gm = atLeast(session?.actorLevel, "L3");
   const fom = atLeast(session?.actorLevel, "L2");
-  const all = entry.inquiry?.entries ?? [];
+  const all = roomStays(entry.inquiry?.entries);
   // Numbered as the booking's head numbers them.
   const stayNoOf = (id: string) => all.findIndex((s) => s.id === id) + 1;
   const ordered = liveTripStays(entry).sort((a, b) => stayNoOf(a.id) - stayNoOf(b.id));

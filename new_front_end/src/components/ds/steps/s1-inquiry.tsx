@@ -11,6 +11,7 @@
  * are chosen and asks what the guest did not give at the start: their phone or email, who is
  * arriving, and any notes.
  */
+import { roomStays } from "@/lib/ds/trip-stays";
 import { StayDates } from "@/components/ds/stay-dates";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -785,7 +786,7 @@ function TheStay({
           onForm={onOtherForm}
         />
       ))}
-      {(entry.inquiry?.entries ?? []).length > 1 ? (
+      {roomStays(entry.inquiry?.entries).length > 1 ? (
         <div className="rule-above">
           <div>
             <TripStays entry={entry} />

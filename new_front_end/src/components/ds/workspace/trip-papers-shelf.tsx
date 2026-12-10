@@ -1,5 +1,6 @@
 "use client";
 
+import { roomStays } from "@/lib/ds/trip-stays";
 import { useEffect, useState } from "react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Chip } from "@/design-system";
@@ -16,7 +17,7 @@ import { TripAnswerDialog, TripSendDialog } from "@/components/ds/steps/s2-trip-
 /** Every stay of this booking's trip, read in full, in the order the trip has them. */
 export function useTripStays(entry: EntryDetail) {
   const { session } = useSession();
-  const all = entry.inquiry?.entries ?? [];
+  const all = roomStays(entry.inquiry?.entries);
   const others = all.filter((s) => s.id !== entry.id);
   const reads = useQueries({
     queries: others.map((s) => ({ queryKey: ["entry", s.id], queryFn: () => getEntry(session!, s.id), enabled: !!session, refetchInterval: 30_000 })),

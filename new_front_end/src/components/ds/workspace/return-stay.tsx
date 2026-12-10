@@ -18,6 +18,7 @@
  * — its guests and rooms are copied at Inquiry and the two are set in one table at Negotiation
  * (2026-11-09) — or with different settings.
  */
+import { eventBookings, roomStays } from "@/lib/ds/trip-stays";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -53,7 +54,7 @@ export type Trip = {
 };
 
 export function tripOf(entry: EntryDetail): Trip {
-  const stays = entry.inquiry?.entries ?? [];
+  const stays = roomStays(entry.inquiry?.entries);
   const others = stays.filter((s) => s.id !== entry.id);
   const lastCheckOut = stays.reduce<string | null>((acc, s) => {
     const co = s.checkOutDate?.slice(0, 10) ?? null;
@@ -73,11 +74,11 @@ function addDays(ymd: string, days: number): string {
 /** What this stay copies and which stays copy it, re-read whenever the booking changes. */
 export function useTripFollow(entry: EntryDetail) {
   const { session } = useSession();
-  const many = (entry.inquiry?.entries ?? []).length > 1;
+  const many = roomStays(entry.inquiry?.entries).length > 1;
   return useQuery({
     queryKey: ["trip-follow", entry.id, entry.updatedAt],
     queryFn: () => getTripFollow(session!, entry.id),
-    enabled: !!session && many,
+    enabled: !!session && many && entry.kind !== "EVENT",
   });
 }
 
@@ -194,7 +195,8 @@ function StaysApartDialog({ stays, stayNoOf, onClose }: { stays: EntryDetail[]; 
 export function StayPicker({ entry }: { entry: EntryDetail }) {
   const trip = tripOf(entry);
   const follow = useTripFollow(entry);
-  const together = useStaysTogether(entry);
+  // An event is never worked together with the stays (2026-12-10).
+  const together = useStaysTogether(entry.kind === "EVENT" ? null : entry);
   const tripStays = useTripStays(entry);
   const [apartOpen, setApartOpen] = useState(false);
   const [open, setOpen] = useState(false);
@@ -229,7 +231,10 @@ export function StayPicker({ entry }: { entry: EntryDetail }) {
     };
   }, [open, place]);
 
-  if (trip.stays.length < 2) {
+  // The enquiry's events, listed apart from its stays (2026-12-10): a way between the rooms and the hall.
+  const events = eventBookings(entry.inquiry?.entries);
+  const isEvent = entry.kind === "EVENT";
+  if (trip.stays.length < 2 && !events.some((e) => e.id !== entry.id) && !(isEvent && trip.stays.length)) {
     return (
       <span className="refid" title="The booking's number">
         {entry.id}
@@ -254,9 +259,13 @@ export function StayPicker({ entry }: { entry: EntryDetail }) {
         ) : (
           <>
             {entry.id}
-            <span className="meta">
-              stay {trip.position} of {trip.stays.length}
-            </span>
+            {isEvent ? (
+              <span className="meta">event</span>
+            ) : trip.stays.length > 1 ? (
+              <span className="meta">
+                stay {trip.position} of {trip.stays.length}
+              </span>
+            ) : null}
           </>
         )}
         <Icon name="chev" className="cb-chev" />
@@ -343,6 +352,37 @@ export function StayPicker({ entry }: { entry: EntryDetail }) {
                 </div>
               ) : (
                 <Link key={s.id} className="stay-item" role="menuitem" href={bookingHref(s.id)} data-view-alone={together.canBeTogether && together.stayIds.includes(s.id) ? "1" : undefined}>
+                  {body}
+                </Link>
+              );
+            })}
+            {events.length ? <div className="stay-menu-head">{events.length > 1 ? "Events" : "Event"}</div> : null}
+            {events.map((ev) => {
+              const here = ev.id === entry.id;
+              const standing = stayStanding(ev);
+              const body = (
+                <>
+                  <span className="si-head">
+                    <b>{ev.eventBooking?.title ?? "Event"}</b>
+                    <span className="si-id">{ev.id}</span>
+                    {here ? <Chip tone="accent">open now</Chip> : null}
+                    {standing.off ? null : (
+                      <span className="si-step" title={stepName(stepNoOfStage(ev.currentStage))}>
+                        Step {stepNoOfStage(ev.currentStage)}
+                      </span>
+                    )}
+                  </span>
+                  <span className={standing.off ? "si-line stop-ink" : "si-line"}>
+                    {[ev.eventBooking ? plural(ev.eventBooking.people, "person", "people") : null, standing.words].filter(Boolean).join(" · ")}
+                  </span>
+                </>
+              );
+              return here ? (
+                <div key={ev.id} className="stay-item here" role="menuitem" aria-current="true">
+                  {body}
+                </div>
+              ) : (
+                <Link key={ev.id} className="stay-item" role="menuitem" href={bookingHref(ev.id)}>
                   {body}
                 </Link>
               );
