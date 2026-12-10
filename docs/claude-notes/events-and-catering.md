@@ -13,6 +13,7 @@ The plan the operator approved is [docs/corporate-events-plan.html](../corporate
 - The event's page drawn as a booking's (2026-12-10)
 - Meals typed into the table; the quotation worked as a booking's (2026-12-10)
 - One count a line, the table drawn as the room Negotiation table (2026-12-10)
+- SC, GST and FOC on each row; the × in the item's cell (2026-12-10)
 
 ## The operator's rulings (from the plan's answers)
 
@@ -208,4 +209,43 @@ The table's buttons are styled to look like the desk's own (the old tools' wrapp
 - Click-replaces and the amber flag (15 for 10 people) checked in the browser.
 - `ev/p10ui.cjs` passed again (23).
 - The money audit before and after: 8 critical (the old A23 till chits) · 0 warnings · 2 informational.
+
+## SC, GST and FOC on each row; the × in the item's cell (2026-12-10)
+
+**Asked.** "place this "x" mark somewhere else, giving a column for it looks too much", then "in room booking negotiation table it has columns like foc, service charge gst, need that as well".
+
+**The ×.** No column of its own. It sits at the right edge of the item's own cell, faint until the row is pointed at, red on hover. The typing row's Add and Done sit in its Amount cell, which has no figure until the line is priced.
+
+**SC, GST and FOC (a money change).** As a room's on the negotiation table:
+- Each hall row and each item has its own **SC** (service charge on or waived) and **FOC** (free of charge).
+- **GST** is always charged (the operator's ruling of 2026-08-01, "GST is statutory"): shown ticked and fixed.
+- Stored on the row: `SpaceAllocation.serviceChargeApplies / isFoc` and `EventProgrammeLine.serviceChargeApplies / isFoc` (migration `20261210190000_event_rows_service_charge_and_foc`, defaults SC on, not FOC — every existing figure unchanged).
+- **One rule for every reader:**
+  - `eventFigures`: a FOC row nets 0; an SC-waived row's tax is `lineTax` with the service charge off, so GST is on the net alone.
+  - Posting the day (`event-posting-service`): a FOC row posts nothing, marked "free of charge"; an SC-waived row posts with `postChargeTaxCompanionsTx({ serviceCharge: false })`.
+  - The quotation paper: an SC-waived row's "with SC" is its rate; a FOC row reads "Free of charge" — — —.
+  - The money audit's **A24** expects nothing for a FOC row and no service charge where it was waived.
+- **When:**
+  - Set when a line is added (`serviceChargeApplies`, `isFoc`), or changed by `PATCH …/event/lines/:id` and `PATCH …/event/halls/:allocationId` (`setHallTerms`).
+  - Agreed before the event starts, as a room's before the guests are in. From Stay the server refuses: "The event has started — Working lunch's service charge and free of charge were agreed before it began". On the desk the ticks are then shut.
+  - Copying a day copies them.
+  - Every change is on History with from → to (`EVENT.PROGRAMME_LINE_CHANGED`, `EVENT.HALL_CHANGED`).
+- **On the desk:** the table's Charges group is Rate · Amount · SC · GST · FOC. The Σ row carries the service charge and GST totals under their columns, and a FOC row's amount reads FOC. Charges › The price says "free of charge" or "no service charge" on such a row.
+- The quotation paper's note now reads "Meals and refreshments are billed at the numbers served on the day" — the one-count rule. Papers already made keep their words.
+
+**Verified.**
+- `ev/p13.cjs`, 13 checks over HTTP (ENT-20261210-0025, left at Stay as TEST):
+  - water added FOC (net, SC, GST 0, the rate kept), and the lunch taxed as before;
+  - SC waived on the lunch (GST 250.00 = 5% of 5,000.00) and on the hall;
+  - the totals adding the rows (net 6,800.00 · SC 0.00 · GST 340.00 · total 7,140.00);
+  - History's from → to;
+  - the quotation's total equal to the figures, and its paper (hall 900.00 / 900.00 / 945.00, lunch 500.00 / 500.00 / 525.00, water "Free of charge");
+  - the terms refused once the event is on, for the lunch and for the hall;
+  - the day posted: on the bill net 6,800 · SC 0 · GST 340 exactly the figures, nothing for the water, and the balance Nu 7,140.00.
+- **A24 proved:** flipping the posted lunch's SC back on in the database made the audit report it (9 critical); put back, 8.
+- In the browser on a TEST event (cancelled after):
+  - the columns, and GST ticked and fixed on every row;
+  - unticking SC and ticking FOC changed the server's figures;
+  - the page did not move, and there were no page errors.
+- Money audit before and after: 8 critical (the old A23 till chits) · 0 warnings · 2 informational.
 
