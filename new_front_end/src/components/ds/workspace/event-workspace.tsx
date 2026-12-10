@@ -7,7 +7,7 @@
  *
  *   Inquiry      the halls and the days            Negotiation  the programme, the quotation
  *   Set up       who pays, any advance             Reserve      the event order
- *   Arrival      the final numbers                 Stay         what was served, each day on the bill
+ *   Arrival      the final numbers                 Stay         How many as served, each day on the bill
  *   Check-out    the bill settled                  Closed
  *
  * Every figure is the server's (GET /api/entries/:id/event); nothing is added up here.
@@ -94,7 +94,7 @@ const EVENT_STEP_NEEDS: Record<number, string> = {
   3: "Who pays, and the hall, catering and audio-visual checked before Reserve.",
   4: "The hall is confirmed; the kitchen's order is made.",
   5: "The final numbers, before the day.",
-  7: "The event is on: what was served, and each day on the bill.",
+  7: "The event is on: How many changed where it changed, and each day on the bill.",
   8: "The bill settled, or sent to whom pays.",
   9: "The event is closed.",
 };
@@ -781,6 +781,7 @@ function ProgrammeCard({ entry, ev, items, editable, today, flow }: { entry: Ent
   const { session } = useSession();
   const { refresh } = useEventActs(entry.id);
   const days = ev.figures.days;
+  const t = ev.figures.totals;
   const [draft, setDraft] = useState<LineDraft | null>(null);
   const [copy, setCopy] = useState<{ from: string; to: string } | null>(null);
   const all = useMemo(() => [...(items?.own ?? []), ...(items?.hotel ?? [])], [items]);
@@ -812,8 +813,12 @@ function ProgrammeCard({ entry, ev, items, editable, today, flow }: { entry: Ent
     onSuccess: () => { toast.success("Taken off"); void refresh(); },
     onError: (e) => toast.error(errWords(e)),
   });
-  const patch = useMutation({
-    mutationFn: (p: { lineId: string; body: Parameters<typeof api.updateEventLine>[3] }) => api.updateEventLine(session!, entry.id, p.lineId, p.body),
+  // One count a line (2026-12-10, operator: "i dont think we need this expected and final here, during
+  // stay if there's reduction we can just reduce there"): How many is what is billed. Typing it keeps
+  // that count alone — any final or served number written before is cleared — so the bill is the
+  // number in the box.
+  const count = useMutation({
+    mutationFn: (p: { lineId: string; n: number }) => api.updateEventLine(session!, entry.id, p.lineId, { expected: p.n, finalCount: null, served: null }),
     onSuccess: () => void refresh(),
     onError: (e) => toast.error(errWords(e)),
   });
@@ -823,13 +828,11 @@ function ProgrammeCard({ entry, ev, items, editable, today, flow }: { entry: Ent
     onError: (e) => toast.error(errWords(e)),
   });
 
-  const stepNo = stepNoOfStage(entry.currentStage ?? "S1");
-  const inStay = stepNo === 7;
   const lineCount = days.reduce((n, d) => n + d.lines.length, 0);
-
   const blankFor = (date: string): LineDraft => ({ eventDate: date, time: "", itemId: "", name: "", kind: "EXTRA", unit: "PER_HEAD", rate: "", forWhom: "Everyone", expected: String(ev.booking.people) });
   const set = (patch: Partial<LineDraft>) => setDraft((d) => (d ? { ...d, ...patch } : d));
   const ready = !!draft && !!draft.itemId && (draft.itemId !== "OWN" || (!!draft.name.trim() && !!draft.rate.trim()));
+  const COLS = 7;
 
   return (
     <StepCard
@@ -838,136 +841,207 @@ function ProgrammeCard({ entry, ev, items, editable, today, flow }: { entry: Ent
       status={lineCount ? `${plural(lineCount, "item")} over ${plural(days.length, "day")}` : days.length ? "Nothing on the programme yet — a hall alone is fine" : "Add the days first"}
       acts={editable && days.length > 1 ? <Button kind="quiet" compact onClick={() => setCopy({ from: days[0].date, to: days[1].date })}>Copy a day</Button> : null}
     >
-      {days.map((d) => {
-        // Items are typed straight into the day's table (2026-12-10, operator: "need tabular format for this").
-        const served = inStay || d.lines.some((l) => l.served != null);
-        const adding = !!draft && draft.eventDate === d.date;
-        const cols = served ? 10 : 9;
-        const own = adding && draft!.itemId === "OWN";
-        const picked = adding ? pick(draft!.itemId) : undefined;
-        return (
-          <div key={d.date} className="ev-day">
-            <div className="ev-day-head">
-              <b>{dayLong(d.date)}</b>
-              <span className="num">{money(d.net)} <span className="meta">before tax</span></span>
-              {d.posted ? <span className="chip ok">On the bill</span> : null}
-            </div>
-            <table className="ev-table ev-prog">
-              <thead>
-                <tr>
-                  <th className="ev-c-time">Time</th>
-                  <th>Item</th>
-                  <th className="ev-c-for">For</th>
-                  <th className="num">Expected</th>
-                  <th className="num">Final</th>
-                  {served ? <th className="num">Served</th> : null}
-                  <th className="num">Billed</th>
-                  <th className="num">Rate</th>
-                  <th className="num">Amount</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {d.lines.map((l) => (
-                  <LineRow key={l.id} l={l} day={d} editable={editable && !l.posted} inStay={served} today={today}
-                    onPatch={(body) => patch.mutate({ lineId: l.id, body })} onRemove={() => removeLine.mutate(l.id)} />
-                ))}
-                {adding && draft ? (
-                  <tr
-                    className="ev-draft"
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT" && ready && !add.isPending) add.mutate();
-                      if (e.key === "Escape") setDraft(null);
-                    }}
-                  >
-                    <td className="ev-c-time">
-                      <TimeInput value={draft.time} onChange={(e) => set({ time: e.target.value })} aria-label="Time" placeholder="All day" />
-                    </td>
-                    <td>
-                      <select className="input" aria-label="Item" value={draft.itemId} autoFocus onChange={(e) => set({ itemId: e.target.value })}>
-                        <option value="">Pick from the list…</option>
-                        {items?.own.length ? (
-                          <optgroup label={items.package?.name ?? "Their list"}>
-                            {items.own.map((i) => <option key={i.id} value={i.id}>{KIND_GROUP[i.kind]} · {i.name} · {money(i.rate)} {i.unit === "PER_PIECE" ? "a piece" : "a head"}</option>)}
-                          </optgroup>
-                        ) : null}
-                        <optgroup label="The hotel's list">
-                          {(items?.hotel ?? []).map((i) => <option key={i.id} value={i.id}>{KIND_GROUP[i.kind]} · {i.name} · {money(i.rate)} {i.unit === "PER_PIECE" ? "a piece" : "a head"}</option>)}
-                        </optgroup>
-                        <option value="OWN">Something not on a list…</option>
-                      </select>
-                      {own ? (
-                        <div className="ev-own">
-                          <input className="input" aria-label="Its name" placeholder="Its name" value={draft.name} onChange={(e) => set({ name: e.target.value })} />
-                          <select className="input" aria-label="Per" value={draft.unit} onChange={(e) => set({ unit: e.target.value })}>
-                            <option value="PER_HEAD">a head</option>
-                            <option value="PER_PIECE">a piece</option>
-                          </select>
-                          <select className="input" aria-label="Kind" value={draft.kind} onChange={(e) => set({ kind: e.target.value })}>
-                            {Object.entries(KIND_GROUP).filter(([k]) => k !== "DAY_PACKAGE").map(([k, w]) => <option key={k} value={k}>{w}</option>)}
-                          </select>
-                        </div>
-                      ) : null}
-                      {picked?.kind === "DAY_PACKAGE" ? (
-                        <div className="meta">One price a head for the day: {[picked.includesHall ? "the hall" : null, ...picked.covers].filter(Boolean).join(", ")}</div>
-                      ) : null}
-                    </td>
-                    <td className="ev-c-for">
-                      <input className="input" aria-label="For" value={draft.forWhom} placeholder="Everyone" onChange={(e) => set({ forWhom: e.target.value })} />
-                    </td>
-                    <td className="num">
-                      <input className="input ev-num" aria-label="How many" type="number" min={1} value={draft.expected} onChange={(e) => set({ expected: e.target.value })} />
-                    </td>
-                    <td className="num meta">—</td>
-                    {served ? <td className="num meta">—</td> : null}
-                    <td className="num meta">—</td>
-                    <td className="num">
-                      <input
-                        className="input ev-num ev-rate"
-                        aria-label="Price"
-                        inputMode="decimal"
-                        value={draft.rate}
-                        placeholder={picked ? Number(picked.rate).toFixed(2) : own ? "price" : ""}
-                        onChange={(e) => set({ rate: e.target.value })}
-                      />
-                    </td>
-                    <td className="num meta">—</td>
-                    <td className="acts">
-                      <Button
-                        className={ready ? "go" : undefined}
-                        compact
-                        state={add.isPending ? "working" : ready ? "default" : "inert"}
-                        reason={ready ? undefined : own ? "give it a name and a price" : "pick the item"}
-                        workingLabel="Adding…"
-                        onClick={() => add.mutate()}
-                      >
-                        Add
-                      </Button>
-                      <Button kind="quiet" compact onClick={() => setDraft(null)}>
-                        Done
-                      </Button>
-                    </td>
+      {days.length ? (
+        // Drawn as the room booking's Negotiation table (2026-12-10): a band a day, its hall and its
+        // items one row each, the counts typed in their boxes, the total under it.
+        <div className="desk-root tool">
+          <div className="rct">
+            <div className="rct-scroll">
+              <table className="rct-t ev-rct">
+                <thead>
+                  <tr className="grp">
+                    <th colSpan={3}>The item</th>
+                    <th />
+                    <th colSpan={2}>Charges · before tax</th>
+                    <th />
                   </tr>
-                ) : null}
-                {!d.lines.length && !adding ? (
                   <tr>
-                    <td colSpan={cols} className="meta">
-                      Nothing on this day yet.
-                    </td>
+                    <th className="l">Time</th>
+                    <th className="l">Item</th>
+                    <th className="l">For</th>
+                    <th>How many</th>
+                    <th>Rate</th>
+                    <th>Amount</th>
+                    <th />
                   </tr>
-                ) : null}
-              </tbody>
-            </table>
-            {editable && !d.posted && !adding ? (
-              <div className="ev-add-row">
-                <Button kind="secondary" compact onClick={() => setDraft(blankFor(d.date))}>
-                  Add an item
-                </Button>
-              </div>
-            ) : null}
+                </thead>
+                {days.map((d) => {
+                  const adding = !!draft && draft.eventDate === d.date;
+                  const own = adding && draft!.itemId === "OWN";
+                  const picked = adding ? pick(draft!.itemId) : undefined;
+                  const open = editable && !d.posted;
+                  return (
+                    <tbody key={d.date} className="rct-stay">
+                      <tr className="nightband stayhead">
+                        <td colSpan={COLS}>
+                          <div className="nb-in">
+                            <b className="nb-date">{dayLong(d.date)}</b>
+                            <span className="nb-meta">{plural(d.lines.length, "item")}</span>
+                            <span className="st-right">
+                              {d.posted ? <span className="chip ok">On the bill</span> : null}
+                              <span className="st-total">{money(d.net)}</span>
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                      {d.halls.map((h) => (
+                        <tr key={h.allocationId} className="ev-hall-row">
+                          <td className="l">{h.startTime && h.endTime ? `${h.startTime}–${h.endTime}` : "All day"}</td>
+                          <td className="l">
+                            <b>{h.hall}</b> · hall, {h.hireKind ? HIRE_ONE[h.hireKind] : "hire"}
+                          </td>
+                          <td className="l">{plural(h.people ?? ev.booking.people, "person", "people")}</td>
+                          <td className="mut">—</td>
+                          <td className="num">{h.inDayPackage ? <span className="ok-ink">in the day package</span> : Number(h.rate) === 0 ? <span className="ok-ink">free</span> : money(h.rate)}</td>
+                          <td className="num">{h.inDayPackage || Number(h.rate) === 0 ? <span className="ok-ink">free</span> : money(h.net)}</td>
+                          <td />
+                        </tr>
+                      ))}
+                      {d.lines.map((l) => (
+                        <tr key={l.id}>
+                          <td className="l">{l.time ?? "All day"}</td>
+                          <td className="l">
+                            <b>{l.name}</b>
+                            {l.kind === "DAY_PACKAGE" && l.covers.length ? <span className="ev-sub">{l.covers.join(", ")}</span> : null}
+                          </td>
+                          <td className="l">{l.forWhom ?? "—"}</td>
+                          <td className={l.unit === "PER_HEAD" && l.billed > ev.booking.people ? "warn" : undefined} title={l.unit === "PER_HEAD" && l.billed > ev.booking.people ? `More than the event's ${ev.booking.people} people` : undefined}>
+                            <CountCell value={l.billed} editable={open && !l.posted} label={`How many · ${l.name}`} onSave={(n) => count.mutate({ lineId: l.id, n })} />
+                          </td>
+                          <td className="num">
+                            {money(l.rate)}
+                            {l.rateTyped ? <span className="ev-sub">typed</span> : null}
+                          </td>
+                          <td className="num">{money(l.net)}</td>
+                          <td className="acts">
+                            {open && !l.posted ? (
+                              <button type="button" className="ev-x" aria-label={`Take ${l.name} off`} title="Take it off" onClick={() => removeLine.mutate(l.id)}>
+                                ×
+                              </button>
+                            ) : l.posted ? (
+                              <span className="meta">on the bill</span>
+                            ) : null}
+                          </td>
+                        </tr>
+                      ))}
+                      {adding && draft ? (
+                        <tr
+                          className="ev-draft"
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT" && ready && !add.isPending) add.mutate();
+                            if (e.key === "Escape") setDraft(null);
+                          }}
+                        >
+                          <td className="l">
+                            <TimeInput value={draft.time} onChange={(e) => set({ time: e.target.value })} aria-label="Time" placeholder="All day" />
+                          </td>
+                          <td className="l">
+                            <select className="input" aria-label="Item" value={draft.itemId} autoFocus onChange={(e) => set({ itemId: e.target.value })}>
+                              <option value="">Pick from the list…</option>
+                              {items?.own.length ? (
+                                <optgroup label={items.package?.name ?? "Their list"}>
+                                  {items.own.map((i) => <option key={i.id} value={i.id}>{KIND_GROUP[i.kind]} · {i.name} · {money(i.rate)} {i.unit === "PER_PIECE" ? "a piece" : "a head"}</option>)}
+                                </optgroup>
+                              ) : null}
+                              <optgroup label="The hotel's list">
+                                {(items?.hotel ?? []).map((i) => <option key={i.id} value={i.id}>{KIND_GROUP[i.kind]} · {i.name} · {money(i.rate)} {i.unit === "PER_PIECE" ? "a piece" : "a head"}</option>)}
+                              </optgroup>
+                              <option value="OWN">Something not on a list…</option>
+                            </select>
+                            {own ? (
+                              <div className="ev-own">
+                                <input className="input" type="text" aria-label="Its name" placeholder="Its name" value={draft.name} onChange={(e) => set({ name: e.target.value })} />
+                                <select className="input" aria-label="Per" value={draft.unit} onChange={(e) => set({ unit: e.target.value })}>
+                                  <option value="PER_HEAD">a head</option>
+                                  <option value="PER_PIECE">a piece</option>
+                                </select>
+                                <select className="input" aria-label="Kind" value={draft.kind} onChange={(e) => set({ kind: e.target.value })}>
+                                  {Object.entries(KIND_GROUP).filter(([k]) => k !== "DAY_PACKAGE").map(([k, w]) => <option key={k} value={k}>{w}</option>)}
+                                </select>
+                              </div>
+                            ) : null}
+                            {picked?.kind === "DAY_PACKAGE" ? (
+                              <span className="ev-sub">One price a head for the day: {[picked.includesHall ? "the hall" : null, ...picked.covers].filter(Boolean).join(", ")}</span>
+                            ) : null}
+                          </td>
+                          <td className="l">
+                            <input className="input ev-for" type="text" aria-label="For" value={draft.forWhom} placeholder="Everyone" onChange={(e) => set({ forWhom: e.target.value })} />
+                          </td>
+                          <td>
+                            <input type="text" inputMode="numeric" aria-label="How many" value={draft.expected} onFocus={(e) => e.target.select()} onMouseUp={(e) => e.preventDefault()} onChange={(e) => set({ expected: e.target.value.replace(/[^\d]/g, "") })} />
+                          </td>
+                          <td>
+                            <input
+                              type="text"
+                              className="wide"
+                              inputMode="decimal"
+                              aria-label="Price"
+                              value={draft.rate}
+                              placeholder={picked ? Number(picked.rate).toFixed(2) : own ? "price" : ""}
+                              onChange={(e) => set({ rate: e.target.value })}
+                            />
+                          </td>
+                          <td className="mut">—</td>
+                          <td className="acts">
+                            <Button
+                              className={ready ? "go" : undefined}
+                              compact
+                              state={add.isPending ? "working" : ready ? "default" : "inert"}
+                              title={ready ? undefined : own ? "give it a name and a price" : "pick the item"}
+                              workingLabel="Adding…"
+                              onClick={() => add.mutate()}
+                            >
+                              Add
+                            </Button>
+                            <Button kind="secondary" compact onClick={() => setDraft(null)}>
+                              Done
+                            </Button>
+                          </td>
+                        </tr>
+                      ) : null}
+                      {open && !adding ? (
+                        <tr className="rct-fullrow">
+                          <td colSpan={COLS}>
+                            <div className="rct-full-in">
+                              <Button kind="secondary" compact onClick={() => setDraft(blankFor(d.date))}>
+                                Add an item
+                              </Button>
+                              {!d.lines.length ? <span className="meta">Nothing on this day yet.</span> : null}
+                            </div>
+                          </td>
+                        </tr>
+                      ) : !d.lines.length && !adding ? (
+                        <tr className="rct-fullrow">
+                          <td colSpan={COLS} className="meta">
+                            Nothing on this day.
+                          </td>
+                        </tr>
+                      ) : null}
+                    </tbody>
+                  );
+                })}
+                <tfoot>
+                  <tr className="sumrow">
+                    <td className="room">Σ</td>
+                    <td colSpan={4} />
+                    <td className="money">{money(t.net)}</td>
+                    <td />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            {/* The total the table is for — every figure the server's own (eventFigures). */}
+            <div className="rct-live">
+              <span className="k">Event total</span>
+              <span className="parts">
+                <i>Net</i> {money(t.net)} <i>+ SC</i> {money(t.serviceCharge)} <i>+ GST</i> {money(t.gst)}
+              </span>
+              <b className="tot">{money(t.total)}</b>
+              <span className="ln" />
+            </div>
           </div>
-        );
-      })}
+        </div>
+      ) : null}
 
       <DsDialog
         open={!!copy}
@@ -1002,49 +1076,34 @@ function ProgrammeCard({ entry, ev, items, editable, today, flow }: { entry: Ent
   );
 }
 
-function NumberCell({ value, onSave, editable, label }: { value: number | null; onSave: (n: number | null) => void; editable: boolean; label: string }) {
-  const [v, setV] = useState(value == null ? "" : String(value));
-  useEffect(() => setV(value == null ? "" : String(value)), [value]);
-  if (!editable) return <>{value ?? "—"}</>;
+/** How many — a box like the room table's, saved when left or on Enter. */
+function CountCell({ value, editable, label, onSave }: { value: number; editable: boolean; label: string; onSave: (n: number) => void }) {
+  const [v, setV] = useState(String(value));
+  useEffect(() => setV(String(value)), [value]);
+  if (!editable) return <span className="ev-count">{value}</span>;
   return (
     <input
-      className="input ev-num"
-      type="number"
-      min={0}
+      type="text"
+      inputMode="numeric"
       aria-label={label}
       value={v}
-      onChange={(e) => setV(e.target.value)}
+      // A click takes the whole number, so what is typed replaces it (a "12" typed into "18" was 1128).
+      onFocus={(e) => e.target.select()}
+      onMouseUp={(e) => e.preventDefault()}
+      onChange={(e) => setV(e.target.value.replace(/[^\d]/g, ""))}
       onBlur={() => {
-        const n = v.trim() === "" ? null : Number(v);
-        if (n !== value && (n == null || Number.isInteger(n))) onSave(n);
+        const n = Number(v);
+        if (v.trim() !== "" && Number.isInteger(n) && n !== value) onSave(n);
+        else setV(String(value));
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        if (e.key === "Escape") {
+          setV(String(value));
+          (e.target as HTMLInputElement).blur();
+        }
       }}
     />
-  );
-}
-
-function LineRow({ l, day, editable, inStay, today, onPatch, onRemove }: {
-  l: EventLineRow; day: EventDay; editable: boolean; inStay: boolean; today: string | null;
-  onPatch: (b: Partial<{ expected: number; finalCount: number | null; served: number | null }>) => void; onRemove: () => void;
-}) {
-  const dayCome = !!today && day.date <= today;
-  return (
-    <tr>
-      <td>{l.time ?? "All day"}</td>
-      <td>
-        <b>{l.name}</b>
-        {l.kind === "DAY_PACKAGE" && l.covers.length ? <div className="meta">{l.covers.join(", ")}</div> : null}
-      </td>
-      <td>{l.forWhom ?? "—"}</td>
-      <td className="num"><NumberCell value={l.expected} editable={editable} label="Expected" onSave={(n) => n && onPatch({ expected: n })} /></td>
-      <td className="num"><NumberCell value={l.finalCount} editable={editable} label="Final number" onSave={(n) => onPatch({ finalCount: n })} /></td>
-      {inStay ? <td className="num"><NumberCell value={l.served} editable={editable && dayCome} label="Served" onSave={(n) => onPatch({ served: n })} /></td> : null}
-      <td className="num"><b>{l.billed}</b></td>
-      <td className="num">{money(l.rate)}{l.rateTyped ? <span className="meta"> · typed</span> : null}</td>
-      <td className="num">{money(l.net)}</td>
-      <td className="acts">
-        {editable ? <Button kind="quiet" compact onClick={onRemove}>Remove</Button> : l.posted ? <span className="meta">on the bill</span> : null}
-      </td>
-    </tr>
   );
 }
 
@@ -1488,6 +1547,7 @@ function OrderCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView }) {
 function FinalNumbersCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView }) {
   const { session } = useSession();
   const { refresh } = useEventActs(entry.id);
+  const tz = useHotelClock(60_000).tz;
   const due = ev.finalNumbers.dueAt;
   const [ownOpen, setOwnOpen] = useState(false);
   const [ownAt, setOwnAt] = useState("");
@@ -1497,22 +1557,40 @@ function FinalNumbersCard({ entry, ev }: { entry: EntryDetail; ev: api.EventView
     onSuccess: () => { toast.success("Saved"); setOwnOpen(false); void refresh(); },
     onError: (e) => toast.error(errWords(e)),
   });
+  // The numbers as they stand in the table, marked final (2026-12-10: one count a line, How many).
+  const given = useMutation({
+    mutationFn: () => api.giveFinalNumbers(session!, entry.id, []),
+    onSuccess: () => { toast.success("The numbers are final"); void refresh(); },
+    onError: (e) => toast.error(errWords(e)),
+  });
   const dueWords = due ? new Date(due).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Thimphu" }) : "—";
+  const done = !!ev.finalNumbers.givenAt;
   return (
     <StepCard
       title="The final numbers"
       status={
-        ev.finalNumbers.givenAt ? (
-          <span className="ok-ink">Given</span>
+        done ? (
+          <span className="ok-ink">Final · {fmtStamp(ev.finalNumbers.givenAt, tz)}</span>
         ) : (
           <b className={ev.finalNumbers.past ? "stop-ink" : "warn-ink"}>
-            Due by {dueWords}{ev.finalNumbers.own ? " (this event's own time)" : ""}{ev.finalNumbers.past ? " — past; the numbers promised stand" : ""}
+            Due by {dueWords}
+            {ev.finalNumbers.own ? " (this event's own time)" : ""}
+            {ev.finalNumbers.past ? " — past" : ""}
           </b>
         )
       }
-      acts={<Button kind="quiet" compact onClick={() => setOwnOpen(true)}>Change the time</Button>}
+      acts={
+        <>
+          <Button kind="quiet" compact onClick={() => setOwnOpen(true)}>Change the time</Button>
+          {done ? null : (
+            <Button className="go" compact state={given.isPending ? "working" : "default"} workingLabel="Saving…" onClick={() => given.mutate()}>
+              The numbers are final
+            </Button>
+          )}
+        </>
+      }
     >
-      <p className="meta">Type each item&rsquo;s final number in the table below (Final). What is billed is the final number, more if more are served.</p>
+      {done ? null : <p className="sm">If their numbers changed, change How many in the table below, then mark them final.</p>}
       <DsDialog
         open={ownOpen}
         onClose={() => setOwnOpen(false)}
@@ -1571,7 +1649,7 @@ function DaysOnBillCard({ entry, ev, today, flow }: { entry: EntryDetail; ev: ap
           </li>
         ))}
       </ul>
-      <p className="meta">Write what was served in the table first. The night audit puts a day on the bill by itself once the day has ended.</p>
+      <p className="meta">If fewer or more were served, change How many in the table first. The night audit puts a day on the bill by itself once the day has ended.</p>
     </StepCard>
   );
 }

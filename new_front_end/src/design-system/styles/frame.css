@@ -3780,18 +3780,31 @@ body.rchart-dragging, body.rchart-dragging * { cursor: grabbing !important; user
 .ds .ev-papers li:last-child { border-bottom: 0; }
 .ds .ev-fday { display: flex; gap: var(--s2); align-items: baseline; flex-wrap: wrap; }
 .ds .ev-ws .ev-table input.ev-num { height: 30px; width: 76px; min-width: 0; }
-/* Meals and refreshments typed straight into the day's table (2026-12-10). */
-.ds .ev-prog .ev-c-time { width: 128px; }
-.ds .ev-prog .ev-c-for { width: 150px; }
-.ds .ev-prog .ev-draft td { vertical-align: top; background: var(--accent-soft, #e9f0fb); padding-top: 8px; padding-bottom: 8px; }
-.ds .ev-prog .ev-draft .input { height: 32px; }
-.ds .ev-prog .ev-draft select.input { width: 100%; min-width: 220px; }
-.ds .ev-prog .ev-draft .ev-c-for .input { width: 100%; }
-.ds .ev-prog .ev-draft td.acts { white-space: nowrap; }
-.ds .ev-prog .ev-draft td.acts .btn + .btn { margin-left: 4px; }
-.ds .ev-prog .ev-rate { width: 96px; }
+/* The event's meals table, in the room booking's Negotiation table's frame (2026-12-10). */
+.ds .desk-root .ev-rct tbody td { font-size: 12.5px; }
+.ds .desk-root .ev-rct th.l, .ds .desk-root .ev-rct td.l { text-align: left; padding: 5px 8px; white-space: normal; }
+.ds .desk-root .ev-rct td.num { text-align: right; padding: 5px 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ds .desk-root .ev-rct td.acts { padding: 4px 6px; white-space: nowrap; text-align: right; }
+.ds .desk-root .ev-rct td.acts .btn + .btn { margin-left: 4px; }
+.ds .desk-root .ev-rct td b { font-weight: 700; color: var(--ink); }
+.ds .desk-root .ev-rct .ev-sub { display: block; font-size: 11px; color: var(--ink-3); }
+.ds .desk-root .ev-rct tr.ev-hall-row td { background: var(--paper, #faf9f6); }
+.ds .desk-root .ev-rct .ev-count { font-weight: 700; padding: 0 6px; }
+.ds .desk-root .ev-rct .ev-x { width: 24px; height: 24px; border: 1px solid var(--line-2); border-radius: 3px; background: #fff; color: var(--ink-2); font-size: 15px; line-height: 1; cursor: pointer; }
+.ds .desk-root .ev-rct .ev-x:hover { border-color: var(--stop); color: var(--stop); }
+.ds .desk-root .ev-rct tr.ev-draft td { background: var(--accent-soft, #e9f0fb); vertical-align: top; padding-top: 6px; padding-bottom: 6px; }
+.ds .desk-root .ev-rct tr.ev-draft select.input { width: 100%; min-width: 220px; height: 28px; font-size: 12px; }
+.ds .desk-root .ev-rct tr.ev-draft input.ev-for { width: 100%; height: 26px; font-size: 12px; }
+.ds .desk-root .ev-rct tfoot td.money { text-align: right; padding: 4px 8px; }
+/* Buttons in the table look like the desk's own (the old tools' wrapper drops their style). */
+.ds .desk-root .ev-rct .btn { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 4px; background: #fff; color: var(--ink); font-size: 12.5px; font-weight: 600; box-shadow: none; cursor: pointer; }
+.ds .desk-root .ev-rct .btn:hover { background: var(--cream, #f4f2ec); border-color: var(--line-3, #b8b4aa); }
+.ds .desk-root .ev-rct .btn.go:not(.inert) { background: var(--success, #1f7a4c); border-color: var(--success, #1f7a4c); color: #fff; }
+.ds .desk-root .ev-rct .btn.go:not(.inert):hover { background: #18663F; border-color: #18663F; }
+.ds .desk-root .ev-rct .btn.inert { opacity: 0.5; cursor: not-allowed; }
+.ds .desk-root .ev-rct .btn-quiet { border-color: transparent; background: transparent; }
+.ds .desk-root .ev-rct .btn-quiet:hover { border-color: var(--line-2); background: #fff; }
 .ds .ev-own { display: grid; grid-template-columns: minmax(0, 1fr) 96px 130px; gap: 6px; margin-top: 6px; }
-.ds .ev-add-row { margin-top: var(--s2); }
 /* A message in a form keeps its own colour: the form's label rule must not grey it. */
 .ds .ev-form .field > span.stop-ink { color: var(--danger); font-weight: 700; font-size: var(--t-sm); }
 .ds .ev-form .field > span.warn-ink { color: var(--warning-ink, #974f0c); font-weight: 700; }
