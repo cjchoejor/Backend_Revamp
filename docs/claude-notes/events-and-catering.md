@@ -9,6 +9,7 @@ The plan the operator approved is [docs/corporate-events-plan.html](../corporate
 - Build log, piece by piece
 - What was verified
 - What is not built
+- The check before Reserve moved onto the event (2026-12-10)
 
 ## The operator's rulings (from the plan's answers)
 
@@ -67,3 +68,22 @@ The plan the operator approved is [docs/corporate-events-plan.html](../corporate
 - **Moving an event's day or hall after it is on the bill**, partial cancellation of a day, cancellation charges on an event.
 - **The package form** was given its events section but not reshaped to the one-section-at-a-time rule.
 - **The hotel's server**: run the migrations, `scripts/setup-conference-halls.ts --commit` (it has "Hall A" 200 and "Mini Conference" 10 — the script leaves the Mini Conference alone), then type the halls' rates and the hotel's list in Admin › Events and catering.
+
+## The check before Reserve moved onto the event (2026-12-10)
+
+**Asked.** On ENT-20261210-0005, a room booking whose kind of stay is Conference, the operator saw "Conference verification · venue, catering and AV not yet verified · the FOM verifies it before Reserve" and asked what it was for. The answer: Policy 67 (SIG-S4 §1.5 exit 8: "hall confirmed, seating confirmed, F&B confirmed against work order, special requests reviewed"). It was built before event bookings existed, so the FOM was asked to confirm a venue and catering that a room booking does not hold. The operator ruled: **"move it onto the event booking"**.
+
+**What changed.**
+- **Room bookings** are no longer asked. `confirmReservation` no longer calls the check. The Reserve step's "Conference verification" line, its Verify dialog and its to-do are gone. The route `POST /entries/:id/conference/verify` is removed (404).
+- **The event booking** carries it. `policies/27-work-order/p67-conference-verification-required.ts` now reads the event's check (`readEventCheck`): the latest `CONFERENCE.VERIFIED` record, kept under that name so earlier History lines still read. The check goes **stale** when, after it, a hall is added, changed or removed; a programme line is added, changed or removed; a day is copied; or the number of people or what they asked for changes. The team's own notes do not count.
+- **The move to Reserve**: `eventReadiness` at Set up lists "Have the FOM, the GM or an admin check the hall, catering and audio-visual", or "The hall or the programme changed after it was checked — have … check it again". `moveEvent` refuses with it ("Not yet — …").
+- **`POST /api/entries/:id/event/check`** `{venue, catering, audioVisual, note?}`: all three ticks are required. Allowed at Negotiation or Set up; refused at Inquiry and once reserved ("a change now goes on the kitchen's order"). It records what was checked (the halls with day and time, people, needs, how many programme lines) and the note. History reads it as "Hall, catering and audio-visual confirmed · Conference 3 · 10 Dec 2026 20:00–21:00 · Note: …". The event read (`GET …/event`) carries `check`.
+- **Who may check** is Admin › Rules › Who approves › Events, "Checking an event before Reserve" (`EVENT_CHECK`, defaults the FOM and the GM; an admin always). It is read through `enforceMayApprove`, as the standing rule asks, no longer a fixed FOM level.
+- **On the desk**: the event page's "Checked before Reserve" card at Negotiation and Set up. It is red at Set up while unchecked or stale; at Negotiation it may be done early and is not yet owed. Check / Check again is green for those who may, held with "The FOM, the GM or an admin check it" for others. The dialog lists the halls with times, people, programme items and what they asked for, then three ticks ("Audio-visual is confirmed, or none is needed" — a dinner needs none) and a note.
+
+**Verified** (dev2).
+- `ev/p8.cjs`, 19 checks over HTTP: the event read; the Set up list; Reserve refused; the front desk refused (403, the roles in words); two ticks refused; the FOM's check; stale after a line added, after more people and after a line removed (the team's notes left it standing); Reserve refused with "changed after it was checked"; checked, reserved; no check after Reserve; four records on History with their words; the admin letting the front desk check, then putting it back; the old route 404.
+- `ev/p8ui.cjs` in the browser. The front desk sees no conference line on ENT-20261210-0005, and the red card and held Check on the event. The FOM's dialog shows the hall, time, needs, people and programme; "Checked" waits for three ticks; after it, "Checked by FOM 1" and the note, with `scrollY` unchanged. Admin › Who approves › Events lists the row. No page errors.
+
+**Left as test data.** ENT-20261210-0007 (checked, reserved), -0008 (cancelled), -0009 (checked at Set up), **-0010 (at Set up, not checked — to try it)**. The setting `approvals.eventCheck.roles` was saved once by the test and put back to the defaults (FOM and GM).
+
