@@ -4,9 +4,11 @@
  * even the pictures and post it in our database"; ruled: the test PMS on this computer first, the same
  * import on the hotel's server once the restaurant tables are there; old bills as history only).
  *
- *   npx tsx scripts/import-old-pos.ts <pms-import.json> <photos dir>            # dry run
- *   npx tsx scripts/import-old-pos.ts <pms-import.json> <photos dir> --commit
- *   options: --outlet OUT-…  (default: the outlet named "Restaurant")
+ *   npx tsx scripts/import-old-pos.ts <pms-import.json> <photos dir> --outlet "Restaurant"            # dry run
+ *   npx tsx scripts/import-old-pos.ts <pms-import.json> <photos dir> --outlet "Restaurant" --commit
+ *   options: --outlet "…"  (required: the outlet's name as in Admin › Outlets and tills, or its code, old
+ *            name or OUT-… id; none found, or more than one, stops it with the list. A bill file whose
+ *            branch is not the outlet's old name is refused)
  *            --till-prefix OLDK --till-name "Old POS (Kharpandi)"  (default: OLD, "Old POS (Main)") —
  *            the till the old bills sit under; another outlet's old POS gets its own (2026-12-10)
  *            --service-charge-bp 0  (default 1000 = 10%) — the outlet's service charge, for bills that kept
@@ -75,13 +77,27 @@ const blank = (s: string | null | undefined) => (s && s.trim() && s.trim() !== "
 const localTime = (s: string) => new Date(`${s.slice(0, 23)}+06:00`);
 
 async function main() {
-  if (!jsonPath || !photoDir) throw new Error('usage: import-old-pos.ts <pms-import.json> <photos dir> [--commit] [--outlet OUT-…] [--till-prefix OLDK --till-name "Old POS (Kharpandi)"]');
+  if (!jsonPath || !photoDir) throw new Error('usage: import-old-pos.ts <pms-import.json> <photos dir> --outlet "Kharpandi canteen" [--commit] [--till-prefix OLDK --till-name "Old POS (Kharpandi)"]');
   const data = JSON.parse(readFileSync(jsonPath, "utf8")) as { menu: TillMenuUpload; photos: Record<string, string>; bills: OldBill[] };
   const db = (await prisma.$queryRawUnsafe<Array<{ d: string }>>("select current_database() as d"))[0].d;
-  const outlet = outletArg && /^OUT-/.test(outletArg)
-    ? await prisma.posOutlet.findUnique({ where: { id: outletArg } })
-    : await prisma.posOutlet.findFirst({ where: { name: "Restaurant", isActive: true }, orderBy: { createdAt: "asc" } });
-  if (!outlet) throw new Error("No outlet to import into — make the Restaurant outlet first (Admin › Outlets and tills)");
+
+  // The outlet, named as it reads in Admin › Outlets and tills (or its code, old name or OUT-… id). Never
+  // guessed: a wrong or missing name used to fall back to the Restaurant, putting another outlet's old
+  // bills in the Restaurant's sales (2026-12-11).
+  const outlets = await prisma.posOutlet.findMany({ orderBy: { createdAt: "asc" } });
+  const outletList = outlets.map((o) => `  "${o.name}" (code ${o.code}${o.legacyName ? `, old name "${o.legacyName}"` : ""}, ${o.id}${o.isActive ? "" : ", switched off"})`).join("\n");
+  if (!outletArg) throw new Error(`Name the outlet the old bills belong to: --outlet "…". The outlets on ${db}:\n${outletList}`);
+  const wanted = outletArg.trim().toLowerCase();
+  const matches = outlets.filter((o) => [o.id, o.code, o.name, o.legacyName].some((v) => v != null && v.trim().toLowerCase() === wanted));
+  if (matches.length === 0) throw new Error(`No outlet is called "${outletArg}". The outlets on ${db}:\n${outletList}`);
+  if (matches.length > 1) throw new Error(`"${outletArg}" fits more than one outlet — give its code or OUT-… id:\n${matches.map((o) => `  "${o.name}" (code ${o.code}, ${o.id})`).join("\n")}`);
+  const outlet = matches[0];
+  // The old app names its branch on every bill; an outlet whose old name says otherwise is the wrong one.
+  const branches = [...new Set(data.bills.map((b) => b.branch).filter((b): b is string => !!b))];
+  if (outlet.legacyName && branches.length > 0 && !branches.includes(outlet.legacyName)) {
+    throw new Error(`These bills are from "${branches.join('", "')}", but "${outlet.name}"'s old name is "${outlet.legacyName}" — check the outlet (Admin › Outlets and tills)`);
+  }
+  if (!outlet.legacyName) console.log(`note: "${outlet.name}" has no old name; the bills say they are from "${branches.join('", "')}"`);
 
   const existing = new Set((await prisma.posBill.findMany({ where: { id: { in: data.bills.map((b) => b.id) } }, select: { id: true } })).map((b) => b.id));
   const fresh = data.bills.filter((b) => !existing.has(b.id));
