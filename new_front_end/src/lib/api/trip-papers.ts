@@ -20,7 +20,7 @@ export type TripQuotation = {
   total: string | null;
   canMake: boolean;
   reason: string | null;
-  /** Whether it may go to the guest now: the quotation and proforma only while every stay is still being agreed. */
+  /** Whether it may go to the guest now (from Negotiation, or Set up for the proforma, to Arrival). */
   canSend: boolean;
   sendReason: string | null;
   current: {
@@ -95,7 +95,8 @@ export type TripProforma = {
     stage: string;
     checkIn: string | null;
     checkOut: string | null;
-    proforma: { id: string; number: string; sent: boolean; lapsed: boolean; total: string; advanceAsked: string | null; received: string; dueNow: string } | null;
+    /** `held`: made again by a change at Reserve or Arrival, waiting for the desk's "send it or not". */
+    proforma: { id: string; number: string; sent: boolean; held?: boolean; lapsed: boolean; total: string; advanceAsked: string | null; received: string; dueNow: string } | null;
   }>;
   total: string | null;
   advanceAsked: string | null;
@@ -103,7 +104,7 @@ export type TripProforma = {
   dueNow: string | null;
   canMake: boolean;
   reason: string | null;
-  /** Whether it may go to the guest now: the quotation and proforma only while every stay is still being agreed. */
+  /** Whether it may go to the guest now (from Negotiation, or Set up for the proforma, to Arrival). */
   canSend: boolean;
   sendReason: string | null;
   current: TripQuotation["current"];
@@ -203,7 +204,7 @@ export type TripVoucher = {
   }>;
   canMake: boolean;
   reason: string | null;
-  /** Whether it may go to the guest now: the quotation and proforma only while every stay is still being agreed. */
+  /** Whether it may go to the guest now (from Negotiation, or Set up for the proforma, to Arrival). */
   canSend: boolean;
   sendReason: string | null;
   current: {
