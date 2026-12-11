@@ -123,6 +123,9 @@ export async function describeTripVoucher(prisma: PrismaClient, entryId: string)
     })),
     canMake: reason == null,
     reason,
+    // The voucher goes out in its own window, the one it is made in (the desk reads one rule for every trip paper).
+    canSend: reason == null,
+    sendReason: reason,
     current: current
       ? {
           id: current.id,

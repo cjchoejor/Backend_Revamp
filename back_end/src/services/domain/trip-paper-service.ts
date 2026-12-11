@@ -52,7 +52,17 @@ export type TripMember = {
   checkOut: string | null;
 };
 
-const WORKING_STAGES: Stage[] = [Stage.S2, Stage.S3];
+/**
+ * The trip's quotation follows its stays from Negotiation to Arrival (2026-12-11, from the hotel's
+ * server: a stay changed at Arrival — dates, rooms, people, meals — got a new quotation, and the
+ * trip's still printed the Set-up one, its stays in the old order). A change made at Reserve or
+ * Arrival walks back through Negotiation and prices the stay again, so the trip's paper is made
+ * again with it. It goes to the guest only while every stay is still being agreed (Negotiation or
+ * Set up); after that it is the record, and each stay's own papers go from its page.
+ */
+const KEPT_STAGES: Stage[] = [Stage.S2, Stage.S3, Stage.S4, Stage.S5];
+const SENDING_STAGES: Stage[] = [Stage.S2, Stage.S3];
+const stepNo = (s: Stage | string) => Number(String(s).slice(1));
 
 export async function tripOfEntry(prisma: PrismaClient, entryId: string) {
   const entry = await prisma.entry.findUnique({ where: { id: entryId }, select: { inquiryId: true } });
@@ -133,14 +143,26 @@ export async function retireTripPaperIfStaysChanged(prisma: PrismaClient, inquir
   }
 }
 
-/** Whether the trip's quotation can be made now, and why not in words. */
+/** Whether the trip's quotation can be made now and sent now, and why not in words. */
 function standing(stays: Awaited<ReturnType<typeof readMembers>>) {
-  if (stays.length < 2) return { canMake: false, reason: "This trip has one stay — its own quotation is the paper." };
+  const no = (reason: string) => ({ canMake: false, reason, canSend: false, sendReason: reason });
+  if (stays.length < 2) return no("This trip has one stay — its own quotation is the paper.");
   const missing = stays.find((s) => !s.member);
-  if (missing) return { canMake: false, reason: `Stay ${stays.indexOf(missing) + 1} (${missing.entry.id}) has no quotation yet — price it at Negotiation first.` };
-  const past = stays.find((s) => !WORKING_STAGES.includes(s.entry.currentStage as Stage));
-  if (past) return { canMake: false, reason: `Stay ${stays.indexOf(past) + 1} (${past.entry.id}) is past Set up — each stay goes on with its own papers from Reserve.` };
-  return { canMake: true, reason: null as string | null };
+  if (missing) return no(`Stay ${stays.indexOf(missing) + 1} (${missing.entry.id}) has no quotation yet — price it at Negotiation first.`);
+  const early = stays.find((s) => stepNo(s.entry.currentStage) < stepNo(Stage.S2));
+  if (early) return no(`Stay ${stays.indexOf(early) + 1} (${early.entry.id}) is back at Inquiry — price it at Negotiation first.`);
+  const past = stays.find((s) => !KEPT_STAGES.includes(s.entry.currentStage as Stage));
+  if (past) return no(`Stay ${stays.indexOf(past) + 1} (${past.entry.id}) is past Arrival — each stay goes on with its own papers.`);
+  const reserved = stays.find((s) => !SENDING_STAGES.includes(s.entry.currentStage as Stage));
+  if (reserved) {
+    return {
+      canMake: true,
+      reason: null as string | null,
+      canSend: false,
+      sendReason: `Stay ${stays.indexOf(reserved) + 1} (${reserved.entry.id}) is reserved — the trip's quotation is the record now; each stay's papers go from its own page.` as string | null,
+    };
+  }
+  return { canMake: true, reason: null as string | null, canSend: true, sendReason: null as string | null };
 }
 
 export const sameMembers = (a: Array<{ entryId: string; paperId: string }>, b: Array<{ entryId: string; paperId: string }>) =>
@@ -170,6 +192,8 @@ export async function describeTripQuotation(prisma: PrismaClient, entryId: strin
     total: members.length ? sumMoney(members.map((m) => m.total)).toFixed(2) : null,
     canMake: s.canMake,
     reason: s.reason,
+    canSend: s.canSend,
+    sendReason: s.sendReason,
     current: current
       ? {
           id: current.id,
@@ -231,10 +255,14 @@ export async function keepTripQuotationInStep(prisma: PrismaClient, entryId: str
   try {
     const inquiryId = await tripOfEntry(prisma, entryId);
     const stays = await readMembers(prisma, inquiryId);
-    if (!standing(stays).canMake) {
-      await retireTripPaperIfStaysChanged(prisma, inquiryId, "QUOTATION", stays.map((s) => s.entry.id));
+    const s = standing(stays);
+    if (!s.canMake) {
+      await retireTripPaperIfStaysChanged(prisma, inquiryId, "QUOTATION", stays.map((x) => x.entry.id));
       return;
     }
+    // First made while the stays are being agreed; from Reserve it is only made again (a trip
+    // reserved without one does not get a first quotation then).
+    if (!s.canSend && !(await prisma.tripPaper.findFirst({ where: { inquiryId, kind: "QUOTATION" }, select: { id: true } }))) return;
     await makeTripQuotation(prisma, entryId, SYSTEM_ACTOR);
   } catch (e) {
     console.error("[trip-quotation] could not be kept in step", entryId, e);
@@ -367,6 +395,8 @@ async function liveAndCurrent(prisma: PrismaClient, tripPaperId: string) {
   if (!sameMembers(paper.members as unknown as TripMember[], members)) {
     throw new ValidationError("A stay's quotation changed since the trip's was made — make the trip's quotation again first.");
   }
+  const s = standing(stays);
+  if (!s.canSend) throw new ValidationError(s.sendReason ?? "The trip's quotation cannot be sent now.");
   return { paper, members };
 }
 

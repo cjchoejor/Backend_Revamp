@@ -115,16 +115,33 @@ async function readStays(prisma: PrismaClient, inquiryId: string) {
 }
 type TripStay = Awaited<ReturnType<typeof readStays>>[number];
 
-/** Whether the trip's proforma can be made or sent now, and why not in words. */
+/**
+ * Whether the trip's proforma can be made now, and why not in words. It follows its stays from Set
+ * up to Arrival (2026-12-11, from the hotel's server: a stay changed at Arrival got a new proforma,
+ * and the trip's still named the Set-up one — its dates, its order — around the new rows). A change
+ * at Reserve or Arrival walks back through Set up, where the stay's new proforma is made.
+ */
 function standing(stays: TripStay[]) {
   if (stays.length < 2) return "This trip has one stay — its own proforma is the paper.";
   for (const s of stays) {
     const stage = s.entry.currentStage;
     if (stage === Stage.S1 || stage === Stage.S2) return `Stay ${s.stayNo} (${s.entry.id}) is not set up yet — bring it to Set up first.`;
-    if (stage !== Stage.S3) return `Stay ${s.stayNo} (${s.entry.id}) is past Set up — each stay goes on with its own papers from Reserve.`;
+    if (stage !== Stage.S3 && stage !== Stage.S4 && stage !== Stage.S5) return `Stay ${s.stayNo} (${s.entry.id}) is past Arrival — each stay goes on with its own papers.`;
     if (!s.invoice) return `Stay ${s.stayNo} (${s.entry.id}) has no proforma yet — set who pays first.`;
-    if (s.invoice.lapsedAt) return `Stay ${s.stayNo}'s proforma ran out — make it again on its Set up first.`;
+    if (stage === Stage.S3 && s.invoice.lapsedAt) return `Stay ${s.stayNo}'s proforma ran out — make it again on its Set up first.`;
   }
+  return null;
+}
+
+/**
+ * Whether the trip's proforma can go to the guest now: only while every stay is at Set up, as
+ * before. Once a stay is reserved its own proforma of a change is held for the desk on its page.
+ */
+function sendStanding(stays: TripStay[]) {
+  const made = standing(stays);
+  if (made) return made;
+  const reserved = stays.find((s) => s.entry.currentStage !== Stage.S3);
+  if (reserved) return `Stay ${reserved.stayNo} (${reserved.entry.id}) is reserved — the trip's proforma is the record now; each stay's papers go from its own page.`;
   return null;
 }
 
@@ -139,6 +156,7 @@ export async function describeTripProforma(prisma: PrismaClient, entryId: string
   const current = papers.find((p) => p.state === "LIVE") ?? null;
   const currentMembers = (current?.members ?? []) as unknown as TripProformaMember[];
   const reason = standing(stays);
+  const sendReason = sendStanding(stays);
   const asked = stays.filter((s) => s.figures?.requiredAdvance != null);
   return {
     inquiryId,
@@ -168,6 +186,8 @@ export async function describeTripProforma(prisma: PrismaClient, entryId: string
     dueNow: asked.length ? sum(stays.map((s) => s.dueNow)).toFixed(2) : null,
     canMake: reason == null,
     reason,
+    canSend: sendReason == null,
+    sendReason,
     current: current
       ? {
           id: current.id,
@@ -222,6 +242,8 @@ export async function keepTripProformaInStep(prisma: PrismaClient, entryId: stri
       await retireTripPaperIfStaysChanged(prisma, inquiryId, "PROFORMA", stays.map((s) => s.entry.id));
       return;
     }
+    // First made at Set up; from Reserve it is only made again (as the trip's quotation).
+    if (sendStanding(stays) && !(await prisma.tripPaper.findFirst({ where: { inquiryId, kind: "PROFORMA" }, select: { id: true } }))) return;
     await makeTripProforma(prisma, entryId, SYSTEM_ACTOR);
   } catch (e) {
     console.error("[trip-proforma] could not be kept in step", entryId, e);
@@ -340,7 +362,7 @@ export async function sendTripProforma(
   input: { channel: "EMAIL" | "WHATSAPP"; to?: string | null; nightsEach?: boolean; showRoomTypes?: boolean },
 ) {
   const { paper, stays, members } = await liveAndCurrent(prisma, tripPaperId);
-  const reason = standing(stays);
+  const reason = sendStanding(stays);
   if (reason) throw new ValidationError(reason);
   // Without room types to an agency or a company, unless the desk may and asked (2026-11-13).
   const hideRoomTypes = await resolveRoomTypesFace(prisma, members[0].entryId, input.showRoomTypes, actor.actorLevel);
