@@ -50,6 +50,7 @@ type TripPaperRead = {
   stays: Array<{ entryId: string }>;
   canMake: boolean;
   reason: string | null;
+  canSend?: boolean;
   current: { id: string; number: string; upToDate: boolean; answeredAt: string | null } | null;
   versions: Array<{ id: string; number: string; state: string; createdAt: string; sentAt: string | null }>;
 };
@@ -78,10 +79,14 @@ function TripPaperRows({ entry, show, title, sealed }: { entry: EntryDetail; sho
     refresh(t.stays.flatMap((s) => [["entry", s.entryId], ["entry-communications", s.entryId], ["held-documents", s.entryId]]));
   };
   const label = cur ? `The trip's ${K.word} ${cur.number}` : `The trip's ${K.word}`;
-  const canSend = !sealed && !!cur?.upToDate && t.canMake;
+  const canSend = !sealed && !!cur?.upToDate && (t.canSend ?? t.canMake);
   return (
     <StepCard title={title}>
-      {t.versions.length === 0 && t.reason ? <span className="sm">{t.reason}</span> : null}
+      {t.versions.length === 0 && t.reason ? (
+        <span className="sm">{t.reason}</span>
+      ) : t.versions.length === 0 && t.canSend === false ? (
+        <span className="sm">None was made before the stays were reserved — each stay&rsquo;s own is under Stay by stay.</span>
+      ) : null}
       <div className="papergrp">
         {t.versions.map((v) => {
           const live = v.state === "LIVE";
@@ -90,7 +95,17 @@ function TripPaperRows({ entry, show, title, sealed }: { entry: EntryDetail; sho
               <span className="nm">
                 <b>{v.number}</b>
               </span>
-              {!live ? <Chip tone="quiet">replaced</Chip> : v.sentAt ? <Chip tone="success">sent</Chip> : <NotSentChip />}
+              {!live ? (
+                <Chip tone="quiet">replaced</Chip>
+              ) : !cur?.upToDate ? (
+                <Chip tone="warning" title={t.reason ?? undefined}>
+                  a stay changed since
+                </Chip>
+              ) : v.sentAt ? (
+                <Chip tone="success">sent</Chip>
+              ) : (
+                <NotSentChip />
+              )}
               <span className="when">{v.sentAt ? `sent ${fmtStamp(v.sentAt)}` : fmtStamp(v.createdAt)}</span>
               <span className="acts">
                 <Button kind="quiet" compact icon="eye" onClick={() => setOpen({ kind: "trip", id: v.id, label: `The trip's ${K.word} ${v.number}`, tripKind: K.tripKind })}>

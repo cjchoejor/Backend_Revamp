@@ -20,6 +20,9 @@ export type TripQuotation = {
   total: string | null;
   canMake: boolean;
   reason: string | null;
+  /** Whether it may go to the guest now: the quotation and proforma only while every stay is still being agreed. */
+  canSend: boolean;
+  sendReason: string | null;
   current: {
     id: string;
     number: string;
@@ -100,6 +103,9 @@ export type TripProforma = {
   dueNow: string | null;
   canMake: boolean;
   reason: string | null;
+  /** Whether it may go to the guest now: the quotation and proforma only while every stay is still being agreed. */
+  canSend: boolean;
+  sendReason: string | null;
   current: TripQuotation["current"];
   versions: TripQuotation["versions"];
 };
@@ -197,6 +203,9 @@ export type TripVoucher = {
   }>;
   canMake: boolean;
   reason: string | null;
+  /** Whether it may go to the guest now: the quotation and proforma only while every stay is still being agreed. */
+  canSend: boolean;
+  sendReason: string | null;
   current: {
     id: string;
     number: string;

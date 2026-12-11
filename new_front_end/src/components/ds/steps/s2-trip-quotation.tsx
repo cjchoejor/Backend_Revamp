@@ -83,14 +83,18 @@ export function TripQuotationCard({ entry, editable, inFlow = false }: { entry: 
           ) : null}
         </>
       ) : null}
-      {!t.canMake && t.reason ? <p className="sm warn-ink" style={{ marginTop: 8 }}>{t.reason}</p> : null}
+      {!t.canMake && t.reason ? (
+        <p className="sm warn-ink" style={{ marginTop: 8 }}>{t.reason}</p>
+      ) : !t.canSend && t.sendReason ? (
+        <p className="sm" style={{ marginTop: 8 }}>{t.sendReason}</p>
+      ) : null}
       <div className="row-acts" style={{ marginTop: 10, flexWrap: "wrap", gap: 8 }}>
         {cur ? (
           <Button kind="secondary" compact icon="eye" onClick={() => setPaper({ kind: "trip", id: cur.id, label, tripKind: "QUOTATION" })}>
             Preview
           </Button>
         ) : null}
-        {editable && cur && !outOfDate ? (
+        {editable && cur && !outOfDate && t.canSend ? (
           <Button kind={cur.sentAt ? "secondary" : "primary"} compact icon="send" onClick={() => setSendOpen(true)}>
             {cur.sentAt ? "Send again" : "Send"}
           </Button>
