@@ -1,4 +1,4 @@
-import { Prisma, Stage, type PrismaClient } from "@prisma/client";
+import { CommunicationChannel, Prisma, Stage, type PrismaClient } from "@prisma/client";
 import { AppError, NotFoundError, ValidationError } from "../../lib/errors.js";
 import { paperNumber, printedProformaNumber } from "../../lib/document-numbers.js";
 import { guestDisplayName } from "../../lib/guest-display-name.js";
@@ -24,6 +24,7 @@ import { buildEntryBillingSummary } from "./entry-billing-summary-service.js";
 import { recordCommunicationAcknowledgement } from "./communication-acknowledgement-service.js";
 import { combineTripPriceBlocks, tripStayDates, type TripPricePart, type TripStayDates } from "./trip-paper-prices.js";
 import { retireTripPaperIfStaysChanged, saveTripPaperVersion, sameMembers, SYSTEM_ACTOR, tripOfEntry, type Actor, type TripPaperMaker } from "./trip-paper-service.js";
+import { sendHeldProformaWithTrip } from "./held-document-service.js";
 
 /**
  * A TRIP'S PROFORMA (2026-11-07, operator: each stay keeps its own proforma, the trip has one of its
@@ -78,6 +79,11 @@ async function readStays(prisma: PrismaClient, inquiryId: string) {
       },
     },
   });
+  // A stay's proforma made again by a change and waiting for the desk's "send it or not".
+  const held = await prisma.heldDocument.findMany({
+    where: { entryId: { in: entries.map((e) => e.id) }, kind: "PROFORMA", decision: null },
+    select: { documentId: true },
+  });
   return Promise.all(
     entries.map(async (e, i) => {
       const since = e.segments[0]?.startedAt ?? null;
@@ -90,6 +96,8 @@ async function readStays(prisma: PrismaClient, inquiryId: string) {
         entry: e,
         folioId: e.folio?.id ?? null,
         invoice: inv,
+        /** This proforma is held for the desk (a change made it again at Reserve or Arrival). */
+        held: !!inv && held.some((h) => h.documentId === inv.id),
         figures: fig,
         /** What this stay's advance still asks. */
         dueNow: fig ? toDecimal(fig.advanceDueNow) : null,
@@ -134,14 +142,15 @@ function standing(stays: TripStay[]) {
 }
 
 /**
- * Whether the trip's proforma can go to the guest now: only while every stay is at Set up, as
- * before. Once a stay is reserved its own proforma of a change is held for the desk on its page.
+ * Whether the trip's proforma can go to the guest now: from Set up to Arrival, as it is kept
+ * (2026-12-11, operator: "make them sendable at Reserve and Arrival too"). A stay's proforma not yet
+ * sent that ran out stops it before anything goes, so no stay's goes without the others.
  */
 function sendStanding(stays: TripStay[]) {
   const made = standing(stays);
   if (made) return made;
-  const reserved = stays.find((s) => s.entry.currentStage !== Stage.S3);
-  if (reserved) return `Stay ${reserved.stayNo} (${reserved.entry.id}) is reserved — the trip's proforma is the record now; each stay's papers go from its own page.`;
+  const ranOut = stays.find((s) => s.invoice?.state === "DRAFT" && s.invoice.lapsedAt);
+  if (ranOut) return `Stay ${ranOut.stayNo}'s proforma ran out — make it again on its page first.`;
   return null;
 }
 
@@ -172,6 +181,7 @@ export async function describeTripProforma(prisma: PrismaClient, entryId: string
               id: s.invoice.id,
               number: s.figures.invoiceRef,
               sent: !!s.invoice.dispatchedAt,
+              held: s.held,
               lapsed: !!s.invoice.lapsedAt,
               total: d2(s.figures.total),
               advanceAsked: s.figures.requiredAdvance != null ? d2(s.figures.requiredAdvance) : null,
@@ -243,7 +253,7 @@ export async function keepTripProformaInStep(prisma: PrismaClient, entryId: stri
       return;
     }
     // First made at Set up; from Reserve it is only made again (as the trip's quotation).
-    if (sendStanding(stays) && !(await prisma.tripPaper.findFirst({ where: { inquiryId, kind: "PROFORMA" }, select: { id: true } }))) return;
+    if (stays.some((s) => s.entry.currentStage !== Stage.S3) && !(await prisma.tripPaper.findFirst({ where: { inquiryId, kind: "PROFORMA" }, select: { id: true } }))) return;
     await makeTripProforma(prisma, entryId, SYSTEM_ACTOR);
   } catch (e) {
     console.error("[trip-proforma] could not be kept in step", entryId, e);
@@ -379,6 +389,17 @@ export async function sendTripProforma(
         showRoomTypes: !hideRoomTypes,
         actorLevel: actor.actorLevel,
         viaTripPaper: { id: paper.id, number, channel: input.channel },
+      });
+    }
+    // A proforma a change made again at Reserve or Arrival went with it: its "send it or not" is answered.
+    if (s.invoice) {
+      await sendHeldProformaWithTrip(prisma, {
+        entryId: s.entry.id,
+        invoiceId: s.invoice.id,
+        actor,
+        channel: input.channel === "EMAIL" ? CommunicationChannel.EMAIL : CommunicationChannel.WHATSAPP,
+        sentTo: to ?? null,
+        tripNumber: number,
       });
     }
   }

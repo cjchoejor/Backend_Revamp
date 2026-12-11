@@ -130,7 +130,6 @@ export async function sendHeldVoucherWithTrip(
     where: { entryId: input.entryId, kind: "CONFIRMATION_VOUCHER", documentId: input.reservationId, decision: null },
   });
   if (!row) return false;
-  const note = `Sent with the trip's voucher ${input.tripNumber}`;
   const windows = await requireActiveConfigValue<Record<string, number>>(prisma, "acknowledgement.windowPerType").catch(() => null);
   await armVoucherReplyWindow(prisma, {
     reservationId: input.reservationId,
@@ -139,11 +138,38 @@ export async function sendHeldVoucherWithTrip(
     channel: input.channel,
     summary: `Confirmation voucher sent with the trip's voucher ${input.tripNumber}`,
   });
+  await answerHeldSentWithTrip(prisma, row, { ...input, note: `Sent with the trip's voucher ${input.tripNumber}` });
+  return true;
+}
+
+/**
+ * A stay's held proforma went out with its trip's proforma (2026-12-11, operator: "make them
+ * sendable at Reserve and Arrival too"). The trip's send dispatched it (`dispatchInvoice`, which
+ * opens the answer window); the desk's choice for this stay is answered here, so its "send it or
+ * not" card closes. A proforma already answered for is left as it is.
+ */
+export async function sendHeldProformaWithTrip(
+  prisma: PrismaClient,
+  input: { entryId: string; invoiceId: string; actor: Actor; channel: CommunicationChannel; sentTo: string | null; tripNumber: string },
+) {
+  const row = await prisma.heldDocument.findFirst({
+    where: { entryId: input.entryId, kind: "PROFORMA", documentId: input.invoiceId, decision: null },
+  });
+  if (!row) return false;
+  await answerHeldSentWithTrip(prisma, row, { ...input, note: `Sent with the trip's proforma ${input.tripNumber}` });
+  return true;
+}
+
+async function answerHeldSentWithTrip(
+  prisma: PrismaClient,
+  row: { id: string; entryId: string; kind: string; documentId: string; reason: string },
+  input: { actor: Actor; channel: CommunicationChannel; sentTo: string | null; tripNumber: string; note: string },
+) {
   const now = new Date();
   const decision = input.channel === CommunicationChannel.EMAIL ? "SENT_EMAIL" : "SENT_WHATSAPP";
   await prisma.heldDocument.update({
     where: { id: row.id },
-    data: { decision, sentTo: input.sentTo, note, decidedAt: now, decidedBy: input.actor.actorId },
+    data: { decision, sentTo: input.sentTo, note: input.note, decidedAt: now, decidedBy: input.actor.actorId },
   });
   await prisma.traceEvent
     .create({
@@ -156,12 +182,11 @@ export async function sendHeldVoucherWithTrip(
         operation: "UPDATE",
         timestamp: now,
         entryId: row.entryId,
-        payload: { heldDocumentId: row.id, kind: row.kind, documentId: row.documentId, reason: row.reason, channel: input.channel, sentTo: input.sentTo, note, viaTripPaper: input.tripNumber },
+        payload: { heldDocumentId: row.id, kind: row.kind, documentId: row.documentId, reason: row.reason, channel: input.channel, sentTo: input.sentTo, note: input.note, viaTripPaper: input.tripNumber },
         createdBy: input.actor.actorId,
       },
     })
     .catch(() => {});
-  return true;
 }
 
 export async function decideHeldDocument(
