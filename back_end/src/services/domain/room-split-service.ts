@@ -432,7 +432,8 @@ async function planSplit(prisma: PrismaClient, actor: Actor, input: RoomSplitReq
     notes.push("A room priced at the new dates needs the guest's agreement — type what they said");
   }
   for (const r of rows) {
-    if (!roomMap.has(r.roomId) || modeOf(r.roomId) !== "KEEP") continue;
+    // A room free of charge stays free on the new booking — no rate to keep (2026-12-12).
+    if (!roomMap.has(r.roomId) || modeOf(r.roomId) !== "KEEP" || r.isFoc === true) continue;
     const to = roomMap.get(r.roomId)!;
     const crossType = to !== r.roomId && roomById.get(to)?.roomTypeId !== roomById.get(r.roomId)?.roomTypeId;
     if (((!crossType ? r.negotiatedRoomRate : null) ?? pricedAt(r.roomId)) == null) {

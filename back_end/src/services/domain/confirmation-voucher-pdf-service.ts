@@ -351,7 +351,10 @@ export async function generateOrLoadConfirmationVoucherPdf(
     bookingRef: entry.inquiryId,
     date: formatDocDateLocal(reservation.confirmedAt ?? now),
     guest: guestFullName,
-    bookedBy: contactPersonName || null,
+    // The agency or the company that booked (2026-12-12, operator: "this is showing booked by mrs
+    // khina, it should be showing the travel agents name") — as the trip's voucher and the email say;
+    // its contact person only on a booking with neither.
+    bookedBy: entry.inquiry?.travelAgent?.displayName ?? entry.inquiry?.corporateAccount?.displayName ?? (contactPersonName || null),
     checkIn: formatDocDateTime(checkIn, "14:00"),
     checkOut: formatDocDateTime(checkOut, "12:00"),
     // Split stay — still deferred pending the multi-entry booking design (see

@@ -817,12 +817,65 @@ export async function paperRoomNumbers(prisma: PrismaClient, entryId: string): P
   const atInquiry = configs.filter((c) =>
     inquiryStays.some((s) => c.sealedAt!.getTime() >= s.enteredAt.getTime() && c.sealedAt!.getTime() <= (s.exitedAt?.getTime() ?? now)),
   );
-  const pick = (atInquiry.length ? atInquiry[atInquiry.length - 1] : configs[0])!.optionSelected;
+  const pickCfg = (atInquiry.length ? atInquiry[atInquiry.length - 1] : configs[0])!;
+  const pick = pickCfg.optionSelected;
   if (!sealHasBookingRooms(pick)) return { all: true, rooms: new Set() };
   const rooms = readBookingRooms(pick, { checkIn: null, checkOut: null }, () => null);
   const nights = rooms.flatMap((r) => r.nights);
-  if (nights.length > 0 && nights.every((n) => n.fixed)) return { all: true, rooms: new Set() };
-  return { all: false, rooms: new Set(nights.filter((n) => n.fixed && n.roomId).map((n) => n.roomId!)) };
+  // Which rooms the guest asked for by number is what the pick by type itself recorded, never the
+  // pick's own flags today (2026-12-12, operator, on INQ-20261203-0028's second stay printing its room
+  // numbers: "it shouldn't be showing even if its assigned"). Handing the rooms out at Arrival and the
+  // desk choosing a room mark rooms on that same pick as chosen (`markRoomsFixed`), which says nothing
+  // about how the guest booked.
+  const window = inquiryStays.find(
+    (s) => pickCfg.sealedAt!.getTime() >= s.enteredAt.getTime() && pickCfg.sealedAt!.getTime() <= (s.exitedAt?.getTime() ?? now),
+  );
+  const asked = window ? await roomsAskedByNumberAtInquiry(prisma, entryId, window, nights) : null;
+  const fixedIds = asked ?? new Set(nights.filter((n) => n.fixed && n.roomId).map((n) => n.roomId!));
+  if (nights.length > 0 && nights.every((n) => n.roomId && fixedIds.has(n.roomId))) return { all: true, rooms: new Set() };
+  return { all: false, rooms: fixedIds };
+}
+
+/**
+ * The rooms a pick by type named by number, read off its history: the rooms the guest asked for when
+ * the pick was made, and any the desk chose while the booking still stood at Inquiry. Null when the
+ * window holds no pick by type (a pick from before its history line, a script's or a split's), and the
+ * caller reads the pick's own flags as before.
+ */
+async function roomsAskedByNumberAtInquiry(
+  prisma: PrismaClient,
+  entryId: string,
+  window: { enteredAt: Date; exitedAt: Date | null },
+  nights: Array<{ roomId: string | null }>,
+): Promise<Set<string> | null> {
+  const lines = await prisma.traceEvent.findMany({
+    where: {
+      entryId,
+      eventType: { in: ["BOOKING_ROOMS.PICKED_BY_TYPE", "BOOKING_ROOMS.QUIET_MOVED"] },
+      createdAt: { gte: window.enteredAt, ...(window.exitedAt ? { lte: window.exitedAt } : {}) },
+    },
+    orderBy: { createdAt: "asc" },
+    select: { eventType: true, createdAt: true, payload: true },
+  });
+  const lastPick = [...lines].reverse().find((l) => l.eventType === "BOOKING_ROOMS.PICKED_BY_TYPE");
+  if (!lastPick) return null;
+  const numbers = new Set(
+    (((lastPick.payload ?? {}) as { fixedRooms?: unknown }).fixedRooms as unknown[] | undefined ?? []).filter((n): n is string => typeof n === "string"),
+  );
+  const ids = new Set<string>();
+  for (const l of lines) {
+    if (l.eventType !== "BOOKING_ROOMS.QUIET_MOVED" || l.createdAt < lastPick.createdAt) continue;
+    const p = (l.payload ?? {}) as { reason?: string; forEntryId?: string | null; moves?: Array<{ toRoomId?: string }> };
+    if (p.reason !== "The desk chose the room" || p.forEntryId !== entryId) continue;
+    for (const m of p.moves ?? []) if (m.toRoomId) ids.add(m.toRoomId);
+  }
+  const pickIds = [...new Set(nights.map((n) => n.roomId).filter((id): id is string => !!id))];
+  if (numbers.size > 0 && pickIds.length > 0) {
+    for (const r of await prisma.room.findMany({ where: { id: { in: pickIds } }, select: { id: true, roomNumber: true } })) {
+      if (numbers.has(r.roomNumber)) ids.add(r.id);
+    }
+  }
+  return ids;
 }
 
 function dayWords(ymd: string): string {

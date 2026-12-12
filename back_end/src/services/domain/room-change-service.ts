@@ -1749,7 +1749,10 @@ async function changeRoomToNewSegmentInner(
     const v = typeof priced === "number" ? priced : movingComposition?.negotiatedRoomRate ?? null;
     return typeof v === "number" && Number.isFinite(v) && v > 0 ? Number(v.toFixed(2)) : null;
   })();
-  if (keepsPrice && keptRoomRate == null) {
+  // A room given free of charge keeps its price by staying free (2026-12-12, the client on a FoC room
+  // refused a switch: "gives this remark on the rates and not letting to exchange"): its row carries
+  // `isFoc` to the new room, so there is no rate to keep.
+  if (keepsPrice && keptRoomRate == null && movingComposition?.isFoc !== true) {
     throw new ValidationError(
       `Keeping the price needs the rate Room ${ctx.fromRoom.roomNumber} was priced at, and this booking has none recorded — choose "price at the new room type" for it`,
     );
@@ -2060,6 +2063,8 @@ async function changeRoomToNewSegmentInner(
       newCompositions = newCompositions.map((c) => {
         const source = sourceOf.get(c.roomId) ?? c.roomId;
         if (modeOf(source) !== "KEEP") return c;
+        // Free of charge stays free of charge — no rate to keep (2026-12-12).
+        if (c.isFoc === true) return c;
         const landedHere = source !== c.roomId;
         if (!landedHere && c.negotiatedRoomRate != null) return c;
         const rate = pricedAt(source) ?? (landedHere ? priorCompositions?.find((p) => p.roomId === source)?.negotiatedRoomRate ?? null : null);

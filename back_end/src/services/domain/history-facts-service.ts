@@ -544,6 +544,14 @@ export async function buildHistoryFacts(
         ]);
         break;
       }
+      case "SET_UP.FREE_STAY_ANSWERED": {
+        put(ev.id, [
+          "Every room is free of charge",
+          p.payerSetHere ? `Who pays: ${BILLING_WORDS(String(p.billingModel), party)} (anything charged during the stay)` : null,
+          "No advance asked",
+        ]);
+        break;
+      }
       case "BOOKING_ROOMS.PICKED_BY_TYPE": {
         const per = Array.isArray(p.perNight) ? (p.perNight as Array<{ date?: string; types?: Array<{ type?: string; count?: number }> }>) : [];
         const word = (t: Array<{ type?: string; count?: number }> | undefined) => (t ?? []).map((x) => `${x.count ?? 1} ${x.type ?? "room"}`).join(", ");

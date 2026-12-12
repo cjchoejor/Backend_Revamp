@@ -1,4 +1,5 @@
 import { describeEarlierAdvance } from "../../lib/refund-money.js";
+import { stayIsFreeOfCharge } from "../../lib/free-stay.js";
 import { deleteAdvancePayment, describeRecordedPayments } from "../../services/domain/advance-payment-delete-service.js";
 import { whoMayReconcile } from "../../lib/reconcile-permission.js";
 import { Router } from "express";
@@ -154,6 +155,8 @@ foliosRouter.get("/entries/:id/payment-status", requireActorLevel("L1"), async (
       reconcileBy: who.words,
       recordedPayments: await describeRecordedPayments(prisma, entry.folio.id, actor),
       earlierAdvance: await describeEarlierAdvance(prisma, { entryId: entry.id, folioId: entry.folio.id }),
+      // Every room free of charge: Set up asks neither who pays nor about an advance (2026-12-12).
+      freeOfCharge: await stayIsFreeOfCharge(prisma, entry.id),
     });
   } catch (e) {
     next(e);

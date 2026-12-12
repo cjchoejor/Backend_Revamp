@@ -28,6 +28,9 @@ import { allocateReadableId, READABLE_ID_PREFIXES } from "../../lib/readable-id.
 import { applyPartyAdvanceRuleTx, ensureProformaOfThisPassTx } from "./s3-payment-service.js";
 import { enforceEntryNotSealedForWorkingAction } from "../../policies/01-availability/p01-entry-progression-stage-gates.js";
 import { latestDispatchedInForce } from "../../lib/reply-waits.js";
+import { stayIsFreeOfCharge } from "../../lib/free-stay.js";
+import { payerChoicesFor } from "../../lib/payer-choices.js";
+import { buildInitialBillingModelDefaults } from "../../lib/billing-model-defaults.js";
 
 /**
  * SIG-S3 §6.3 — `FolioService.getOrCreate` slice: single provisional folio per entry; trace on create vs continuation.
@@ -85,6 +88,7 @@ export async function getOrCreateProvisionalFolioTx(
     const pass = await tx.segment.findUnique({ where: { id: segmentId }, select: { startedAt: true } });
     // Before the bill, which prints it.
     await applyPartyAdvanceRuleTx(tx, { entryId, folioId: existing.id, segmentId, actorId, now });
+    await answerFreeStayTx(tx, { entryId, folioId: existing.id, segmentId, passStartedAt: pass?.startedAt ?? null, actorId, inquiryId, now });
     await ensureProformaOfThisPassTx(
       tx,
       { entryId, folioId: existing.id, passStartedAt: pass?.startedAt ?? null, basis: "ARRIVAL_AT_SET_UP", now },
@@ -123,8 +127,60 @@ export async function getOrCreateProvisionalFolioTx(
     },
   });
   await applyPartyAdvanceRuleTx(tx, { entryId, folioId: created.id, segmentId, actorId, now });
+  const pass = await tx.segment.findUnique({ where: { id: segmentId }, select: { startedAt: true } });
+  await answerFreeStayTx(tx, { entryId, folioId: created.id, segmentId, passStartedAt: pass?.startedAt ?? null, actorId, inquiryId, now });
 
   return created;
+}
+
+/**
+ * A stay given wholly free of charge answers Set up's two questions itself (2026-12-12, the client:
+ * "if the whole stay is foc, who pays section and advance asking section is not needed"). Who pays is
+ * the payer Set up would start on — anything charged during the stay still goes to someone, and it can
+ * be changed at Stay — and no advance is asked, so the proforma is made now, as "No advance" makes it.
+ * Does nothing on a stay with anything to pay; a payer already chosen is kept.
+ */
+async function answerFreeStayTx(
+  tx: Prisma.TransactionClient,
+  input: { entryId: string; folioId: string; segmentId: string; passStartedAt: Date | null; actorId: string; inquiryId: string | null; now: Date },
+) {
+  if (!(await stayIsFreeOfCharge(tx, input.entryId))) return;
+  const folio = await tx.folio.findUnique({ where: { id: input.folioId }, select: { billingModel: true } });
+  let payer = folio?.billingModel ?? null;
+  const payerSetHere = !payer;
+  if (!payer) {
+    const e = await tx.entry.findUnique({
+      where: { id: input.entryId },
+      select: { groupBillingMode: true, useType: true, inquiry: { select: { travelAgentId: true, corporateAccountId: true, sourceChannel: true } } },
+    });
+    payer = payerChoicesFor({ ...(e?.inquiry ?? {}), groupBillingMode: e?.groupBillingMode, useType: e?.useType }).defaultChoice;
+    const defaults = await buildInitialBillingModelDefaults(tx, input.folioId, payer);
+    await tx.folio.update({ where: { id: input.folioId }, data: { billingModel: payer, billingModelDefaults: defaults } });
+    await tx.billingModelTransitionRecord.create({
+      data: { folioId: input.folioId, segmentId: input.segmentId, fromModel: null, toModel: payer, createdBy: input.actorId, changeSource: "INITIAL_FIXATION" },
+    });
+  }
+  const made = await ensureProformaOfThisPassTx(
+    tx,
+    { entryId: input.entryId, folioId: input.folioId, passStartedAt: input.passStartedAt, basis: "FREE_OF_CHARGE", now: input.now },
+    { actorId: input.actorId, actorLevel: "L1" },
+  );
+  await tx.traceEvent.create({
+    data: {
+      eventType: "SET_UP.FREE_STAY_ANSWERED",
+      actorId: "SYSTEM",
+      actorLevel: "L1",
+      entityType: "Folio",
+      entityId: input.folioId,
+      operation: "UPDATE",
+      timestamp: input.now,
+      stageContext: Stage.S3,
+      inquiryId: input.inquiryId,
+      entryId: input.entryId,
+      payload: { entryId: input.entryId, folioId: input.folioId, billingModel: payer, payerSetHere, advance: "NONE", proformaMade: !!made } as Prisma.InputJsonValue,
+      createdBy: input.actorId,
+    },
+  });
 }
 
 /**

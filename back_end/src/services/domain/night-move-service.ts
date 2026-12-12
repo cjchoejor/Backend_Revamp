@@ -503,7 +503,8 @@ async function planSplitNights(prisma: PrismaClient, actor: Actor, b: Base, inpu
     return rate != null ? { ...base, negotiatedRoomRate: rate } : base;
   };
   for (const p of picks) {
-    if (movedMode === "KEEP" && rowOf(p.R) && keepRateOf(p.R, p.to) == null) {
+    // A room free of charge stays free on its new nights — no rate to keep (2026-12-12).
+    if (movedMode === "KEEP" && rowOf(p.R) && rowOf(p.R)?.isFoc !== true && keepRateOf(p.R, p.to) == null) {
       refusals.push(`Keeping the price needs the rate Room ${no(p.R)} was priced at, and this booking has none recorded — choose "at the new dates"`);
     }
   }
