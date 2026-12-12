@@ -392,6 +392,8 @@ export type PaymentStatusSummary = {
   };
   /** Every payment so far, oldest first — the installment history. */
   installments?: Array<{ id: string; amount: number; receivedAt: string; stage: string | null; notes?: string | null }>;
+  /** Every room of the stay free of charge: Set up asks neither who pays nor about an advance (2026-12-12). */
+  freeOfCharge?: boolean;
   creditExtensionActive: boolean;
   ceilingAmount: number | null;
   /** ISO expiry of the credit extension, when the FOM set a time limit (2026-08-01). */

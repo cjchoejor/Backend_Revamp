@@ -177,6 +177,7 @@ const WORDS: Record<string, string> = {
   CHECK_IN_COMPLETE: "Checked in",
   FOLIO_CONVERTED_TO_LIVE: "The bill opened",
   "FOLIO.CREATED": "Bill started",
+  "SET_UP.FREE_STAY_ANSWERED": "Free of charge: who pays and the advance answered by the system",
   "FOLIO.REENTRY_CONTINUATION": "The bill carried into the new pass",
   "INVOICE.CREATED": "Invoice generated",
   "INVOICE.SUPERSEDED": "Invoice replaced by a new version",

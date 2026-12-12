@@ -17,7 +17,7 @@ import { PersonName } from "@/components/ds/person-name";
 import { joinTitled, splitTitle } from "@/lib/ds/person";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQueryClient, useMutation, useQuery } from "@tanstack/react-query";
+import { useQueryClient, useMutation, useQuery, useQueries } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button, Chip, Icon } from "@/design-system";
 import { useSession } from "@/hooks/use-session";
@@ -33,6 +33,7 @@ import {
   ensureProvisionalFolio,
   generateProforma,
   getPayerChoices,
+  getPaymentStatus,
   getHoldWindow,
   initiateS3ReEntryToS1,
   initiateS3ReEntryToS2,
@@ -161,6 +162,9 @@ export function S3SetUp({
   /* ---- the proforma and the guest's answer to it (this pass) ---- */
   const proformas = (folio?.invoices ?? []).filter((i) => i.invoiceType === "PROFORMA");
   const currentProforma = proformas.find((i) => i.state !== "SUPERSEDED") ?? null;
+  // Every room free of charge, with the system's answers in place (2026-12-12): who pays and the
+  // advance are one line. A free booking already at Set up before that keeps its questions.
+  const freeStay = status?.freeOfCharge === true && !!savedModel && !!currentProforma;
   const together = useStaysTogether(past ? null : entry);
   const tripProforma = useTripProforma(entry);
   // Viewing the stays together, every section of this page acts on all of them (2026-11-09, operator).
@@ -168,6 +172,22 @@ export function S3SetUp({
     () => (together.active ? [entry, ...together.others].sort((a, b) => together.stayNoOf(a.id) - together.stayNoOf(b.id)) : [entry]),
     [entry, together.active, together.others], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const stayStatuses = useQueries({
+    queries: groupStays.map((st) => ({
+      queryKey: ["payment-status", st.id],
+      queryFn: () => getPaymentStatus(session!, st.id),
+      enabled: !!session && together.active && !!st.folio,
+      retry: false,
+    })),
+  });
+  const allFree =
+    together.active &&
+    groupStays.every(
+      (st, i) =>
+        stayStatuses[i]?.data?.freeOfCharge === true &&
+        !!st.folio?.billingModel &&
+        (st.folio?.invoices ?? []).some((inv) => inv.invoiceType === "PROFORMA" && inv.state !== "SUPERSEDED"),
+    );
   const qc = useQueryClient();
   const changedAll = () => {
     void qc.invalidateQueries({ queryKey: ["trip-proforma"] });
@@ -312,16 +332,20 @@ export function S3SetUp({
         <span className="meta">Reading the stays…</span>
       ) : together.active ? (
         <>
-          <TogetherWhoPays
-            entry={entry}
-            stays={groupStays}
-            stayNoOf={together.stayNoOf}
-            editable={editable}
-            gm={gm}
-            generate={generateProformas}
-            onAskAdvance={() => setAskAdvance((n) => n + 1)}
-            onChanged={changedAll}
-          />
+          {allFree ? (
+            <FreeStayCard models={groupStays.map((st) => st.folio?.billingModel)} party={party} />
+          ) : (
+            <TogetherWhoPays
+              entry={entry}
+              stays={groupStays}
+              stayNoOf={together.stayNoOf}
+              editable={editable}
+              gm={gm}
+              generate={generateProformas}
+              onAskAdvance={() => setAskAdvance((n) => n + 1)}
+              onChanged={changedAll}
+            />
+          )}
           {groupStays.map((st) => (
             <StayEarlierAdvance key={st.id} stay={st} tz={tz} onChanged={changedAll} />
           ))}
@@ -335,18 +359,20 @@ export function S3SetUp({
                 : null
             }
           />
-          <TogetherPaymentPlan
-            entry={entry}
-            stays={groupStays}
-            stayNoOf={together.stayNoOf}
-            editable={editable}
-            elevated={elevated}
-            tz={tz}
-            askAdvance={askAdvance}
-            onAskAdvanceSeen={() => setAskAdvance(0)}
-            onPaymentRecorded={() => setBlockAsk((n) => n + 1)}
-            onChanged={changedAll}
-          />
+          {allFree ? null : (
+            <TogetherPaymentPlan
+              entry={entry}
+              stays={groupStays}
+              stayNoOf={together.stayNoOf}
+              editable={editable}
+              elevated={elevated}
+              tz={tz}
+              askAdvance={askAdvance}
+              onAskAdvanceSeen={() => setAskAdvance(0)}
+              onPaymentRecorded={() => setBlockAsk((n) => n + 1)}
+              onChanged={changedAll}
+            />
+          )}
           <TogetherHold
             entry={entry}
             stays={groupStays}
@@ -364,6 +390,9 @@ export function S3SetUp({
         </>
       ) : (
         <>
+      {freeStay ? (
+        <FreeStayCard models={[savedModel]} party={party} />
+      ) : (
       <BillingModelCard
         entry={entry}
         editable={editable}
@@ -382,6 +411,7 @@ export function S3SetUp({
         onAskAdvance={() => setAskAdvance((n) => n + 1)}
         onChanged={changed}
       />
+      )}
 
       {/* The order the desk works in (2026-09-25): the payer, then the bill and the money — and
           the rooms last, the only order the backend accepts them in. The terms are recorded by the
@@ -405,19 +435,21 @@ export function S3SetUp({
         onChanged={changed}
       />
 
-      <PaymentPlanCard
-        entry={entry}
-        editable={editable}
-        elevated={elevated}
-        status={status}
-        statusLoading={payment.isLoading}
-        tz={tz}
-        bill={{ proforma: currentProforma, dispatched, answered, notAsked: replyNotAsked }}
-        askAdvance={askAdvance}
-        onAskAdvanceSeen={() => setAskAdvance(0)}
-        onPaymentRecorded={() => setBlockAsk((n) => n + 1)}
-        onChanged={changed}
-      />
+      {freeStay ? null : (
+        <PaymentPlanCard
+          entry={entry}
+          editable={editable}
+          elevated={elevated}
+          status={status}
+          statusLoading={payment.isLoading}
+          tz={tz}
+          bill={{ proforma: currentProforma, dispatched, answered, notAsked: replyNotAsked }}
+          askAdvance={askAdvance}
+          onAskAdvanceSeen={() => setAskAdvance(0)}
+          onPaymentRecorded={() => setBlockAsk((n) => n + 1)}
+          onChanged={changed}
+        />
+      )}
 
       <HoldCard
         entry={entry}
@@ -439,7 +471,8 @@ export function S3SetUp({
 
       {isGroupLike || entry.useType === "CORPORATE" ? <CoordinatorCard entry={entry} editable={editable} inq={inq} onChanged={changed} /> : null}
       {isGroupLike ? <FocCard entry={entry} editable={editable} gm={gm} onChanged={changed} /> : null}
-      {needsMilestones ? <MilestonesCard entry={entry} editable={editable} onChanged={changed} /> : null}
+      {/* Nothing to pay on a free stay, so nothing to pay in stages (2026-12-12). */}
+      {needsMilestones && !freeStay && !allFree ? <MilestonesCard entry={entry} editable={editable} onChanged={changed} /> : null}
       {isParty ? <PartyBlock entry={entry} /> : null}
 
       <CompetingClaimsCard entryId={entry.id} />
@@ -521,6 +554,35 @@ export function S3SetUp({
         ]}
       />
     </StepCanvas>
+  );
+}
+
+/* ------------------------------------------------------------------ a stay free of charge */
+
+/** Who pays anything charged during a free stay, in the desk's words. */
+function extrasWord(model: string | null | undefined, party: ReturnType<typeof payerPartyOf>): string {
+  if (model === "DIRECT_BILL") return party === "TRAVEL_AGENT" ? "the travel agent" : party === "CORPORATE" ? "the company" : "the account";
+  if (model === "GOVERNMENT") return "the government account";
+  return "the guest";
+}
+
+/**
+ * Every room free of charge (2026-12-12, the client: "if the whole stay is foc, who pays section and
+ * advance asking section is not needed"): the system set who pays and asked no advance when the
+ * booking reached Set up, so the two sections are one line. Anything charged during the stay still
+ * goes to someone, and that can be changed at Stay.
+ */
+function FreeStayCard({ models, party }: { models: Array<string | null | undefined>; party: ReturnType<typeof payerPartyOf> }) {
+  const who = [...new Set(models.map((m) => extrasWord(m, party)))];
+  return (
+    <StepCard
+      flow="billing-model"
+      title="Free of charge"
+      summary="Nothing to pay · no advance asked"
+      right={<OnRecord word="answered by the system" />}
+      // Nothing inside, so it reads its line and offers no Edit (there is nothing to change here).
+      status={`Every room is free of charge — no advance is asked. Anything charged during the stay goes to ${who.join(" or ")}.`}
+    />
   );
 }
 
